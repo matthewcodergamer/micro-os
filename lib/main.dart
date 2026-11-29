@@ -6,18 +6,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_scope.dart';
+import 'core/desktop_cursor.dart';
+import 'core/misty_binding.dart';
 import 'core/theme.dart';
 import 'services/github_auth.dart';
 import 'services/linux_runtime.dart';
 import 'services/settings_store.dart';
 import 'services/system_stats.dart';
 import 'state/desktop_state.dart';
+import 'ui/desktop_cursor_overlay.dart';
 import 'ui/desktop_screen.dart';
 
 bool _appStarted = false;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Misty's binding lets the Desktop-mode trackpad turn touches into a mouse.
+  MistyBinding.ensureInitialized();
 
   // Render actionable build errors instead of leaving app windows blank.
   FlutterError.onError = FlutterError.presentError;
@@ -210,15 +214,60 @@ class MistyOSApp extends StatefulWidget {
 
 class _MistyOSAppState extends State<MistyOSApp> {
   late final DesktopState _desktop;
+  final DesktopCursor _cursor = DesktopCursor();
+  TouchpadEngine? _touchpad;
 
   @override
   void initState() {
     super.initState();
     _desktop = DesktopState(widget.runtime);
+    widget.settings.addListener(_syncPointer);
+    _syncPointer();
+  }
+
+  /// Turns the virtual trackpad on or off to match the settings.
+  void _syncPointer() {
+    final settings = widget.settings;
+    widget.runtime.browserGpu = settings.browserGpu;
+    _cursor.speed = settings.desktopCursorSpeed;
+    final enable = settings.cursorMode;
+    if (enable == _cursor.enabled) return;
+    _cursor.enabled = enable;
+    if (enable) {
+      final binding = WidgetsBinding.instance;
+      final engine = TouchpadEngine(
+        cursor: _cursor,
+        dispatch: binding is MistyBinding
+            ? binding.dispatchSynthetic
+            : binding.handlePointerEvent,
+        onThreeFingerTap: _toggleKeyboard,
+      );
+      _touchpad = engine;
+      MistyBinding.touchpad = engine;
+    } else {
+      _touchpad?.reset();
+      _touchpad?.dispose();
+      _touchpad = null;
+      MistyBinding.touchpad = null;
+    }
+  }
+
+  void _toggleKeyboard() {
+    final view = View.maybeOf(context);
+    final open = view != null && view.viewInsets.bottom > 0;
+    SystemChannels.textInput.invokeMethod<void>(
+      open ? 'TextInput.hide' : 'TextInput.show',
+    );
   }
 
   @override
   void dispose() {
+    widget.settings.removeListener(_syncPointer);
+    if (identical(MistyBinding.touchpad, _touchpad)) {
+      MistyBinding.touchpad = null;
+    }
+    _touchpad?.dispose();
+    _cursor.dispose();
     _desktop.dispose();
     widget.stats.dispose();
     widget.runtime.dispose();
@@ -233,6 +282,7 @@ class _MistyOSAppState extends State<MistyOSApp> {
       stats: widget.stats,
       auth: widget.auth,
       settings: widget.settings,
+      cursor: _cursor,
       child: MaterialApp(
         title: 'Misty OS',
         debugShowCheckedModeBanner: false,
@@ -246,10 +296,19 @@ class _MistyOSAppState extends State<MistyOSApp> {
             data: media.copyWith(textScaler: TextScaler.linear(scale)),
             // Overlays (Control Center, Spotlight, error cards) are not always
             // wrapped in a Material. Without a decoration-less default style
-            // Flutter paints text with yellow double underlines in debug builds.
+            // Flutter paints text with yellow double underlines in debug
+            // builds, and falls back to Roboto instead of Misty's Inter.
             child: DefaultTextStyle.merge(
-              style: const TextStyle(decoration: TextDecoration.none),
-              child: child ?? const SizedBox.shrink(),
+              style: const TextStyle(
+                decoration: TextDecoration.none,
+                fontFamily: 'Inter',
+              ),
+              // The Desktop-mode pointer is painted above every route, menu
+              // and dialog.
+              child: DesktopCursorOverlay(
+                cursor: _cursor,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           );
         },

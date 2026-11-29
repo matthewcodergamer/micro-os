@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Layout constants shared by the shell and the window manager.
 const double kMenuBarHeight = 28;
+
+/// Height of the Mobile experience's iPhone-style status bar row.
+const double kMobileStatusBarHeight = 30;
 const double kStatusBarHeight = kMenuBarHeight; // legacy alias
 const double kCompactBreakpoint = 720;
 const double kDockHeight = 92; // legacy
@@ -14,7 +17,8 @@ class MicroColors {
   static const accent = Color(0xFF0A84FF);
   static const panel = Color(0xCC1C1C1E);
   static const panelSolid = Color(0xFF1E1E21);
-  static const windowBody = Color(0xF21E1E21);
+  // Opaque: a 5% see-through body let the home screen ghost through apps.
+  static const windowBody = Color(0xFF1E1E21);
   static const windowHeader = Color(0xFF2B2B2F);
   static const sidebar = Color(0xFF28282C);
   static const border = Color(0x33FFFFFF);
@@ -25,6 +29,32 @@ class MicroColors {
   static const amber = Color(0xFFFEBC2E);
   static const red = Color(0xFFFF5F57);
   static const inactiveLight = Color(0xFF4A4A4D);
+}
+
+/// macOS / iOS light-appearance chrome, used around light app content (the
+/// Terminal's white Basic profile) so the window reads as one surface.
+class LightChrome {
+  const LightChrome._();
+
+  /// Desktop title bar (focused / background window).
+  static const titleBar = Color(0xFFE9E9E9);
+  static const titleBarInactive = Color(0xFFF6F6F6);
+  static const title = Color(0xFF3C3C3C);
+  static const titleInactive = Color(0xFFAAAAAA);
+  static const hairline = Color(0x26000000);
+
+  /// iOS navigation bar and the solid status bar above it.
+  static const navBar = Color(0xFFF7F7F7);
+  static const navSeparator = Color(0x33000000);
+  static const tint = Color(0xFF007AFF);
+
+  /// Terminal tab bar, accessory keys and the home-indicator strip.
+  static const tabBar = Color(0xFFDADADA);
+  static const tabSelected = Color(0xFFEFEFEF);
+  static const accessory = Color(0xFFF2F2F4);
+  static const label = Color(0xFF1C1C1E);
+  static const secondaryLabel = Color(0xFF6E6E73);
+  static const inactiveLight = Color(0xFFDCDCDC);
 }
 
 /// Frosted "Liquid Glass" decoration used by the dock, Control Center tiles,

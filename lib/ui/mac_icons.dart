@@ -3,323 +3,337 @@ import 'package:flutter/material.dart';
 import '../core/linux_apps.dart';
 import '../models/window_state.dart';
 
-ShapeBorder _squircle(double size, {BorderSide side = BorderSide.none}) {
-  return ContinuousRectangleBorder(
-    borderRadius: BorderRadius.circular(size * 0.44),
-    side: side,
-  );
-}
-
-/// The single source of truth for approved application artwork.
+/// The single source of truth for application artwork.
 ///
-/// Dock, Launchpad, Spotlight, Finder, window title bars and the app switcher
-/// all render [MacAppIcon], which reads this registry. Add a new PNG here and
-/// it appears everywhere at once — no screen may map its own icons.
+/// Misty's own apps are drawn as the objects they are (a terminal window, a
+/// folder, a calculator, a notepad, a monitor) by `tool/design/`, in the same
+/// flat style as the Papirus icons the Linux apps use. Apps that already have
+/// an icon keep it: the Browser is Chromium (the real Chrome logo), the coding
+/// agents use their own marks. Every icon fills the same 88 % box and carries
+/// its own soft shadow, so nothing sits on an extra tile. Dock, Launchpad,
+/// Spotlight, the home screen and window title bars all render [MacAppIcon].
 class AppIconRegistry {
   const AppIconRegistry._();
 
-  static const Map<AppId, String> _assets = <AppId, String>{
-    AppId.files: 'assets/icons/dock/finder-icon.png',
-    AppId.terminal: 'assets/icons/dock/terminal-icon.png',
-    AppId.browser: 'assets/icons/dock/safari-icon.png',
-    AppId.settings: 'assets/icons/dock/settings-icon.png',
-  };
+  static String assetFor(AppId app) => switch (app) {
+        AppId.terminal => 'assets/icons/apps/terminal.png',
+        AppId.opencode => 'assets/icons/agents/opencode.png',
+        AppId.claude => 'assets/icons/agents/claude.png',
+        AppId.codex => 'assets/icons/agents/codex.png',
+        AppId.gemini => 'assets/icons/agents/gemini.png',
+        AppId.desktop => 'assets/icons/apps/desktop.png',
+        AppId.browser => 'assets/icons/linux/chrome.png',
+        AppId.files => 'assets/icons/apps/files.png',
+        AppId.settings => 'assets/icons/apps/settings.png',
+        AppId.calculator => 'assets/icons/apps/calculator.png',
+        AppId.notes => 'assets/icons/apps/notes.png',
+      };
 
-  /// Approved artwork for [app], or `null` when only the generic squircle
-  /// glyph exists yet.
-  static String? assetFor(AppId app) => _assets[app];
+  static const String launchpad = 'assets/icons/apps/launchpad.png';
 
-  static bool hasAsset(AppId app) => _assets.containsKey(app);
+  /// Every asset the shell can show, for precaching.
+  static List<String> get all => [
+        for (final app in AppId.values) assetFor(app),
+        launchpad,
+        for (final kind in FolderKind.values) kind.asset,
+      ];
 }
 
-/// Dock / Spotlight app icon: a glossy squircle with a per-app glyph.
+/// Icon artwork from [asset], decoded at the size it is shown.
+///
+/// The shadow is part of the artwork (it follows each object's outline), so
+/// no shape is drawn behind it.
+class _IconArt extends StatelessWidget {
+  const _IconArt({required this.asset, required this.size});
+
+  final String asset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decode = (size * dpr).ceil().clamp(16, 512).toInt();
+    return Image.asset(
+      asset,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      cacheWidth: decode,
+      cacheHeight: decode,
+      gaplessPlayback: true,
+    );
+  }
+}
+
+/// An app's icon.
 class MacAppIcon extends StatelessWidget {
-  const MacAppIcon({super.key, required this.app, required this.size});
+  const MacAppIcon({super.key, required this.app, required this.size, this.shadow = true});
 
   final AppId app;
   final double size;
 
+  /// Kept for call sites; the shadow is baked into the artwork.
+  final bool shadow;
+
+  @override
+  Widget build(BuildContext context) =>
+      _IconArt(asset: AppIconRegistry.assetFor(app), size: size);
+}
+
+/// The Launchpad icon: nine coloured app tiles.
+class LaunchpadIcon extends StatelessWidget {
+  const LaunchpadIcon({super.key, required this.size, this.shadow = true});
+
+  final double size;
+  final bool shadow;
+
+  @override
+  Widget build(BuildContext context) =>
+      _IconArt(asset: AppIconRegistry.launchpad, size: size);
+}
+
+/// Folders that have their own engraved symbol.
+enum FolderKind { home, projects, downloads, phone, documents, pictures, music, desktop, generic }
+
+extension FolderKindAsset on FolderKind {
+  String get asset => 'assets/icons/folders/$name.png';
+
+  /// The symbol Finder shows for a folder name, like macOS does for the
+  /// standard home folders.
+  static FolderKind forName(String name) => switch (name.toLowerCase()) {
+        'home' || 'root' || '~' => FolderKind.home,
+        'projects' || 'code' || 'src' || 'repos' || 'developer' => FolderKind.projects,
+        'downloads' => FolderKind.downloads,
+        'phone' || 'android' || 'mnt' => FolderKind.phone,
+        'documents' || 'notes' => FolderKind.documents,
+        'pictures' || 'photos' || 'screenshots' => FolderKind.pictures,
+        'music' => FolderKind.music,
+        'desktop' => FolderKind.desktop,
+        _ => FolderKind.generic,
+      };
+}
+
+/// macOS-style blue folder with an engraved symbol.
+class MacFolderIcon extends StatelessWidget {
+  const MacFolderIcon({super.key, required this.size, this.kind = FolderKind.generic});
+
+  final double size;
+  final FolderKind kind;
+
   @override
   Widget build(BuildContext context) {
-    // Use the approved Dock artwork everywhere this icon is shown.
-    final asset = AppIconRegistry.assetFor(app);
-    if (asset != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.22),
-        child: Image.asset(
-          asset,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: (size * 2).round(),
-          cacheHeight: (size * 2).round(),
-        ),
-      );
-    }
-    final shape = _squircle(size);
-    return SizedBox(
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decode = (size * dpr).ceil().clamp(16, 384).toInt();
+    return Image.asset(
+      kind.asset,
       width: size,
       height: size,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: shape,
-          gradient: _gradient(app),
-          shadows: [
-            BoxShadow(
-              color: const Color(0x44000000),
-              blurRadius: size * 0.14,
-              offset: Offset(0, size * 0.06),
-            ),
-          ],
-        ),
-        child: ClipPath(
-          clipper: ShapeBorderClipper(shape: shape),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _glyph(app, size),
-              // Top gloss.
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment(0, 0.55),
-                    colors: [
-                      Color(0x55FFFFFF),
-                      Color(0x00FFFFFF),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  static LinearGradient _gradient(AppId app) {
-    switch (app) {
-      case AppId.terminal:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1C1C1E), Color(0xFF2C2C2E)],
-        );
-      case AppId.desktop:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A84FF), Color(0xFF5E5CE6)],
-        );
-      case AppId.browser:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF30B0C7), Color(0xFF0A84FF)],
-        );
-      case AppId.files:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A84FF), Color(0xFF64D2FF)],
-        );
-      case AppId.aiHub:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFBF5AF2), Color(0xFF5E5CE6)],
-        );
-      case AppId.settings:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF8E8E93), Color(0xFF636366)],
-        );
-      case AppId.maps:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF30B0C7), Color(0xFF007AFF)],
-        );
-      case AppId.mail:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF64D2FF), Color(0xFF0A84FF)],
-        );
-      case AppId.notes:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFD60A), Color(0xFFFF9F0A)],
-        );
-      case AppId.photos:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFF375F), Color(0xFFBF5AF2)],
-        );
-      case AppId.music:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFF2D55), Color(0xFFAF52DE)],
-        );
-      case AppId.appStore:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF5E5CE6), Color(0xFF0A84FF)],
-        );
-      case AppId.calculator:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF636366), Color(0xFF48484A)],
-        );
-    }
-  }
-
-  static Widget _glyph(AppId app, double size) {
-    final iconSize = size * 0.48;
-    IconData icon;
-    switch (app) {
-      case AppId.terminal:
-        icon = Icons.terminal_rounded;
-        break;
-      case AppId.desktop:
-        icon = Icons.desktop_windows_rounded;
-        break;
-      case AppId.browser:
-        icon = Icons.language_rounded;
-        break;
-      case AppId.files:
-        icon = Icons.folder_rounded;
-        break;
-      case AppId.aiHub:
-        icon = Icons.smart_toy_rounded;
-        break;
-      case AppId.settings:
-        icon = Icons.settings_rounded;
-        break;
-      case AppId.maps:
-        icon = Icons.map_rounded;
-        break;
-      case AppId.mail:
-        icon = Icons.mail_rounded;
-        break;
-      case AppId.notes:
-        icon = Icons.note_alt_rounded;
-        break;
-      case AppId.photos:
-        icon = Icons.photo_library_rounded;
-        break;
-      case AppId.music:
-        icon = Icons.music_note_rounded;
-        break;
-      case AppId.appStore:
-        icon = Icons.shopping_bag_rounded;
-        break;
-      case AppId.calculator:
-        icon = Icons.calculate_rounded;
-        break;
-    }
-    return Center(
-      child: Icon(icon, color: Colors.white, size: iconSize),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      cacheWidth: decode,
+      cacheHeight: decode,
+      gaplessPlayback: true,
     );
   }
 }
 
-/// Real artwork for a Linux desktop application.
-///
-/// The PNG is the program's own icon (Blender, Chrome, GIMP, ...), not a
-/// recoloured Material glyph. A faint glass plate keeps dark artwork readable
-/// on the Launchpad while leaving the original logo untouched.
+/// Real artwork for a Linux desktop application (Blender, Chrome, GIMP, ...).
 class LinuxAppIcon extends StatelessWidget {
-  const LinuxAppIcon({super.key, required this.app, required this.size});
+  const LinuxAppIcon({super.key, required this.app, required this.size, this.shadow = true});
 
   final LinuxApp app;
   final double size;
+  final bool shadow;
+
+  /// Linux apps keep their own artwork exactly as it ships, with no tile.
+  @override
+  Widget build(BuildContext context) => _IconArt(asset: app.iconAsset, size: size);
+}
+
+/// Icons for Finder's sidebar, list and grid.
+///
+/// Folders use the engraved folder artwork (with the symbol for standard
+/// folders such as Downloads or Pictures); files get a paper document with
+/// their extension; small sidebar sizes use a tinted glyph like macOS.
+class FinderItemIcon extends StatelessWidget {
+  const FinderItemIcon({super.key, required this.kind, this.size = 22, this.name});
+
+  /// 'home', 'downloads', 'phone', 'drive', 'folder', 'link' or 'file'.
+  final String kind;
+  final double size;
+
+  /// File or folder name, used to pick the folder symbol or file extension.
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
-    final radius = size * 0.22;
-    return Container(
+    if (size <= 22) {
+      final glyph = switch (kind) {
+        'home' => Icons.home_rounded,
+        'downloads' => Icons.download_for_offline_rounded,
+        'phone' => Icons.phone_iphone_rounded,
+        'drive' => Icons.storage_rounded,
+        'folder' => Icons.folder_rounded,
+        'link' => Icons.link_rounded,
+        _ => Icons.insert_drive_file_rounded,
+      };
+      return Icon(glyph, size: size, color: const Color(0xFF3B9EFF));
+    }
+    final folderKind = switch (kind) {
+      'home' => FolderKind.home,
+      'downloads' => FolderKind.downloads,
+      'phone' => FolderKind.phone,
+      'folder' => FolderKindAsset.forName(name ?? ''),
+      'drive' => FolderKind.generic,
+      _ => null,
+    };
+    if (folderKind != null) return MacFolderIcon(size: size, kind: folderKind);
+    return DocumentIcon(size: size, name: name ?? '', link: kind == 'link');
+  }
+}
+
+/// A paper document with a folded corner and the file's extension.
+class DocumentIcon extends StatelessWidget {
+  const DocumentIcon({super.key, required this.size, required this.name, this.link = false});
+
+  final double size;
+  final String name;
+  final bool link;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = name.lastIndexOf('.');
+    final ext = dot > 0 && dot < name.length - 1
+        ? name.substring(dot + 1).toUpperCase()
+        : '';
+    return SizedBox(
       width: size,
       height: size,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        color: Colors.white.withValues(alpha: 0.055),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.10),
-          width: 0.7,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: size * 0.10,
-            offset: Offset(0, size * 0.045),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(size * 0.055),
-        child: Image.asset(
-          app.iconAsset,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: (size * 2.4).round(),
-          cacheHeight: (size * 2.4).round(),
-        ),
+      child: CustomPaint(
+        painter: _DocumentPainter(ext.length > 4 ? ext.substring(0, 4) : ext, link),
       ),
     );
   }
 }
 
-/// Native-looking Finder glyphs shared by sidebar locations and file rows.
-class FinderItemIcon extends StatelessWidget {
-  const FinderItemIcon({super.key, required this.kind, this.size = 22});
+class _DocumentPainter extends CustomPainter {
+  const _DocumentPainter(this.ext, this.link);
 
-  final String kind;
-  final double size;
+  final String ext;
+  final bool link;
+
+  static Color _labelColor(String ext) => switch (ext) {
+        'SH' || 'BASH' || 'ZSH' => const Color(0xFF34C759),
+        'PY' => const Color(0xFF3B82F6),
+        'JS' || 'TS' || 'JSON' => const Color(0xFFF5B800),
+        'MD' || 'TXT' => const Color(0xFF8E8E93),
+        'PNG' || 'JPG' || 'JPEG' || 'GIF' || 'WEBP' || 'SVG' => const Color(0xFFAF52DE),
+        'PDF' => const Color(0xFFFF453A),
+        'ZIP' || 'TAR' || 'GZ' || 'XZ' || 'DEB' => const Color(0xFF8D6E63),
+        'HTML' || 'CSS' => const Color(0xFFFF7A45),
+        _ => const Color(0xFF0A84FF),
+      };
 
   @override
-  Widget build(BuildContext context) {
-    final (icon, colors) = switch (kind) {
-      'home' => (Icons.home_rounded, const [Color(0xFF64D2FF), Color(0xFF0A84FF)]),
-      'downloads' => (Icons.download_rounded, const [Color(0xFF64D2FF), Color(0xFF0A84FF)]),
-      'phone' => (Icons.phone_iphone_rounded, const [Color(0xFF8E8E93), Color(0xFF48484A)]),
-      'drive' => (Icons.storage_rounded, const [Color(0xFF8E8E93), Color(0xFF48484A)]),
-      'folder' => (Icons.folder_rounded, const [Color(0xFF64D2FF), Color(0xFF0A84FF)]),
-      'link' => (Icons.link_rounded, const [Color(0xFFAEAEB2), Color(0xFF636366)]),
-      _ => (Icons.insert_drive_file_rounded, const [Color(0xFFAEAEB2), Color(0xFF636366)]),
-    };
-    return SizedBox(
-      width: size,
-      height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: colors,
-          ),
-          borderRadius: BorderRadius.circular(size * 0.22),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: size * 0.12,
-              offset: Offset(0, size * 0.05),
-            ),
-          ],
-        ),
-        child: Icon(icon, color: Colors.white, size: size * 0.72),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final pageW = w * 0.68;
+    final left = (w - pageW) / 2;
+    final top = h * 0.06;
+    final bottom = h * 0.94;
+    final fold = pageW * 0.30;
+    final r = w * 0.04;
+    final page = Path()
+      ..moveTo(left + r, top)
+      ..lineTo(left + pageW - fold, top)
+      ..lineTo(left + pageW, top + fold)
+      ..lineTo(left + pageW, bottom - r)
+      ..quadraticBezierTo(left + pageW, bottom, left + pageW - r, bottom)
+      ..lineTo(left + r, bottom)
+      ..quadraticBezierTo(left, bottom, left, bottom - r)
+      ..lineTo(left, top + r)
+      ..quadraticBezierTo(left, top, left + r, top)
+      ..close();
+    canvas.drawShadow(page, Colors.black, w * 0.03, false);
+    canvas.drawPath(
+      page,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFE8EBF0)],
+        ).createShader(Offset.zero & size),
     );
+    final corner = Path()
+      ..moveTo(left + pageW - fold, top)
+      ..lineTo(left + pageW - fold, top + fold - r)
+      ..quadraticBezierTo(left + pageW - fold, top + fold, left + pageW - fold + r, top + fold)
+      ..lineTo(left + pageW, top + fold)
+      ..close();
+    canvas.drawPath(corner, Paint()..color = const Color(0xFFCDD2DA));
+    // Text lines.
+    final line = Paint()..color = const Color(0xFFD5D9E0);
+    for (var i = 0; i < 3; i++) {
+      final y = top + fold + h * 0.08 + i * h * 0.085;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left + pageW * 0.16, y, pageW * (i == 2 ? 0.46 : 0.68), h * 0.032),
+          Radius.circular(h * 0.016),
+        ),
+        line,
+      );
+    }
+    if (ext.isNotEmpty) {
+      final label = Rect.fromLTWH(left + pageW * 0.12, bottom - h * 0.24, pageW * 0.76, h * 0.15);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(label, Radius.circular(h * 0.035)),
+        Paint()..color = _labelColor(ext),
+      );
+      final text = TextPainter(
+        text: TextSpan(
+          text: ext,
+          style: TextStyle(
+            // Painters do not inherit DefaultTextStyle; name the UI font.
+            fontFamily: 'Inter',
+            color: Colors.white,
+            fontSize: h * 0.095,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: label.width);
+      text.paint(
+        canvas,
+        Offset(label.center.dx - text.width / 2, label.center.dy - text.height / 2),
+      );
+    }
+    if (link) {
+      final c = Offset(left + pageW * 0.18, bottom - h * 0.07);
+      canvas.drawCircle(c, w * 0.09, Paint()..color = Colors.white);
+      final arrow = Path()
+        ..moveTo(c.dx - w * 0.04, c.dy + w * 0.03)
+        ..lineTo(c.dx + w * 0.035, c.dy - w * 0.035)
+        ..moveTo(c.dx - w * 0.005, c.dy - w * 0.04)
+        ..lineTo(c.dx + w * 0.04, c.dy - w * 0.04)
+        ..lineTo(c.dx + w * 0.04, c.dy + w * 0.005);
+      canvas.drawPath(
+        arrow,
+        Paint()
+          ..color = const Color(0xFF1C1C1E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.022
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
+
+  @override
+  bool shouldRepaint(_DocumentPainter oldDelegate) =>
+      oldDelegate.ext != ext || oldDelegate.link != link;
 }
 
 /// Small running indicator dot under a dock icon.
@@ -331,10 +345,10 @@ class RunningDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 5,
-      height: 5,
+      width: 4,
+      height: 4,
       decoration: BoxDecoration(
-        color: active ? Colors.white : Colors.transparent,
+        color: active ? Colors.white.withValues(alpha: 0.86) : Colors.transparent,
         shape: BoxShape.circle,
       ),
     );

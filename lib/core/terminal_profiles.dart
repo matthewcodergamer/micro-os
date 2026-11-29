@@ -32,6 +32,10 @@ class TerminalProfile {
   final String opencodeTheme;
   final String opencodeMode;
 
+  /// True for white/cream canvases. The Terminal window then uses the light
+  /// macOS chrome (title bar, tab bar, accessory keys) around it.
+  bool get isLight => background.computeLuminance() > 0.5;
+
   TerminalTheme toXterm() {
     return TerminalTheme(
       background: background,
@@ -61,16 +65,52 @@ class TerminalProfile {
   }
 }
 
+/// macOS Terminal's default profile is Basic: black text on white.
 const String kDefaultTerminalProfile = 'basic';
 
+/// Terminal.app's standard ANSI palette (the one Basic, Homebrew and most
+/// built-in profiles share).
+const List<Color> _macAnsi = [
+  Color(0xFF000000),
+  Color(0xFF990000),
+  Color(0xFF00A600),
+  Color(0xFF999900),
+  Color(0xFF0000B2),
+  Color(0xFFB200B2),
+  Color(0xFF00A6B2),
+  Color(0xFFBFBFBF),
+  Color(0xFF666666),
+  Color(0xFFE50000),
+  Color(0xFF00D900),
+  Color(0xFFE5E500),
+  Color(0xFF0000FF),
+  Color(0xFFE500E5),
+  Color(0xFF00E5E5),
+  Color(0xFFE5E5E5),
+];
+
 final List<TerminalProfile> kTerminalProfiles = [
+  // macOS Basic (light appearance): white canvas, black text, a grey block
+  // cursor and the system's pale-blue selection.
   TerminalProfile(
     'basic',
     'Basic',
-    const Color(0xFF000000),
-    const Color(0xFFF5F5F7),
     const Color(0xFFFFFFFF),
-    const Color(0x550A84FF),
+    const Color(0xFF000000),
+    const Color(0xFF7F7F7F),
+    const Color(0x5C3D8EFF),
+    _macAnsi,
+    opencodeTheme: 'github',
+    opencodeMode: 'light',
+  ),
+  // Basic as macOS draws it in Dark Mode.
+  TerminalProfile(
+    'basic-dark',
+    'Basic Dark',
+    const Color(0xFF1E1E1E),
+    const Color(0xFFF2F2F2),
+    const Color(0xFF8E8E8E),
+    const Color(0x663D8EFF),
     const [
       Color(0xFF2C2C2E),
       Color(0xFFFF5F57),
@@ -91,34 +131,6 @@ final List<TerminalProfile> kTerminalProfiles = [
     ],
     opencodeTheme: 'opencode',
     opencodeMode: 'dark',
-  ),
-  TerminalProfile(
-    'basic-light',
-    'Basic Light',
-    const Color(0xFFFFFFFF),
-    const Color(0xFF1C1C1E),
-    const Color(0xFF0A84FF),
-    const Color(0x330A84FF),
-    const [
-      Color(0xFF3A3A3C),
-      Color(0xFFC41A16),
-      Color(0xFF007400),
-      Color(0xFF826B28),
-      Color(0xFF0000FF),
-      Color(0xFFA90D91),
-      Color(0xFF0F7B7B),
-      Color(0xFF8E8E93),
-      Color(0xFF6E6E73),
-      Color(0xFFE53935),
-      Color(0xFF2E7D32),
-      Color(0xFF9E7B00),
-      Color(0xFF0A84FF),
-      Color(0xFFBF5AF2),
-      Color(0xFF00A6A6),
-      Color(0xFF1C1C1E),
-    ],
-    opencodeTheme: 'github',
-    opencodeMode: 'light',
   ),
   TerminalProfile(
     'grass',
@@ -155,24 +167,7 @@ final List<TerminalProfile> kTerminalProfiles = [
     const Color(0xFF00FF00),
     const Color(0xFF00FF00),
     const Color(0x5500FF00),
-    const [
-      Color(0xFF000000),
-      Color(0xFF990000),
-      Color(0xFF00A600),
-      Color(0xFF999900),
-      Color(0xFF0000B2),
-      Color(0xFFB200B2),
-      Color(0xFF00A6B2),
-      Color(0xFFBFBFBF),
-      Color(0xFF666666),
-      Color(0xFFE50000),
-      Color(0xFF00D900),
-      Color(0xFFE5E500),
-      Color(0xFF0000FF),
-      Color(0xFFE500E5),
-      Color(0xFF00E5E5),
-      Color(0xFFE5E5E5),
-    ],
+    _macAnsi,
     opencodeTheme: 'matrix',
     opencodeMode: 'dark',
   ),
@@ -291,6 +286,8 @@ final List<TerminalProfile> kTerminalProfiles = [
 ];
 
 TerminalProfile profileById(String id) {
+  // Older builds called the white profile 'basic-light'.
+  if (id == 'basic-light') id = 'basic';
   for (final p in kTerminalProfiles) {
     if (p.id == id) return p;
   }

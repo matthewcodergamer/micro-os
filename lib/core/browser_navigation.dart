@@ -33,7 +33,7 @@ class BrowserNavigation {
 
   /// Quotes one POSIX shell argument without allowing expansion or injection.
   static String shellQuote(String value) =>
-      "'" + value.replaceAll("'", r"'\''") + "'";
+      "'${value.replaceAll("'", r"'\''")}'";
 
   static const Map<String, String> _shortcuts = <String, String>{
     'back': 'alt+Left',

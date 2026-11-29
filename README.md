@@ -207,7 +207,7 @@ For the 4 GB Android target:
 - Avoid duplicate Linux desktops and unnecessary browser processes.
 - Avoid unnecessary background timers and animations.
 
-Inspect `tool/optimize_dock_icons.py`. Verify Dock icons are optimized to approximately 128 × 128 while preserving transparency and aspect ratio.
+App and folder icons are original Misty OS artwork rendered by `tool/design/export.py` (512 px app icons, 384 px folders). The shell decodes them at display size (`cacheWidth`), so the PNG resolution does not cost memory.
 
 Do not remove visual features simply to make performance measurements look better.
 
@@ -390,6 +390,55 @@ recommended because package downloads and unpacked files need space).
 
 The UI and the Linux guest are deliberately separated: `lib/` is pure Flutter,
 `tool/setup.sh` is pure bash running inside the guest.
+
+---
+
+## Using Misty OS
+
+On first unlock Misty asks how you want to use it. You can switch at any
+time from Control Center, the cloud (Misty) menu, or System Settings → Desktop.
+
+| | Desktop | Mobile |
+|---|---|---|
+| Look | macOS: glass menu bar and Dock, desktop widgets, folders | iPhone: status bar, home screen with widgets, app grid, glass Dock |
+| Windows | Floating, movable, resizable; drag to the top edge to zoom, to the left/right edge to tile | Full screen with an iOS-style header; tap ‹ Home, swipe the header down, or swipe up on the home indicator to go home |
+| Input | An on-screen mouse cursor driven like a laptop trackpad | Direct touch |
+| Home | Widgets plus Home / Projects / Downloads / Phone folders | Misty apps on page one, Linux apps on page two, Search pill above the Dock |
+
+**Look and feel:** the menu bar, Dock, widgets, Launchpad, Spotlight, Control
+Center and lock screen are frosted glass. The glass is painted from a
+pre-blurred copy of the wallpaper (`assets/wallpapers/blur/`) instead of a live
+blur, so it is free on 4 GB phones and never blanks the Linux display.
+Misty's own apps are drawn as the objects they are — a terminal window, a
+folder, a calculator, a notepad, a monitor (`tool/design/`) — in the same flat
+style as the Papirus icons of the Linux apps; Chrome, GIMP, VLC and the other
+Linux apps keep their real icons, and the coding agents use their own marks.
+
+**Trackpad gestures (Desktop):** one finger moves the pointer · tap = click ·
+double tap = double-click · tap, then touch again and move = drag · touch and
+hold then lift = right-click (hold then move = drag) · two-finger tap =
+right-click · two-finger drag = scroll · three-finger tap = keyboard. The same
+cursor drives the Linux desktop and Chromium. A Bluetooth/USB mouse and
+keyboard work as usual.
+
+**Linux desktop and browser:** the X11 screen is resized live to the shape of
+its window (rotation, split screen, Desktop vs Mobile), so Chromium is never a
+letterboxed 1280×720 strip. Text size: System Settings → Desktop → Linux
+display.
+
+**Coding agents:** OpenCode and Claude Code sit in the Dock (Codex and Gemini
+CLI in Launchpad). Each opens a Terminal window running the agent — installing
+it first on the first open — the way they run in Terminal on a Mac. Headless
+runs work from any Terminal tab (`claude -p "…"`, `opencode run "…"`).
+
+**Terminal:** looks like macOS Terminal with the Basic profile: white canvas,
+black text, grey block cursor, light title bar with the folder proxy icon, and
+a tab bar only once a second tab is open. Other macOS profiles (Basic Dark,
+Pro, Homebrew, …) are in System Settings → Terminal.
+
+**Screenshots:** the `UI preview` workflow renders the shell at phone,
+landscape and tablet sizes on every branch push and publishes the PNGs to the
+`ci/ui-screenshots` branch (`flutter test test_screens/` locally).
 
 ---
 

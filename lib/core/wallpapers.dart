@@ -1,40 +1,44 @@
+import 'package:flutter/painting.dart';
+
 /// Desktop wallpaper catalogue.
 ///
-/// The first entry is the approved "option 3" Misty sky. Wallpapers live under
-/// `assets/wallpapers/`; `tool/fetch_thanasos_wallpapers.sh` downloads the
-/// upstream Big Sur/Tahoe assets at build time, while the Misty sky is
-/// committed so the onboarding screen always has its background.
+/// Every wallpaper ships with a 360 px blurred copy under
+/// `assets/wallpapers/blur/`. The shell paints that copy behind the menu bar,
+/// Dock, widgets and panels, aligned with the full-size image, which reads as
+/// frosted glass without a live BackdropFilter (see `lib/ui/glass.dart`).
+/// Sources and licenses are listed in `assets/wallpapers/README.md`.
 class MistyWallpaper {
   const MistyWallpaper({
     required this.id,
     required this.name,
-    required this.asset,
+    required this.aspect,
+    this.focus = Alignment.center,
   });
 
   final String id;
   final String name;
-  final String asset;
+
+  /// Width / height of the image, used to decode it at screen size.
+  final double aspect;
+
+  /// Focal point kept on screen when the image is cropped to fill a phone.
+  final Alignment focus;
+
+  String get asset => 'assets/wallpapers/$id.jpg';
+  String get blurAsset => 'assets/wallpapers/blur/$id.jpg';
 }
 
 const List<MistyWallpaper> kWallpapers = <MistyWallpaper>[
-  MistyWallpaper(
-    id: 'misty',
-    name: 'Misty Sky',
-    asset: 'assets/wallpapers/option3.png',
-  ),
-  MistyWallpaper(
-    id: 'sequoia',
-    name: 'Sequoia',
-    asset: 'assets/wallpapers/sequoia.jpg',
-  ),
-  MistyWallpaper(
-    id: 'bigsur',
-    name: 'Big Sur',
-    asset: 'assets/wallpapers/wallpaper-bigsur.png',
-  ),
+  MistyWallpaper(id: 'valley', name: 'Valley', aspect: 1.5, focus: Alignment(-0.08, 0)),
+  MistyWallpaper(id: 'pier', name: 'Pier', aspect: 1.5),
+  MistyWallpaper(id: 'halfdome', name: 'Half Dome', aspect: 1.5, focus: Alignment(0.12, 0)),
+  MistyWallpaper(id: 'dolomites', name: 'Dolomites', aspect: 1.5),
+  MistyWallpaper(id: 'meadow', name: 'Meadow', aspect: 1.5),
+  MistyWallpaper(id: 'misty', name: 'Misty Sky', aspect: 0.45),
+  MistyWallpaper(id: 'dusk', name: 'Dusk', aspect: 0.4615),
 ];
 
-const String kDefaultWallpaperId = 'misty';
+const String kDefaultWallpaperId = 'valley';
 
 MistyWallpaper wallpaperById(String id) {
   for (final wallpaper in kWallpapers) {

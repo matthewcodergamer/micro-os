@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -48,6 +49,16 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   int _sessionGeneration = 0;
   DesktopPointerMode _pointerMode = DesktopPointerMode.trackpad;
   double _cursorSpeed = 1.35;
+
+  /// Misty's Desktop-mode cursor is driving the pointer (see NativeX11View).
+  bool _cursorMode = false;
+
+  /// Linux pixels per logical pixel for the guest screen.
+  double _displayScale = 1.0;
+
+  /// Last laid-out size of the desktop surface, used to start Xvfb at the
+  /// window's shape instead of a fixed 1280x720.
+  Size _surfaceSize = Size.zero;
   bool _keyBarPinned = false;
   bool _audioMuted = false;
   Timer? _watchdog;
@@ -86,20 +97,47 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     _settingsStore = AppScope.of(context).settings;
     _pointerMode = _settingsStore!.desktopPointerMode;
     _cursorSpeed = _settingsStore!.desktopCursorSpeed;
+    _cursorMode = _settingsStore!.cursorMode;
+    _displayScale = _resolveScale(_settingsStore!);
     _settingsStore!.addListener(_syncDesktopSettings);
     _settingsInitialized = true;
+  }
+
+  double _resolveScale(SettingsStore settings) {
+    final shortest = MediaQuery.maybeSizeOf(context)?.shortestSide ?? 400;
+    return settings.resolvedLinuxDisplayScale(shortest);
   }
 
   void _syncDesktopSettings() {
     final settings = _settingsStore;
     if (settings == null || !mounted) return;
+    final scale = _resolveScale(settings);
     final modeChanged = _pointerMode != settings.desktopPointerMode;
     final speedChanged = (_cursorSpeed - settings.desktopCursorSpeed).abs() > 0.001;
-    if (!modeChanged && !speedChanged) return;
+    final cursorChanged = _cursorMode != settings.cursorMode;
+    final scaleChanged = (_displayScale - scale).abs() > 0.001;
+    if (!modeChanged && !speedChanged && !cursorChanged && !scaleChanged) return;
     setState(() {
       _pointerMode = settings.desktopPointerMode;
       _cursorSpeed = settings.desktopCursorSpeed;
+      _cursorMode = settings.cursorMode;
+      _displayScale = scale;
     });
+  }
+
+  /// Initial guest screen size: the surface's shape at [_displayScale],
+  /// within the bounds the native view and Xvfb support.
+  Size? get _initialGeometry {
+    final size = _surfaceSize;
+    if (size.isEmpty) return null;
+    var factor = _displayScale;
+    factor = math.max(factor, math.max(480 / size.width, 360 / size.height));
+    factor = math.min(factor, math.min(2560 / size.width, 2560 / size.height));
+    int even(double value) => (value.round() ~/ 2) * 2;
+    return Size(
+      even(size.width * factor).toDouble(),
+      even(size.height * factor).toDouble(),
+    );
   }
 
   @override
@@ -133,7 +171,10 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
 
       var up = false;
       try {
-        up = await widget.runtime.ensureDisplay(restart: _attempts > 0);
+        up = await widget.runtime.ensureDisplay(
+          restart: _attempts > 0,
+          geometry: _initialGeometry,
+        );
       } catch (error) {
         if (mounted) {
           setState(() {
@@ -278,6 +319,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   }
 
   void _cyclePointerMode() {
+    if (_cursorMode) {
+      // Leaving the shared desktop cursor: touch the Linux desktop directly.
+      unawaited(_settingsStore?.setCursorMode(false));
+      unawaited(_setPointerMode(DesktopPointerMode.direct));
+      return;
+    }
     unawaited(_setPointerMode(_pointerMode.next));
   }
 
@@ -476,7 +523,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                     ),
                     color: _audioMuted ? MicroColors.red : MicroColors.subtle,
                   ),
-                  if (!compact)
+                  if (!compact && !_cursorMode)
                     IconButton(
                       tooltip: _pointerMode.title,
                       visualDensity: VisualDensity.compact,
@@ -505,7 +552,29 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
             ),
           ),
           Expanded(
-            child: !_displayReady || socketPath == null
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Remember the surface size so the guest screen can start in
+                // the same shape (no letterboxing, readable text).
+                _surfaceSize = constraints.biggest;
+                return _surface(socketPath, showKeyBar);
+              },
+            ),
+          ),
+          if (showKeyBar)
+            DesktopKeyBar(
+              key: _keyBarKey,
+              onKeyEvent: _sendDesktopKey,
+              onText: _typeDesktopText,
+              onHide: () => unawaited(_hideDesktopKeyBar()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _surface(String? socketPath, bool showKeyBar) {
+    return !_displayReady || socketPath == null
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(28),
@@ -550,28 +619,19 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                         socketPath: socketPath,
                         pointerMode: _pointerMode,
                         cursorSpeed: _cursorSpeed,
+                        externalPointer: _cursorMode,
+                        desktopScale: _displayScale,
                         onStatus: _onNativeStatus,
                         onThreeFingerTap: _onThreeFingerTap,
                       ),
                       DesktopControlsOverlay(
-                        pointerMode: _pointerMode,
+                        pointerMode: _cursorMode ? DesktopPointerMode.trackpad : _pointerMode,
                         keyBarVisible: showKeyBar,
                         onKeyboard: _showRemoteKeyboard,
                         onCyclePointerMode: _cyclePointerMode,
                         onToggleKeyBar: _toggleKeyBar,
                       ),
                     ],
-                  ),
-          ),
-          if (showKeyBar)
-            DesktopKeyBar(
-              key: _keyBarKey,
-              onKeyEvent: _sendDesktopKey,
-              onText: _typeDesktopText,
-              onHide: () => unawaited(_hideDesktopKeyBar()),
-            ),
-        ],
-      ),
-    );
+                  );
   }
 }

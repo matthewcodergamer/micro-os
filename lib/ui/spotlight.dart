@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/linux_apps.dart';
 import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
+import 'glass.dart';
 import 'mac_icons.dart';
 
 /// One searchable Launchpad/Spotlight result, native or a real Linux app.
@@ -26,6 +29,9 @@ class _LauncherEntry {
 
   String get label =>
       native != null && !isAppAvailable(native!) ? '$title · soon' : title;
+
+  /// Shorter names for the Launchpad grid ("Settings", "Writer").
+  String get gridLabel => native?.shortTitle ?? linux!.shortTitle;
 
   Widget icon(double size) {
     final linuxApp = linux;
@@ -70,7 +76,9 @@ class _SpotlightOverlayState extends State<SpotlightOverlay> {
     final q = _query.trim().toLowerCase();
     final all = <_LauncherEntry>[
       for (final app in AppId.values) _LauncherEntry.native(app),
-      for (final app in kLinuxApps) _LauncherEntry.linux(app),
+      // Chrome is already here as the Browser; list it once.
+      for (final app in kLinuxApps)
+        if (app.id != 'chrome') _LauncherEntry.linux(app),
     ];
     if (q.isEmpty) return all;
     return all
@@ -229,26 +237,14 @@ class _SpotlightOverlayState extends State<SpotlightOverlay> {
   }
 
   Widget _glass({required double radius, required Widget child}) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: Sequoia.panelShadow(),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        // Deliberately no BackdropFilter. Spotlight can open above the native
-        // X11 TextureView, and blurring that surface can produce a flat grey
-        // rectangle on some GPUs. A tinted glass gradient stays stable.
-        child: Container(
-          decoration: Sequoia.glass(
-            radius: radius,
-            tint: 0.86,
-            borderAlpha: 0.24,
-            base: const Color(0xFF202024),
-          ),
-          child: child,
-        ),
-      ),
+    // Frosted from the pre-blurred wallpaper (glass.dart). Deliberately no
+    // BackdropFilter: Spotlight can open above the native X11 TextureView,
+    // and blurring that surface can turn it into a flat grey rectangle.
+    return Glass(
+      borderRadius: BorderRadius.circular(radius),
+      tint: GlassTint.heavy,
+      shadow: true,
+      child: child,
     );
   }
 }
@@ -295,7 +291,9 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
     final query = _search.text.trim().toLowerCase();
     final apps = <_LauncherEntry>[
       for (final app in AppId.values) _LauncherEntry.native(app),
-      for (final app in kLinuxApps) _LauncherEntry.linux(app),
+      // Chrome is already here as the Browser; list it once.
+      for (final app in kLinuxApps)
+        if (app.id != 'chrome') _LauncherEntry.linux(app),
     ]
         .where(
           (entry) =>
@@ -304,161 +302,127 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
               entry.subtitle.toLowerCase().contains(query),
         )
         .toList(growable: false);
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xF21B1B20), Color(0xF20C0C10)],
-                ),
-              ),
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        18,
-                        widget.topPadding > 0 ? 14 : 20,
-                        18,
-                        10,
-                      ),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Launchpad',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
+    // macOS Launchpad: the whole screen turns to frosted glass, a search
+    // field sits at the top and the apps float on it. Tapping empty space
+    // closes it.
+    return Material(
+      color: Colors.transparent,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onClose,
+        child: FrostedWallpaper(
+          tint: const Color(0x6B000000),
+          child: SafeArea(
+            child: Column(
+              children: [
+                SizedBox(height: widget.topPadding > 0 ? 18 : 26),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    child: Glass(
+                      borderRadius: BorderRadius.circular(10),
+                      tint: const Color(0x33FFFFFF),
+                      sheen: false,
+                      child: SizedBox(
+                        height: 34,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 10),
+                            const Icon(Icons.search_rounded, color: Colors.white70, size: 17),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: TextField(
+                                controller: _search,
+                                onChanged: (_) => setState(() {}),
+                                cursorColor: Colors.white,
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                decoration: const InputDecoration(
+                                  hintText: 'Search',
+                                  hintStyle: TextStyle(color: Colors.white60),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Close Launchpad',
-                            onPressed: widget.onClose,
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (_) => setState(() {}),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search apps',
-                            hintStyle: const TextStyle(color: Colors.white54),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: Colors.white70,
-                            ),
-                            filled: true,
-                            fillColor: Colors.white.withValues(alpha: 0.12),
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.16),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.16),
-                              ),
-                            ),
-                          ),
+                            const SizedBox(width: 8),
+                          ],
                         ),
                       ),
                     ),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          final columns = width < 380
-                              ? 3
-                              : width < 620
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth;
+                      final columns = width < 380
+                          ? 4
+                          : width < 620
                               ? 4
-                              : 6;
-                          return GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: columns,
-                                  mainAxisSpacing: 14,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 0.82,
-                                ),
+                              : width < 900
+                                  ? 6
+                                  : 7;
+                      final icon = math.min(72.0, (width - 48) / columns * 0.62);
+                      final side = math.min(width, columns * 128.0);
+                      return Center(
+                        child: SizedBox(
+                          width: side,
+                          child: GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 28),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: columns,
+                              mainAxisSpacing: 18,
+                              crossAxisSpacing: 4,
+                              childAspectRatio: 0.86,
+                            ),
                             itemCount: apps.length,
                             itemBuilder: (context, index) {
                               final entry = apps[index];
                               return Semantics(
                                 button: true,
                                 label: entry.title,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
                                   onTap: () => _open(entry),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                      vertical: 7,
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Opacity(
-                                          opacity: entry.available ? 1.0 : 0.42,
-                                          child: entry.icon(58),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      entry.icon(icon),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        entry.gridLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          shadows: [Shadow(color: Color(0x80000000), blurRadius: 6)],
+                                          decoration: TextDecoration.none,
                                         ),
-                                        const SizedBox(height: 9),
-                                        Text(
-                                          entry.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500,
-                                            decoration: TextDecoration.none,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );
                             },
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

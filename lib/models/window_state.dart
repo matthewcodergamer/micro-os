@@ -1,20 +1,29 @@
 import 'dart:ui';
 
 /// Every application that can be hosted in a desktop window.
-enum AppId { terminal, desktop, browser, files, aiHub, settings, maps, mail, notes, photos, music, appStore, calculator }
+///
+/// Each one is a real, working app. (Earlier builds listed Maps, Mail,
+/// Photos, Music and an App Store that only showed a "coming soon" card.)
+///
+/// The coding agents (OpenCode, Claude Code, Codex, Gemini CLI) are apps of
+/// their own: each opens a Terminal window running that agent, installing it
+/// first if needed, the way they run in Terminal on a Mac.
+enum AppId {
+  terminal,
+  opencode,
+  claude,
+  codex,
+  gemini,
+  desktop,
+  browser,
+  files,
+  settings,
+  calculator,
+  notes,
+}
 
 /// Apps that render a real, working surface today.
-///
-/// Anything outside this list still appears in Launchpad, but is visibly
-/// marked as forthcoming instead of pretending to work.
-const List<AppId> kAvailableApps = <AppId>[
-  AppId.files,
-  AppId.terminal,
-  AppId.browser,
-  AppId.desktop,
-  AppId.aiHub,
-  AppId.settings,
-];
+const List<AppId> kAvailableApps = AppId.values;
 
 bool isAppAvailable(AppId app) => kAvailableApps.contains(app);
 
@@ -24,49 +33,65 @@ extension AppIdInfo on AppId {
         AppId.desktop => 'Linux Desktop',
         AppId.browser => 'Browser',
         AppId.files => 'Finder',
-        AppId.aiHub => 'AI Hub',
+        AppId.opencode => 'OpenCode',
+        AppId.claude => 'Claude Code',
+        AppId.codex => 'Codex',
+        AppId.gemini => 'Gemini CLI',
         AppId.settings => 'System Settings',
-        AppId.maps => 'Maps',
-        AppId.mail => 'Mail',
-        AppId.notes => 'Notes',
-        AppId.photos => 'Photos',
-        AppId.music => 'Music',
-        AppId.appStore => 'App Store',
         AppId.calculator => 'Calculator',
+        AppId.notes => 'Notes',
+      };
+
+  /// Short name used under Dock and home-screen icons.
+  String get shortTitle => switch (this) {
+        AppId.desktop => 'Desktop',
+        AppId.settings => 'Settings',
+        AppId.claude => 'Claude',
+        AppId.gemini => 'Gemini',
+        _ => title,
       };
 
   String get subtitle => switch (this) {
         AppId.terminal => 'Linux shell',
         AppId.desktop => 'X11 desktop session',
-        AppId.browser => 'Web browser',
-        AppId.files => 'Android storage',
-        AppId.aiHub => 'OpenCode agent',
+        AppId.browser => 'Chromium on the Linux desktop',
+        AppId.files => 'Files on Linux and your phone',
+        AppId.opencode => 'Open-source coding agent, any model',
+        AppId.claude => "Anthropic's coding agent",
+        AppId.codex => "OpenAI's coding agent",
+        AppId.gemini => "Google's coding agent",
         AppId.settings => 'Preferences',
-        AppId.maps => 'Explore places',
-        AppId.mail => 'Email client',
-        AppId.notes => 'Notes and writing',
-        AppId.photos => 'Photo library',
-        AppId.music => 'Music player',
-        AppId.appStore => 'App catalogue',
-        AppId.calculator => 'Calculator',
+        AppId.calculator => 'Quick maths',
+        AppId.notes => 'Notes saved in ~/Notes',
       };
 
   /// Sensible default window size on a tablet-sized screen.
   Size get defaultSize => switch (this) {
-        AppId.terminal => const Size(660, 420),
-        AppId.desktop => const Size(760, 540),
-        AppId.browser => const Size(820, 580),
-        AppId.files => const Size(680, 460),
-        AppId.aiHub => const Size(680, 440),
-        AppId.settings => const Size(700, 520),
-        AppId.maps => const Size(720, 520),
-        AppId.mail => const Size(760, 540),
-        AppId.notes => const Size(700, 520),
-        AppId.photos => const Size(760, 540),
-        AppId.music => const Size(620, 460),
-        AppId.appStore => const Size(760, 540),
-        AppId.calculator => const Size(360, 520),
+        AppId.terminal => const Size(700, 440),
+        AppId.desktop => const Size(860, 560),
+        AppId.browser => const Size(900, 600),
+        AppId.files => const Size(720, 470),
+        AppId.opencode ||
+        AppId.claude ||
+        AppId.codex ||
+        AppId.gemini =>
+          const Size(760, 500),
+        AppId.settings => const Size(760, 540),
+        AppId.calculator => const Size(300, 440),
+        AppId.notes => const Size(680, 460),
       };
+}
+
+extension AgentAppId on AppId {
+  /// True for the coding-agent apps, which are Terminal windows underneath.
+  bool get isAgent =>
+      this == AppId.opencode ||
+      this == AppId.claude ||
+      this == AppId.codex ||
+      this == AppId.gemini;
+
+  /// Apps whose content is the Terminal (and so follows its colour profile).
+  bool get isTerminal => this == AppId.terminal || isAgent;
 }
 
 /// A single managed window. Mutable on purpose: the window manager updates

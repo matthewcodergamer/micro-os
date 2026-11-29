@@ -54,3 +54,29 @@ bool resolveMobileShell(ShellMode mode, Size size) {
     ShellMode.automatic => size.shortestSide > 0 && size.shortestSide < 600,
   };
 }
+
+/// The two ways to use Misty OS, offered on first launch and switchable at
+/// any time from Control Center or System Settings.
+enum Experience { desktop, mobile }
+
+extension ExperienceInfo on Experience {
+  String get title => switch (this) {
+    Experience.desktop => 'Desktop',
+    Experience.mobile => 'Mobile',
+  };
+
+  String get tagline => switch (this) {
+    Experience.desktop => 'A real desktop with a mouse cursor',
+    Experience.mobile => 'The same desktop, made for touch',
+  };
+
+  String get description => switch (this) {
+    Experience.desktop =>
+      'Movable, resizable windows and an on-screen pointer. Drag one finger '
+          'to move it, tap to click, two fingers to scroll or right-click.',
+    Experience.mobile =>
+      'Apps open full screen with large touch targets. Tap things directly; '
+          'the keyboard appears when you need it.',
+  };
+}
+

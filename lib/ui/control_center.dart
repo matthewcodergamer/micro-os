@@ -3,8 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/macos_design.dart';
+import '../core/shell_mode.dart';
+import '../services/desktop_audio.dart';
 import '../services/linux_runtime.dart';
+import '../services/settings_store.dart';
 import '../services/system_stats.dart';
+import 'glass.dart';
 
 /// macOS Sequoia-inspired Control Center.
 ///
@@ -20,7 +24,9 @@ class ControlCenterOverlay extends StatelessWidget {
     required this.onClose,
     required this.runtime,
     required this.stats,
+    this.settings,
     this.onOpenDesktop,
+    this.onOpenSettings,
     this.onLock,
   });
 
@@ -28,7 +34,11 @@ class ControlCenterOverlay extends StatelessWidget {
   final VoidCallback onClose;
   final LinuxRuntime runtime;
   final SystemStats stats;
+
+  /// When given, Control Center shows the Desktop / Mobile switch.
+  final SettingsStore? settings;
   final VoidCallback? onOpenDesktop;
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onLock;
 
   @override
@@ -74,34 +84,15 @@ class ControlCenterOverlay extends StatelessWidget {
   }
 
   Widget _panel(BuildContext context, double width, double maxHeight) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 40,
-            offset: const Offset(0, 18),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Container(
+    // Frosted glass from the pre-blurred wallpaper (glass.dart); the modules
+    // inside are lighter plates on it, like macOS Control Center.
+    return Glass(
+      borderRadius: BorderRadius.circular(26),
+      tint: const Color(0x8C1C1C22),
+      shadow: true,
+      child: Container(
           width: width,
           constraints: BoxConstraints(maxHeight: maxHeight),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xF52A2A30), Color(0xF417171B)],
-            ),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
-              width: 0.8,
-            ),
-          ),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
             child: Column(
@@ -137,6 +128,16 @@ class ControlCenterOverlay extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 15),
+                const _SectionLabel('Sound'),
+                const SizedBox(height: 7),
+                const _SoundCard(),
+                if (settings != null) ...[
+                  const SizedBox(height: 15),
+                  const _SectionLabel('Experience'),
+                  const SizedBox(height: 7),
+                  _experienceCard(settings!),
+                ],
+                const SizedBox(height: 15),
                 const _SectionLabel('System'),
                 const SizedBox(height: 7),
                 _memoryCard(),
@@ -156,6 +157,14 @@ class ControlCenterOverlay extends StatelessWidget {
                             onTap: onOpenDesktop!,
                           ),
                         ),
+                      if (onOpenSettings != null) ...[
+                        const SizedBox(width: 9),
+                        _SquareAction(
+                          icon: Icons.settings_rounded,
+                          tooltip: 'System Settings',
+                          onTap: onOpenSettings!,
+                        ),
+                      ],
                       if (onOpenDesktop != null && onLock != null)
                         const SizedBox(width: 9),
                       if (onLock != null)
@@ -171,7 +180,6 @@ class ControlCenterOverlay extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -210,6 +218,70 @@ class ControlCenterOverlay extends StatelessWidget {
           onTap: onClose,
         ),
       ],
+    );
+  }
+
+  /// Desktop / Mobile switch plus the trackpad-cursor toggle.
+  Widget _experienceCard(SettingsStore settings) {
+    final current = settings.experience;
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.075), width: 0.8),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (final experience in Experience.values) ...[
+                Expanded(
+                  child: _ModeTile(
+                    icon: experience == Experience.desktop
+                        ? Icons.mouse_rounded
+                        : Icons.touch_app_rounded,
+                    label: experience.title,
+                    caption: experience == Experience.desktop
+                        ? 'Windows + cursor'
+                        : 'Full-screen touch',
+                    selected: current == experience,
+                    onTap: () => settings.applyExperience(experience),
+                  ),
+                ),
+                if (experience != Experience.values.last) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => settings.setCursorMode(!settings.cursorMode),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
+                child: Row(
+                  children: [
+                    const Icon(Icons.ads_click_rounded, size: 18, color: Colors.white70),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Trackpad cursor',
+                        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: settings.cursorMode,
+                      onChanged: settings.setCursorMode,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -488,6 +560,74 @@ class _QuickTile extends StatelessWidget {
   }
 }
 
+/// macOS-style Sound slider for everything the Linux side plays (YouTube in
+/// the browser, VLC, music). The phone's volume keys still set the overall
+/// level; this is the Linux output's own level on top of it.
+class _SoundCard extends StatefulWidget {
+  const _SoundCard();
+
+  @override
+  State<_SoundCard> createState() => _SoundCardState();
+}
+
+class _SoundCardState extends State<_SoundCard> {
+  double _value = DesktopAudio.volume;
+
+  void _set(double value) {
+    setState(() => _value = value);
+    DesktopAudio.setVolume(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = _value <= 0.001
+        ? Icons.volume_off_rounded
+        : _value < 0.5
+            ? Icons.volume_down_rounded
+            : Icons.volume_up_rounded;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.075),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _set(_value <= 0.001 ? 1 : 0),
+            child: Icon(icon, size: 19, color: Colors.white),
+          ),
+          Expanded(
+            // Slider needs a Material ancestor; the panel is glass.
+            child: Material(
+              type: MaterialType.transparency,
+              child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 6,
+                activeTrackColor: Colors.white,
+                inactiveTrackColor: Colors.white.withValues(alpha: 0.18),
+                thumbColor: Colors.white,
+                overlayShape: SliderComponentShape.noOverlay,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+              ),
+              child: Slider(
+                value: _value,
+                onChanged: _set,
+                semanticFormatterCallback: (v) => 'Sound ${(v * 100).round()}%',
+              ),
+            ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MeterRow extends StatelessWidget {
   const _MeterRow({
     required this.icon,
@@ -727,6 +867,63 @@ class _RoundButton extends StatelessWidget {
               ),
             ),
             child: Icon(icon, size: 15, color: Colors.white70),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.icon,
+    required this.label,
+    required this.caption,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String caption;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Sequoia.blue : Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: Colors.white),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: selected ? 0.85 : 0.55),
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

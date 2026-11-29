@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,73 +9,137 @@ import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
+import 'glass.dart';
 import 'mac_icons.dart';
 
-/// Floating macOS-style Dock with touch-sized artwork.
-///
-/// The Dock keeps the same application set in every orientation. It appears
-/// with a short spring-like rise, magnifies the hovered icon and never leaves
-/// an invisible hit target behind once it has auto-hidden.
+/// Geometry of the Dock for a given screen, shared by the Dock itself and by
+/// the window manager (which keeps windows from sliding underneath it).
+class DockMetrics {
+  const DockMetrics._({
+    required this.iconSize,
+    required this.spacing,
+    required this.padding,
+    required this.bottomGap,
+  });
+
+  factory DockMetrics.of(Size screen) {
+    final landscape = screen.width > screen.height;
+    final short = screen.height < 480;
+    final compact = screen.width < 600;
+    final icon = short
+        ? 38.0
+        : landscape
+            ? 46.0
+            : compact
+                ? (screen.width < 360 ? 42.0 : 48.0)
+                : 54.0;
+    return DockMetrics._(
+      iconSize: icon,
+      spacing: compact || short ? 8.0 : 10.0,
+      padding: short ? 6.0 : 8.0,
+      bottomGap: short ? 4.0 : 8.0,
+    );
+  }
+
+  final double iconSize;
+  final double spacing;
+  final double padding;
+  final double bottomGap;
+
+  /// Height of the glass shelf (icons + running dots + padding).
+  double get shelfHeight => iconSize + padding * 2 + 8;
+
+  /// Space the window manager reserves above the system gesture area.
+  double get reserved => shelfHeight + bottomGap + 6;
+}
+
+/// Something that can sit in the Dock: an app, or Launchpad.
+class _DockEntry {
+  const _DockEntry.app(AppId this.app) : launchpad = false;
+  const _DockEntry.launchpad()
+      : app = null,
+        launchpad = true;
+
+  final AppId? app;
+  final bool launchpad;
+
+  String get label => launchpad ? 'Launchpad' : app!.title;
+}
+
+/// Floating macOS Dock: frosted shelf, cosine magnification under the
+/// pointer, name labels on hover, launch bounce, running indicators and a
+/// separator before apps that are open but not kept in the Dock.
 class Dock extends StatefulWidget {
   const Dock({
     super.key,
     required this.onOpen,
     required this.visible,
+    this.onLaunchpad,
     this.onInteraction,
   });
 
   final ValueChanged<AppId> onOpen;
   final bool visible;
+  final VoidCallback? onLaunchpad;
 
   /// Called when the user touches or hovers the Dock so the owner can keep the
   /// auto-hide timer alive while the Dock is in use.
   final VoidCallback? onInteraction;
 
-  static const _apps = <AppId>[
-    AppId.files,
-    AppId.terminal,
-    AppId.browser,
-    AppId.desktop,
-    AppId.aiHub,
-    AppId.settings,
-  ];
+  static List<AppId> pinnedFor(Size screen) {
+    final roomy = screen.width >= 600;
+    return roomy
+        ? const <AppId>[
+            AppId.files,
+            AppId.browser,
+            AppId.terminal,
+            AppId.opencode,
+            AppId.claude,
+            AppId.desktop,
+            AppId.notes,
+            AppId.settings,
+          ]
+        : const <AppId>[
+            AppId.files,
+            AppId.browser,
+            AppId.terminal,
+            AppId.opencode,
+            AppId.claude,
+          ];
+  }
 
   @override
   State<Dock> createState() => _DockState();
 }
 
-class _DockState extends State<Dock> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+class _DockState extends State<Dock> with TickerProviderStateMixin {
+  late final AnimationController _visibility;
   late final Animation<double> _fade;
   late final Animation<double> _slide;
-  late final Animation<double> _scale;
-  int? _hoveredIndex;
+  final Map<AppId, AnimationController> _bounces = <AppId, AnimationController>{};
+
+  /// Pointer x inside the icon row while hovering, for magnification.
+  double? _hoverX;
+  int? _hoverIndex;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _visibility = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
-      reverseDuration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 380),
+      reverseDuration: const Duration(milliseconds: 240),
       value: widget.visible ? 1 : 0,
     );
     _fade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.05, 0.82, curve: Curves.easeOut),
+      parent: _visibility,
+      curve: const Interval(0, 0.8, curve: Curves.easeOut),
       reverseCurve: Curves.easeIn,
     );
     _slide = CurvedAnimation(
-      parent: _controller,
+      parent: _visibility,
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
-    );
-    _scale = Tween<double>(begin: 0.90, end: 1).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutBack,
-        reverseCurve: Curves.easeInCubic,
-      ),
     );
   }
 
@@ -83,187 +148,190 @@ class _DockState extends State<Dock> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (widget.visible == oldWidget.visible) return;
     if (widget.visible) {
-      _controller.forward();
+      _visibility.forward();
     } else {
-      _controller.reverse();
+      _visibility.reverse();
+      _hoverX = null;
+      _hoverIndex = null;
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _visibility.dispose();
+    for (final controller in _bounces.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  void _setHovered(int? index) {
-    if (_hoveredIndex == index) return;
-    setState(() => _hoveredIndex = index);
-    if (index != null) widget.onInteraction?.call();
+  AnimationController _bounceFor(AppId app) {
+    return _bounces.putIfAbsent(
+      app,
+      () => AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 900),
+      ),
+    );
   }
 
-  /// Long-press menu for a running app. Quitting is destructive, so it should
-  /// never be a one-finger slip on the Dock.
+  void _activate(_DockEntry entry, DesktopState desktop) {
+    HapticFeedback.selectionClick();
+    widget.onInteraction?.call();
+    if (entry.launchpad) {
+      widget.onLaunchpad?.call();
+      return;
+    }
+    final app = entry.app!;
+    if (!desktop.isRunning(app)) {
+      // The macOS launch bounce, played once while the window appears.
+      _bounceFor(app).forward(from: 0);
+    }
+    widget.onOpen(app);
+  }
+
+  /// Context menu for a running app (long-press or right-click).
   Future<void> _showAppMenu(
     BuildContext context,
     DesktopState desktop,
     AppId app,
+    Offset globalPosition,
   ) async {
     if (!desktop.isRunning(app)) return;
     HapticFeedback.mediumImpact();
-    await showModalBottomSheet<void>(
+    final windows = desktop.windows.where((w) => w.app == app).toList();
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromCenter(center: globalPosition, width: 1, height: 1),
+      Offset.zero & overlay.size,
+    );
+    final choice = await showMenu<String>(
       context: context,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        void run(VoidCallback action) {
-          Navigator.of(sheetContext).pop();
-          action();
-        }
-
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xF71C1C1F),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.10),
-                width: 0.8,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 32,
-                  offset: const Offset(0, 14),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 9, bottom: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                  child: Row(
-                    children: [
-                      MacAppIcon(app: app, size: 34),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              app.title,
-                              style: const TextStyle(
-                                color: MicroColors.text,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              'Running',
-                              style: TextStyle(
-                                color: Sequoia.green.withValues(alpha: 0.9),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Close menu',
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: MicroColors.subtle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  color: Colors.white.withValues(alpha: 0.07),
-                ),
-                const SizedBox(height: 4),
-                _DockMenuItem(
-                  icon: Icons.open_in_new_rounded,
-                  label: 'Bring to front',
-                  onTap: () => run(() {
-                    final window = desktop.windowFor(app);
-                    if (window != null) desktop.focus(window.id);
-                  }),
-                ),
-                _DockMenuItem(
-                  icon: Icons.keyboard_arrow_down_rounded,
-                  label: 'Minimize',
-                  onTap: () => run(() {
-                    final window = desktop.windowFor(app);
-                    if (window != null) desktop.minimize(window.id);
-                  }),
-                ),
-                _DockMenuItem(
-                  icon: Icons.power_settings_new_rounded,
-                  label: 'Quit',
-                  destructive: true,
-                  onTap: () => run(() {
-                    for (final window in [...desktop.windows]) {
-                      if (window.app == app) desktop.close(window.id);
-                    }
-                  }),
-                ),
-                const SizedBox(height: 6),
-              ],
+      position: position,
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 30,
+          child: Text(
+            app.title,
+            style: const TextStyle(color: MicroColors.subtle, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ),
+        for (final window in windows)
+          PopupMenuItem<String>(
+            value: 'focus:${window.id}',
+            height: 38,
+            child: Text(
+              window.title,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13),
             ),
           ),
-        );
-      },
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(value: 'new', height: 38, child: Text('New Window')),
+        const PopupMenuItem<String>(value: 'hide', height: 38, child: Text('Minimize')),
+        const PopupMenuItem<String>(
+          value: 'quit',
+          height: 38,
+          child: Text('Quit', style: TextStyle(color: Sequoia.closeLight)),
+        ),
+      ],
     );
+    if (choice == null) return;
+    if (choice.startsWith('focus:')) {
+      desktop.focus(int.parse(choice.substring(6)));
+    } else if (choice == 'new') {
+      desktop.open(app, newWindow: true);
+    } else if (choice == 'hide') {
+      for (final window in windows) {
+        desktop.minimize(window.id);
+      }
+    } else if (choice == 'quit') {
+      for (final window in windows) {
+        desktop.close(window.id);
+      }
+    }
   }
 
-  double _magnification(int index) {
-    final hovered = _hoveredIndex;
-    if (hovered == null) return 1;
-    final distance = (index - hovered).abs();
-    if (distance == 0) return 1.20;
-    if (distance == 1) return 1.08;
-    if (distance == 2) return 1.025;
-    return 1;
+  /// Cosine magnification: 1.0 far away, up to 1.45 right under the pointer.
+  double _magnification(double centerX, double iconSize) {
+    final hover = _hoverX;
+    if (hover == null) return 1;
+    final distance = (hover - centerX).abs();
+    final reach = iconSize * 2.6;
+    if (distance >= reach) return 1;
+    return 1 + 0.45 * (math.cos(math.pi * distance / reach) + 1) / 2;
   }
 
   @override
   Widget build(BuildContext context) {
     final desktop = AppScope.of(context).desktop;
     final screen = MediaQuery.sizeOf(context);
-    final landscape = screen.width > screen.height;
-    final compact = screen.width < 600;
-    final iconSize = landscape
-        ? (screen.height < 420 ? 34.0 : 40.0)
-        : compact
-        ? (screen.width < 360 ? 38.0 : (screen.width < 380 ? 42.0 : 46.0))
-        : 54.0;
-    final spacing = landscape ? 5.0 : (compact ? 7.0 : 10.0);
-    final horizontalPadding = landscape ? 10.0 : 12.0;
-    // Hug the artwork instead of stretching a mostly empty bar across a
-    // tablet. Six icons and their gaps define the Dock's natural width.
-    final contentWidth =
-        iconSize * Dock._apps.length +
-        spacing * (Dock._apps.length - 1) +
-        horizontalPadding * 2;
-    final dockWidth = math.min(screen.width - 20, contentWidth);
+    final metrics = DockMetrics.of(screen);
+    final pinned = Dock.pinnedFor(screen);
+    final entries = <_DockEntry>[
+      _DockEntry.app(pinned.first),
+      const _DockEntry.launchpad(),
+      for (final app in pinned.skip(1)) _DockEntry.app(app),
+    ];
+    final extras = <AppId>[
+      for (final app in AppId.values)
+        if (!pinned.contains(app) && desktop.isRunning(app)) app,
+    ];
+    final allEntries = <_DockEntry>[
+      ...entries,
+      for (final app in extras) _DockEntry.app(app),
+    ];
+
+    final size = metrics.iconSize;
+    final slot = size + metrics.spacing;
+    final separatorWidth = extras.isEmpty ? 0.0 : metrics.spacing * 2 + 1;
+    final rowWidth = slot * allEntries.length - metrics.spacing + separatorWidth;
+    final maxWidth = screen.width - 16;
+    // Shrink icons rather than overflow on very narrow screens.
+    final fit = rowWidth + metrics.padding * 2 > maxWidth
+        ? (maxWidth - metrics.padding * 2) / rowWidth
+        : 1.0;
+    final iconSize = size * fit;
+    final spacing = metrics.spacing * fit;
+
+    double centerOf(int index) {
+      var x = index * (iconSize + spacing) + iconSize / 2;
+      if (extras.isNotEmpty && index >= entries.length) x += separatorWidth * fit;
+      return x;
+    }
+
+    final labelIndex = _hoverIndex;
+    final row = Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var index = 0; index < allEntries.length; index++) ...[
+            if (index == entries.length && extras.isNotEmpty)
+              Container(
+                width: 1,
+                height: iconSize * 0.8,
+                margin: EdgeInsets.symmetric(horizontal: spacing, vertical: 6),
+                color: Colors.white.withValues(alpha: 0.22),
+              ),
+            _DockItem(
+              entry: allEntries[index],
+              size: iconSize,
+              running: allEntries[index].app != null && desktop.isRunning(allEntries[index].app!),
+              scale: _magnification(centerOf(index), iconSize),
+              bounce: allEntries[index].app == null ? null : _bounceFor(allEntries[index].app!),
+              onTap: () => _activate(allEntries[index], desktop),
+              onMenu: allEntries[index].app == null
+                  ? null
+                  : (position) => _showAppMenu(context, desktop, allEntries[index].app!, position),
+            ),
+            if (index != allEntries.length - 1) SizedBox(width: spacing),
+          ],
+        ],
+      );
 
     return AnimatedBuilder(
-      animation: _controller,
+      animation: _visibility,
       builder: (context, child) {
         return IgnorePointer(
           ignoring: !widget.visible,
@@ -272,131 +340,71 @@ class _DockState extends State<Dock> with SingleTickerProviderStateMixin {
             child: Opacity(
               opacity: _fade.value.clamp(0.0, 1.0).toDouble(),
               child: Transform.translate(
-                offset: Offset(0, (1 - _slide.value) * 68),
-                child: Transform.scale(
-                  scale: _scale.value,
-                  alignment: Alignment.bottomCenter,
-                  child: child,
-                ),
+                offset: Offset(0, (1 - _slide.value) * (metrics.shelfHeight + 24)),
+                child: child,
               ),
             ),
           ),
         );
       },
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: landscape ? 4 : 8),
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => widget.onInteraction?.call(),
-            child: MouseRegion(
-              onEnter: (_) => widget.onInteraction?.call(),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: Container(
-                  width: dockWidth,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xE62E2E33), Color(0xD91A1A1E)],
-                    ),
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 0.8,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        blurRadius: 32,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
+      child: Padding(
+        padding: EdgeInsets.only(bottom: metrics.bottomGap),
+        child: Center(
+          child: MouseRegion(
+            onEnter: (_) => widget.onInteraction?.call(),
+            onHover: (event) {
+              final x = event.localPosition.dx - metrics.padding;
+              var index = (x / (iconSize + spacing)).floor();
+              index = index.clamp(0, allEntries.length - 1).toInt();
+              setState(() {
+                _hoverX = x;
+                _hoverIndex = index;
+              });
+            },
+            onExit: (_) => setState(() {
+              _hoverX = null;
+              _hoverIndex = null;
+            }),
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                widget.onInteraction?.call();
+                // Fingers get the same lift feedback as the hover magnifier.
+                if (event.kind == PointerDeviceKind.touch) {
+                  final x = event.localPosition.dx - metrics.padding;
+                  setState(() => _hoverX = x);
+                }
+              },
+              onPointerUp: (event) {
+                if (event.kind == PointerDeviceKind.touch) {
+                  setState(() => _hoverX = null);
+                }
+              },
+              onPointerCancel: (_) => setState(() => _hoverX = null),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomCenter,
+                children: [
+                  // The frosted shelf, painted from the pre-blurred
+                  // wallpaper (glass.dart): no live BackdropFilter, which can
+                  // blank the native X11 surface on some GPUs.
+                  Glass(
+                    borderRadius: BorderRadius.circular(metrics.iconSize * 0.42),
+                    tint: GlassTint.dark,
+                    shadow: true,
+                    padding: EdgeInsets.all(metrics.padding),
+                    child: row,
                   ),
-                  child: Stack(
-                    children: [
-                      // Fine top highlight: the frosted edge catches light even
-                      // when a native Android surface sits behind the Dock.
-                      Positioned(
-                        top: 0,
-                        left: 18,
-                        right: 18,
-                        child: Container(
-                          height: 0.8,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.white.withValues(alpha: 0),
-                                Colors.white.withValues(alpha: 0.34),
-                                Colors.white.withValues(alpha: 0),
-                              ],
-                            ),
-                          ),
-                        ),
+                  if (labelIndex != null && labelIndex < allEntries.length)
+                    Positioned(
+                      bottom: metrics.shelfHeight + iconSize * 0.55,
+                      left: metrics.padding + centerOf(labelIndex) - 80,
+                      width: 160,
+                      child: IgnorePointer(
+                        child: Center(child: _DockLabel(allEntries[labelIndex].label)),
                       ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPadding,
-                          vertical: landscape ? 6 : 8,
-                        ),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minWidth: dockWidth - horizontalPadding * 2,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                for (
-                                  var index = 0;
-                                  index < Dock._apps.length;
-                                  index++
-                                ) ...[
-                                  MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    onEnter: (_) => _setHovered(index),
-                                    onExit: (_) {
-                                      if (_hoveredIndex == index) {
-                                        _setHovered(null);
-                                      }
-                                    },
-                                    child: _DockItem(
-                                      app: Dock._apps[index],
-                                      running: desktop.isRunning(
-                                        Dock._apps[index],
-                                      ),
-                                      size: iconSize,
-                                      scale: _magnification(index),
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        widget.onInteraction?.call();
-                                        widget.onOpen(Dock._apps[index]);
-                                      },
-                                      onLongPress:
-                                          desktop.isRunning(Dock._apps[index])
-                                          ? () => _showAppMenu(
-                                              context,
-                                              desktop,
-                                              Dock._apps[index],
-                                            )
-                                          : null,
-                                    ),
-                                  ),
-                                  if (index != Dock._apps.length - 1)
-                                    SizedBox(width: spacing),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -406,22 +414,51 @@ class _DockState extends State<Dock> with SingleTickerProviderStateMixin {
   }
 }
 
+class _DockLabel extends StatelessWidget {
+  const _DockLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xE6303035),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.6),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 3)),
+        ],
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+}
+
 class _DockItem extends StatefulWidget {
   const _DockItem({
-    required this.app,
-    required this.running,
+    required this.entry,
     required this.size,
+    required this.running,
     required this.scale,
     required this.onTap,
-    this.onLongPress,
+    this.bounce,
+    this.onMenu,
   });
 
-  final AppId app;
-  final bool running;
+  final _DockEntry entry;
   final double size;
+  final bool running;
   final double scale;
+  final AnimationController? bounce;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
+  final ValueChanged<Offset>? onMenu;
 
   @override
   State<_DockItem> createState() => _DockItemState();
@@ -437,85 +474,58 @@ class _DockItemState extends State<_DockItem> {
 
   @override
   Widget build(BuildContext context) {
-    final visualScale = widget.scale * (_pressed ? 0.90 : 1);
+    final size = widget.size;
+    final icon = widget.entry.launchpad
+        ? LaunchpadIcon(size: size)
+        : MacAppIcon(app: widget.entry.app!, size: size);
+    final bounce = widget.bounce;
+    Widget art = AnimatedScale(
+      scale: widget.scale * (_pressed ? 0.88 : 1),
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: icon,
+    );
+    if (bounce != null) {
+      art = AnimatedBuilder(
+        animation: bounce,
+        builder: (context, child) {
+          // Two decaying hops, like a launching macOS app.
+          final t = bounce.value;
+          final hop = t == 0 || t == 1 ? 0.0 : (math.sin(t * math.pi * 2).abs() * (1 - t));
+          return Transform.translate(offset: Offset(0, -hop * size * 0.55), child: child);
+        },
+        child: art,
+      );
+    }
     return Semantics(
       button: true,
-      label: widget.app.title,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: SizedBox(
-          width: widget.size,
-          height: widget.size + 18,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              // The artwork can grow past its slot while hovered. Reserve the
-              // extra vertical room so the Dock never changes height mid-hover.
-              SizedBox(
-                width: widget.size,
-                height: widget.size + 8,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: AnimatedScale(
-                    scale: visualScale,
-                    duration: const Duration(milliseconds: 150),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.bottomCenter,
-                    child: MacAppIcon(app: widget.app, size: widget.size),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 3),
-              RunningDot(active: widget.running),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DockMenuItem extends StatelessWidget {
-  const _DockMenuItem({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = destructive ? Sequoia.closeLight : MicroColors.text;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          child: Row(
-            children: [
-              Icon(icon, size: 19, color: color),
-              const SizedBox(width: 14),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+      label: widget.entry.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) => _setPressed(false),
+          onTapCancel: () => _setPressed(false),
+          onTap: widget.onTap,
+          onLongPressStart: widget.onMenu == null
+              ? null
+              : (details) => widget.onMenu!(details.globalPosition),
+          onSecondaryTapUp: widget.onMenu == null
+              ? null
+              : (details) => widget.onMenu!(details.globalPosition),
+          child: SizedBox(
+            width: size,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                art,
+                const SizedBox(height: 3),
+                RunningDot(active: widget.running),
+              ],
+            ),
           ),
         ),
       ),

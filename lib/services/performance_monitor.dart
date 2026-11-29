@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -462,8 +461,9 @@ String formatMs(double value) => '${value.toStringAsFixed(1)} ms';
 String describeBottleneck(PerformanceSnapshot s) {
   final pressure = s.memoryPressureAvg10;
   if (pressure != null && pressure >= 25) return 'Memory pressure';
-  if (s.memory.readable && s.memory.usedFraction >= 0.9)
+  if (s.memory.readable && s.memory.usedFraction >= 0.9) {
     return 'Memory saturation';
+  }
   if (s.cpuPercent != null && s.cpuPercent! >= 85) return 'CPU saturation';
   if (s.frames.hasData && s.frames.p95 >= 24) return 'Frame pacing';
   if (s.memory.swapTotalMb > 0 &&

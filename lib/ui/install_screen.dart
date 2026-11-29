@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../core/theme.dart';
+import '../core/wallpapers.dart';
 import '../services/linux_runtime.dart';
 
 /// First-run unpacking surface, styled like a macOS install window.
 ///
-/// The whole screen is the approved Misty sky background. The progress bar is
+/// The whole screen is the default wallpaper. The progress bar is
 /// deliberately thin and rounded, matching the macOS setup assistant, instead
 /// of the bordered/gradient bar this screen used before.
 class InstallScreen extends StatefulWidget {
@@ -40,7 +41,7 @@ class _InstallScreenState extends State<InstallScreen>
     final runtime = AppScope.of(context).runtime;
 
     return ListenableBuilder(
-      listenable: runtime,
+      listenable: Listenable.merge([runtime, runtime.log]),
       builder: (context, _) {
         final failed = runtime.status == RuntimeStatus.failed;
         final busy = runtime.isBusy;
@@ -57,10 +58,12 @@ class _InstallScreenState extends State<InstallScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Approved "option 3" sky, edge to edge, never stretched.
+              // The default wallpaper, edge to edge, never stretched.
               Image.asset(
-                'assets/wallpapers/option3.png',
+                wallpaperById(kDefaultWallpaperId).asset,
                 fit: BoxFit.cover,
+                alignment: wallpaperById(kDefaultWallpaperId).focus,
+                cacheWidth: 1600,
                 filterQuality: FilterQuality.medium,
                 gaplessPlayback: true,
                 errorBuilder: (context, error, stackTrace) =>

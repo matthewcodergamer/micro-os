@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,14 +9,23 @@ import 'package:flutter_pty/flutter_pty.dart';
 
 import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
+import '../glass.dart';
 import '../mac_icons.dart';
 
 /// Finder-style browser for the real Linux guest filesystem and Android bind mounts.
 class FilesApp extends StatefulWidget {
-  const FilesApp({super.key, required this.runtime, this.onOpenTerminal});
+  const FilesApp({
+    super.key,
+    required this.runtime,
+    this.onOpenTerminal,
+    this.initialPath,
+  });
 
   final LinuxRuntime runtime;
   final ValueChanged<List<String>>? onOpenTerminal;
+
+  /// Guest folder to open first (desktop folder icons pass one).
+  final String? initialPath;
 
   @override
   State<FilesApp> createState() => _FilesAppState();
@@ -41,7 +51,43 @@ class _FilesAppState extends State<FilesApp> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialPath;
+    if (initial != null && initial.startsWith('/')) _path = initial;
     _load();
+  }
+
+  /// Lists a folder straight from the Android side of the guest filesystem.
+  ///
+  /// Finder used to start a PRoot process (a login shell plus `find`) for
+  /// every folder it showed, which took hundreds of milliseconds on a phone.
+  /// Reading the extracted rootfs directly is near-instant; the PRoot path
+  /// remains as a fallback for anything Dart cannot read.
+  List<_FileEntry>? _listDirect() {
+    final host = widget.runtime.hostPathForGuest(_path);
+    if (host == null) return null;
+    final directory = Directory(host);
+    if (!directory.existsSync()) return null;
+    final entries = <_FileEntry>[];
+    for (final entity in directory.listSync(followLinks: false)) {
+      final name = entity.path.substring(entity.path.lastIndexOf('/') + 1);
+      if (name.isEmpty) continue;
+      if (entity is Link) {
+        final target = widget.runtime.hostPathForGuest(
+          _path == '/' ? '/$name' : '$_path/$name',
+        );
+        final isDirectory = target != null && FileSystemEntity.isDirectorySync(target);
+        entries.add(_FileEntry(name: name, isDirectory: isDirectory, isLink: true, size: 0));
+      } else if (entity is Directory) {
+        entries.add(_FileEntry(name: name, isDirectory: true, isLink: false, size: 4096));
+      } else {
+        var size = 0;
+        try {
+          size = entity.statSync().size;
+        } catch (_) {}
+        entries.add(_FileEntry(name: name, isDirectory: false, isLink: false, size: size));
+      }
+    }
+    return entries;
   }
 
   @override
@@ -68,6 +114,26 @@ class _FilesAppState extends State<FilesApp> {
         setState(() {
           _loading = false;
           _error = 'Install Linux before browsing files.';
+        });
+      }
+      return;
+    }
+
+    List<_FileEntry>? direct;
+    try {
+      direct = _listDirect();
+    } catch (_) {
+      direct = null; // e.g. storage permission: let Linux try instead.
+    }
+    if (direct != null) {
+      direct.sort((a, b) {
+        if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      if (mounted && request == _request) {
+        setState(() {
+          _entries = direct!;
+          _loading = false;
         });
       }
       return;
@@ -357,6 +423,73 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
 
   @override
   Widget build(BuildContext context) {
+    // Wide windows get the macOS layout: a translucent sidebar of favourite
+    // locations beside the file browser. Narrow ones keep location chips.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 620;
+        if (!wide) return _browser(wide: false);
+        return Row(
+          children: [
+            SizedBox(width: 190, child: _sidebar()),
+            Container(width: 0.6, color: Colors.black.withValues(alpha: 0.45)),
+            Expanded(child: _browser(wide: true)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _sidebar() {
+    return Glass(
+      tint: const Color(0xC21E1E22),
+      rim: false,
+      sheen: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(8, 0, 8, 6),
+            child: Text(
+              'Favorites',
+              style: TextStyle(color: Color(0x99FFFFFF), fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final location in _locations)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Material(
+                color: _path == location.path ? Colors.white.withValues(alpha: 0.12) : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(7),
+                  onTap: () => _navigate(location.path),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    child: Row(
+                      children: [
+                        FinderItemIcon(kind: location.kind, size: 18),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            location.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: MicroColors.text, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _browser({required bool wide}) {
     return Column(
       children: [
         Container(
@@ -426,6 +559,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
             ),
           ),
         ),
+        if (!wide)
         SizedBox(
           height: 42,
           child: ListView(
@@ -502,7 +636,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
       dense: true,
       leading: FinderItemIcon(
         kind: folder ? 'folder' : entry.isLink ? 'link' : 'file',
-        size: 28,
+        name: entry.name,
+        size: 30,
       ),
       title: Text(entry.name, style: const TextStyle(color: MicroColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(folder ? 'Folder' : _formatSize(entry.size), style: const TextStyle(color: MicroColors.subtle, fontSize: 11)),
@@ -522,7 +657,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
         children: [
           FinderItemIcon(
             kind: folder ? 'folder' : entry.isLink ? 'link' : 'file',
-            size: 44,
+            name: entry.name,
+            size: 52,
           ),
           const SizedBox(height: 6),
           Text(
