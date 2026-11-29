@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
 import '../core/desktop_input.dart';
@@ -11,6 +12,7 @@ import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
 import '../services/settings_store.dart';
+import 'app_switcher.dart';
 import 'apps/ai_hub_app.dart';
 import 'apps/calculator_app.dart';
 import 'apps/desktop_session_app.dart';
@@ -55,6 +57,7 @@ class _DesktopScreenState extends State<DesktopScreen>
   bool _spotlight = false;
   bool _launchpad = false;
   bool _control = false;
+  bool _switcher = false;
 
   // Dock auto-hide
   bool _dockRevealed = false;
@@ -446,6 +449,13 @@ class _DesktopScreenState extends State<DesktopScreen>
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: indicatorAction,
+                    // Touch and hold on Mobile: the iPhone app switcher.
+                    onLongPress: mobile
+                        ? () {
+                            HapticFeedback.mediumImpact();
+                            setState(() => _switcher = true);
+                          }
+                        : null,
                     onVerticalDragUpdate: (d) {
                       if (d.delta.dy < -3) indicatorAction();
                     },
@@ -487,6 +497,14 @@ class _DesktopScreenState extends State<DesktopScreen>
                       setState(() => _launchpad = false);
                       _launchLinux(app);
                     },
+                  ),
+                ),
+              if (_switcher && mobile)
+                _animateOverlay(
+                  'app-switcher',
+                  AppSwitcherOverlay(
+                    desktop: desktop,
+                    onDismiss: () => setState(() => _switcher = false),
                   ),
                 ),
               if (_control)

@@ -219,4 +219,13 @@ void main() {
   scene('20-tablet-lock', (tester) async {
     await boot(tester, tablet, unlock: false, experience: Experience.desktop);
   });
+
+  scene('21-phone-app-switcher', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.notes, phone);
+    await open(tester, AppId.aiHub, phone);
+    await open(tester, AppId.terminal, phone);
+    await tester.longPress(find.byKey(const ValueKey<String>('home-indicator')));
+    await settle(tester);
+  });
 }

@@ -13,6 +13,7 @@ import '../../services/linux_runtime.dart';
 import '../../services/performance_monitor.dart';
 import '../../services/settings_store.dart';
 import '../experience_chooser.dart';
+import '../glass.dart';
 
 enum _Page {
   desktop,
@@ -2207,12 +2208,16 @@ class _SettingsSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // Translucent like a macOS sidebar: frosted wallpaper behind the list.
+    return Glass(
+      tint: const Color(0xC2161619),
+      rim: false,
+      sheen: false,
+      child: Container(
       width: 232,
       decoration: BoxDecoration(
-        color: const Color(0x660F0F12),
         border: Border(
-          right: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+          right: BorderSide(color: Colors.black.withValues(alpha: 0.45), width: 0.6),
         ),
       ),
       child: Column(
@@ -2297,6 +2302,7 @@ class _SettingsSidebar extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
