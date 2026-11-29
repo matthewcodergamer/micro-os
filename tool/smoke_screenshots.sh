@@ -18,10 +18,19 @@ mkdir -p "$OUT"
 cd /root
 log() { printf '==> %s\n' "$*" | tee -a "$OUT/smoke.log"; }
 
+# The image archive stores every file as root:root (Android's PRoot does not
+# care). A real container does: give the browser user its home back and make
+# /tmp shared again, as they are on the phone.
+chmod 1777 /tmp 2>/dev/null || true
+chown -R microos-browser:microos-browser /home/microos-browser 2>/dev/null || true
+
 log "Installing screenshot tools in this throwaway container (not shipped)"
-apt-get update -qq >/dev/null 2>&1
-apt-get install -y -qq --no-install-recommends imagemagick xterm fonts-dejavu-core >/dev/null 2>&1 \
-  || log "WARNING: could not install screenshot tools"
+APT=(-o APT::Sandbox::User=root -o Acquire::Retries=3)
+if ! { apt-get "${APT[@]}" update -q && apt-get "${APT[@]}" install -y -q --no-install-recommends \
+    imagemagick xterm fonts-dejavu-core x11-apps; } >>"$OUT/apt.log" 2>&1; then
+  log "WARNING: could not install screenshot tools (see apt.log); using the X11 bridge for screenshots"
+  tail -n 15 "$OUT/apt.log" | tee -a "$OUT/smoke.log"
+fi
 
 {
   echo "image-version: $(cat /root/.microos/image-version 2>/dev/null)"
@@ -40,8 +49,50 @@ openbox --sm-disable >"$OUT/openbox.log" 2>&1 &
 sleep 1
 xsetroot -solid '#3b6ea5' 2>/dev/null || true
 
+# Fallback screenshots: Misty's own X11 bridge (in the image) streams JPEG
+# frames of the display; keep the first full-screen frame.
+BRIDGE_SOCKET=/tmp/microos-smoke-bridge.sock
+bridge_shot() {
+  if [ ! -S "$BRIDGE_SOCKET" ]; then
+    /usr/local/bin/microos-xbridge --display :99 --socket "$BRIDGE_SOCKET" >>"$OUT/bridge.log" 2>&1 &
+    sleep 2
+  fi
+  python3 - "$BRIDGE_SOCKET" "$OUT/$1.jpg" <<'PY'
+import socket, struct, sys, time
+path, out = sys.argv[1], sys.argv[2]
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(10)
+client.connect(path)
+def receive(size):
+    data = b""
+    while len(data) < size:
+        chunk = client.recv(size - len(data))
+        if not chunk:
+            raise EOFError
+        data += chunk
+    return data
+kind, _, _, length = struct.unpack(">BBHI", receive(8))
+hello = receive(length)
+screen = struct.unpack(">HH", hello[6:10])
+deadline = time.time() + 8
+while time.time() < deadline:
+    kind, _, _, length = struct.unpack(">BBHI", receive(8))
+    body = receive(length)
+    if kind == 4:
+        x, y, w, h = struct.unpack(">HHHH", body[:8])
+        if (x, y, w, h) == (0, 0) + screen:
+            open(out, "wb").write(body[8:])
+            break
+else:
+    raise SystemExit("no full-screen frame from the bridge")
+PY
+}
+
 shot() {
-  import -window root "$OUT/$1.png" 2>>"$OUT/smoke.log" && log "screenshot $1"
+  if command -v import >/dev/null 2>&1; then
+    import -window root "$OUT/$1.png" 2>>"$OUT/smoke.log" && log "screenshot $1" && return
+  fi
+  bridge_shot "$1" 2>>"$OUT/smoke.log" && log "screenshot $1 (bridge)" || log "WARNING: screenshot $1 failed"
 }
 
 wait_window() { # class, seconds
@@ -56,6 +107,7 @@ wait_window() { # class, seconds
 terminal() { # name, seconds to wait, command...
   local name="$1" wait="$2"
   shift 2
+  command -v xterm >/dev/null 2>&1 || { log "WARNING: xterm missing; skipping $name"; return; }
   xterm -geometry 140x41+0+0 -bg white -fg black -cr '#7f7f7f' \
     -fa 'DejaVu Sans Mono' -fs 11 -xrm 'XTerm*termName: xterm-256color' \
     -title "$name" -e "$@" &
@@ -76,7 +128,9 @@ terminal 02-claude-code 12 claude
 log "Chromium with the GitHub extension"
 MICROOS_DISABLE_GPU=1 /usr/local/bin/start-browser.sh \
   https://github.com/matthewcodergamer/micro-os >"$OUT/chromium.log" 2>&1 &
-wait_window 'chromium|Chromium' 40
+if ! wait_window 'chromium|Chromium' 60; then
+  tail -n 40 "$OUT/chromium.log" | tee -a "$OUT/smoke.log"
+fi
 sleep 15
 shot 03-chrome-github
 # Alt+Shift+G is the extension's "open panel" shortcut.
