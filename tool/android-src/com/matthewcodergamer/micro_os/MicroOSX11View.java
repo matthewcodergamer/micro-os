@@ -125,7 +125,10 @@ public final class MicroOSX11View extends TextureView
     private final Paint cursorFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cursorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path cursorPath = new Path();
-    private final float density;
+    // Not final: resizeRunnable (a field-initializer lambda) reads it, and
+    // javac rejects reading a blank final there ("might not have been
+    // initialized") even though the lambda only runs after the constructor.
+    private float density;
     private final int touchSlop;
     private final float[] mappedPoint = new float[2];
     private final RectF destination = new RectF();
