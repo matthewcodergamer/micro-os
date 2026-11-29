@@ -21,6 +21,7 @@ docker run --platform linux/arm64 --name "$NAME" \
   -v "$ROOT/tool/x11_bridge.c:/tmp/microos-x11-bridge.c:ro" \
   -v "$ROOT/tool/audio_bridge.c:/tmp/microos-audio-bridge.c:ro" \
   -v "$ROOT/assets/icons/linux:/tmp/microos-icons:ro" \
+  -v "$ROOT/tool/browser-extensions:/tmp/microos-extensions:ro" \
   ubuntu:24.04 /bin/bash -lc '
     set -euo pipefail
     export DEBIAN_FRONTEND=noninteractive
@@ -29,6 +30,7 @@ docker run --platform linux/arm64 --name "$NAME" \
     cp /tmp/microos-x11-bridge.c /root/.microos/x11_bridge.c
     cp /tmp/microos-audio-bridge.c /root/.microos/audio_bridge.c
     cp /tmp/microos-icons/*.png /root/.microos/icons/
+    cp -r /tmp/microos-extensions /root/.microos/extensions
     chmod 755 /root/.microos/setup.sh
     bash /root/.microos/setup.sh
     test -x /usr/local/bin/microos-xbridge
@@ -67,6 +69,21 @@ docker run --platform linux/arm64 --name "$NAME" \
       exit 1
     fi
     timeout 30 "$OPENCODE_BIN" --version
+
+    # Claude Code is pre-installed like OpenCode. If the native installer
+    # could not run during setup, fall back to the npm package here (on the
+    # build machine, where npm memory use does not matter).
+    CLAUDE_BIN="$(command -v claude || true)"
+    [ -n "$CLAUDE_BIN" ] || CLAUDE_BIN=/root/.local/bin/claude
+    if [ ! -x "$CLAUDE_BIN" ]; then
+      echo "==> Native Claude Code install unavailable; installing the npm package"
+      npm install --global @anthropic-ai/claude-code
+      CLAUDE_BIN="$(command -v claude)"
+    fi
+    timeout 60 "$CLAUDE_BIN" --version
+
+    test -f /usr/local/share/microos/extensions/github/manifest.json
+    grep -q -- "--load-extension" /usr/local/bin/start-browser.sh
     python3 -c "import zipfile, json, pathlib"
 
     echo "==> Installing qBittorrent-nox headless torrent engine"
@@ -400,7 +417,7 @@ PYBRIDGE
     rm -f /root/.microos/setup.sh /root/.microos/x11_bridge.c /root/.microos/audio_bridge.c
     apt-get clean
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
-    printf "16\n" > /root/.microos/image-version
+    printf "17\n" > /root/.microos/image-version
     touch /root/.microos/ready
     echo "==> Pre-baked guest ready"
   '
@@ -484,6 +501,8 @@ require_archive_path 'usr/local/bin/microos-browse'
 require_archive_path 'usr/local/bin/microos-jar'
 require_archive_path 'usr/local/bin/microos-run'
 require_archive_path 'root/.opencode/bin/opencode'
+require_archive_path '(root/\.local/bin|usr/bin|usr/local/bin)/claude'
+require_archive_path 'usr/local/share/microos/extensions/github/manifest\.json'
 require_archive_path 'home/microos-browser'
 require_archive_path 'usr/bin/qbittorrent-nox'
 require_archive_path 'root/.microos/start-torrent.sh'

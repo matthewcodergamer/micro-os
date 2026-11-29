@@ -426,9 +426,20 @@ its window (rotation, split screen, Desktop vs Mobile), so Chromium is never a
 letterboxed 1280×720 strip. Text size: System Settings → Desktop → Linux
 display.
 
-**Coding agents:** OpenCode and Claude Code sit in the Dock (Codex and Gemini
-CLI in Launchpad). Each opens a Terminal window running the agent — installing
-it first on the first open — the way they run in Terminal on a Mac. Headless
+**Coding agents:** OpenCode and Claude Code come pre-installed in the Linux
+image and sit in the Dock (Codex and Gemini CLI are in Launchpad and install on
+first open). Each opens a Terminal window running the agent, the way they run
+in Terminal on a Mac.
+
+**GitHub in the browser:** Chromium ships with a GitHub extension pinned to the
+toolbar (`tool/browser-extensions/github`, shortcut Alt+Shift+G): search
+GitHub, jump to notifications, pull requests and issues, and copy a
+`git clone` command for the repository in the current tab.
+
+**Screenshots from the real image:** every Android build also starts OpenCode,
+Claude Code, Chromium (GitHub and YouTube) and Blender from the freshly built
+Linux image on an ARM64 runner and keeps screenshots
+(`tool/smoke_screenshots.sh`, branch `ci/linux-screenshots`). Headless
 runs work from any Terminal tab (`claude -p "…"`, `opencode run "…"`).
 
 **Terminal:** looks like macOS Terminal with the Basic profile: white canvas,
