@@ -3,29 +3,27 @@ import 'package:flutter/material.dart';
 import '../core/linux_apps.dart';
 import '../models/window_state.dart';
 
-/// Outline used for icon shadows. A rounded rectangle is indistinguishable
-/// from the artwork's squircle once the shadow is blurred.
-ShapeBorder iconShape(double size) => RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(size * 0.225),
-    );
-
 /// The single source of truth for application artwork.
 ///
-/// Misty's own apps use simple, flat squircle icons rendered by
-/// `tool/design/` (one white symbol on a soft two-tone colour, like macOS).
-/// Apps that already have an icon keep it: the Browser is Chromium, so it
-/// shows the real Chrome/Chromium logo, exactly like the Linux apps in
-/// Launchpad. Dock, Launchpad, Spotlight, the home screen and window title
-/// bars all render [MacAppIcon], which reads this registry.
+/// Misty's own apps are drawn as the objects they are (a terminal window, a
+/// folder, a calculator, a notepad, a monitor) by `tool/design/`, in the same
+/// flat style as the Papirus icons the Linux apps use. Apps that already have
+/// an icon keep it: the Browser is Chromium (the real Chrome logo), the coding
+/// agents use their own marks. Every icon fills the same 88 % box and carries
+/// its own soft shadow, so nothing sits on an extra tile. Dock, Launchpad,
+/// Spotlight, the home screen and window title bars all render [MacAppIcon].
 class AppIconRegistry {
   const AppIconRegistry._();
 
   static String assetFor(AppId app) => switch (app) {
         AppId.terminal => 'assets/icons/apps/terminal.png',
+        AppId.opencode => 'assets/icons/agents/opencode.png',
+        AppId.claude => 'assets/icons/agents/claude.png',
+        AppId.codex => 'assets/icons/agents/codex.png',
+        AppId.gemini => 'assets/icons/agents/gemini.png',
         AppId.desktop => 'assets/icons/apps/desktop.png',
         AppId.browser => 'assets/icons/linux/chrome.png',
         AppId.files => 'assets/icons/apps/files.png',
-        AppId.aiHub => 'assets/icons/apps/aihub.png',
         AppId.settings => 'assets/icons/apps/settings.png',
         AppId.calculator => 'assets/icons/apps/calculator.png',
         AppId.notes => 'assets/icons/apps/notes.png',
@@ -33,35 +31,29 @@ class AppIconRegistry {
 
   static const String launchpad = 'assets/icons/apps/launchpad.png';
 
-  /// Light squircle behind third-party logos.
-  static const String plate = 'assets/icons/apps/plate.png';
-
-  /// Whether the artwork is a Misty squircle or a third-party logo that is
-  /// placed on the light [plate].
-  static bool isSquircle(AppId app) => app != AppId.browser;
-
   /// Every asset the shell can show, for precaching.
   static List<String> get all => [
         for (final app in AppId.values) assetFor(app),
         launchpad,
-        plate,
         for (final kind in FolderKind.values) kind.asset,
       ];
 }
 
-/// A full-bleed squircle icon from [asset] with an optional soft shadow.
-class _SquircleArt extends StatelessWidget {
-  const _SquircleArt({required this.asset, required this.size, required this.shadow});
+/// Icon artwork from [asset], decoded at the size it is shown.
+///
+/// The shadow is part of the artwork (it follows each object's outline), so
+/// no shape is drawn behind it.
+class _IconArt extends StatelessWidget {
+  const _IconArt({required this.asset, required this.size});
 
   final String asset;
   final double size;
-  final bool shadow;
 
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
     final decode = (size * dpr).ceil().clamp(16, 512).toInt();
-    final image = Image.asset(
+    return Image.asset(
       asset,
       width: size,
       height: size,
@@ -71,78 +63,25 @@ class _SquircleArt extends StatelessWidget {
       cacheHeight: decode,
       gaplessPlayback: true,
     );
-    if (!shadow || size < 22) return image;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: iconShape(size),
-        shadows: [
-          BoxShadow(
-            color: const Color(0x38000000),
-            blurRadius: size * 0.10,
-            offset: Offset(0, size * 0.045),
-          ),
-        ],
-      ),
-      child: image,
-    );
   }
 }
 
-/// App icon: the app's squircle artwork.
+/// An app's icon.
 class MacAppIcon extends StatelessWidget {
   const MacAppIcon({super.key, required this.app, required this.size, this.shadow = true});
 
   final AppId app;
   final double size;
+
+  /// Kept for call sites; the shadow is baked into the artwork.
   final bool shadow;
 
   @override
-  Widget build(BuildContext context) {
-    if (!AppIconRegistry.isSquircle(app)) {
-      return _PlatedArt(asset: AppIconRegistry.assetFor(app), size: size, shadow: shadow);
-    }
-    return _SquircleArt(asset: AppIconRegistry.assetFor(app), size: size, shadow: shadow);
-  }
+  Widget build(BuildContext context) =>
+      _IconArt(asset: AppIconRegistry.assetFor(app), size: size);
 }
 
-/// A third-party logo (Chrome, Blender, GIMP, ...) on Misty's light squircle
-/// plate. The logo is the app's real artwork; the plate gives every icon the
-/// same shape and size, like icons on macOS Big Sur and later.
-class _PlatedArt extends StatelessWidget {
-  const _PlatedArt({required this.asset, required this.size, this.shadow = true});
-
-  final String asset;
-  final double size;
-  final bool shadow;
-
-  @override
-  Widget build(BuildContext context) {
-    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-    final logo = size * 0.70;
-    final decode = (logo * dpr).ceil().clamp(16, 256).toInt();
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          _SquircleArt(asset: AppIconRegistry.plate, size: size, shadow: shadow),
-          Image.asset(
-            asset,
-            width: logo,
-            height: logo,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            cacheWidth: decode,
-            cacheHeight: decode,
-            gaplessPlayback: true,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The Launchpad tile: a grid of coloured tiles on a graphite squircle.
+/// The Launchpad icon: nine coloured app tiles.
 class LaunchpadIcon extends StatelessWidget {
   const LaunchpadIcon({super.key, required this.size, this.shadow = true});
 
@@ -150,9 +89,8 @@ class LaunchpadIcon extends StatelessWidget {
   final bool shadow;
 
   @override
-  Widget build(BuildContext context) {
-    return _SquircleArt(asset: AppIconRegistry.launchpad, size: size, shadow: shadow);
-  }
+  Widget build(BuildContext context) =>
+      _IconArt(asset: AppIconRegistry.launchpad, size: size);
 }
 
 /// Folders that have their own engraved symbol.
@@ -200,8 +138,7 @@ class MacFolderIcon extends StatelessWidget {
   }
 }
 
-/// Real artwork for a Linux desktop application (Blender, Chrome, GIMP, ...)
-/// on the shared light plate, so it lines up with every other icon.
+/// Real artwork for a Linux desktop application (Blender, Chrome, GIMP, ...).
 class LinuxAppIcon extends StatelessWidget {
   const LinuxAppIcon({super.key, required this.app, required this.size, this.shadow = true});
 
@@ -209,8 +146,9 @@ class LinuxAppIcon extends StatelessWidget {
   final double size;
   final bool shadow;
 
+  /// Linux apps keep their own artwork exactly as it ships, with no tile.
   @override
-  Widget build(BuildContext context) => _PlatedArt(asset: app.iconAsset, size: size, shadow: shadow);
+  Widget build(BuildContext context) => _IconArt(asset: app.iconAsset, size: size);
 }
 
 /// Icons for Finder's sidebar, list and grid.

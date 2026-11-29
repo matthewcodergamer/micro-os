@@ -409,8 +409,10 @@ time from Control Center, the cloud (Misty) menu, or System Settings → Desktop
 Center and lock screen are frosted glass. The glass is painted from a
 pre-blurred copy of the wallpaper (`assets/wallpapers/blur/`) instead of a live
 blur, so it is free on 4 GB phones and never blanks the Linux display.
-Misty's own apps use simple flat icons (`tool/design/`); Chrome, GIMP, VLC and
-the other Linux apps keep their real icons.
+Misty's own apps are drawn as the objects they are — a terminal window, a
+folder, a calculator, a notepad, a monitor (`tool/design/`) — in the same flat
+style as the Papirus icons of the Linux apps; Chrome, GIMP, VLC and the other
+Linux apps keep their real icons, and the coding agents use their own marks.
 
 **Trackpad gestures (Desktop):** one finger moves the pointer · tap = click ·
 double tap = double-click · tap, then touch again and move = drag · touch and
@@ -424,9 +426,15 @@ its window (rotation, split screen, Desktop vs Mobile), so Chromium is never a
 letterboxed 1280×720 strip. Text size: System Settings → Desktop → Linux
 display.
 
-**AI Hub:** one-tap install, update and run for OpenCode, Claude Code, Codex
-CLI and Gemini CLI. Every run is its own session tab, started in the project
-folder picked in the toolbar.
+**Coding agents:** OpenCode and Claude Code sit in the Dock (Codex and Gemini
+CLI in Launchpad). Each opens a Terminal window running the agent — installing
+it first on the first open — the way they run in Terminal on a Mac. Headless
+runs work from any Terminal tab (`claude -p "…"`, `opencode run "…"`).
+
+**Terminal:** looks like macOS Terminal with the Basic profile: white canvas,
+black text, grey block cursor, light title bar with the folder proxy icon, and
+a tab bar only once a second tab is open. Other macOS profiles (Basic Dark,
+Pro, Homebrew, …) are in System Settings → Terminal.
 
 **Screenshots:** the `UI preview` workflow renders the shell at phone,
 landscape and tablet sizes on every branch push and publishes the PNGs to the

@@ -91,18 +91,20 @@ class Dock extends StatefulWidget {
     return roomy
         ? const <AppId>[
             AppId.files,
-            AppId.terminal,
             AppId.browser,
-            AppId.aiHub,
+            AppId.terminal,
+            AppId.opencode,
+            AppId.claude,
             AppId.desktop,
             AppId.notes,
             AppId.settings,
           ]
         : const <AppId>[
             AppId.files,
-            AppId.terminal,
             AppId.browser,
-            AppId.aiHub,
+            AppId.terminal,
+            AppId.opencode,
+            AppId.claude,
           ];
   }
 

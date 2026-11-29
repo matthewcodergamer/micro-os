@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'build', 'design', 'icons')
 
-APPS = ['plate', 'terminal', 'files', 'aihub', 'settings', 'calculator', 'notes', 'desktop', 'launchpad']
+APPS = ['terminal', 'files', 'settings', 'calculator', 'notes', 'desktop', 'launchpad']
 FOLDERS = ['home', 'projects', 'downloads', 'phone', 'documents', 'pictures', 'music', 'desktop', 'generic']
 AGENTS = ['opencode', 'claude', 'codex', 'gemini']
 
@@ -29,6 +29,6 @@ for name in FOLDERS:
         .save(os.path.join(ROOT, 'assets', 'icons', 'folders', f'{name}.png'), optimize=True)
 os.makedirs(os.path.join(ROOT, 'assets', 'icons', 'agents'), exist_ok=True)
 for name in AGENTS:
-    Image.open(os.path.join(OUT, f'agent_{name}.png')).convert('RGBA').resize((256, 256), Image.LANCZOS) \
+    Image.open(os.path.join(OUT, f'agent_{name}.png')).convert('RGBA').resize((512, 512), Image.LANCZOS) \
         .save(os.path.join(ROOT, 'assets', 'icons', 'agents', f'{name}.png'), optimize=True)
 print('Icons exported to assets/icons/{apps,folders,agents}')

@@ -119,9 +119,9 @@ void main() {
     await open(tester, AppId.terminal, phone);
   });
 
-  scene('05-phone-ai-hub', (tester) async {
+  scene('05-phone-claude-code', (tester) async {
     await boot(tester, phone);
-    await open(tester, AppId.aiHub, phone);
+    await open(tester, AppId.claude, phone);
   });
 
   scene('06-phone-finder', (tester) async {
@@ -172,9 +172,9 @@ void main() {
     await pointAt(tester, const Offset(930, 300));
   });
 
-  scene('13-tablet-ai-hub', (tester) async {
+  scene('13-tablet-opencode', (tester) async {
     await boot(tester, tablet, experience: Experience.desktop);
-    await open(tester, AppId.aiHub, tablet);
+    await open(tester, AppId.opencode, tablet);
     await pointAt(tester, const Offset(640, 330));
   });
 
@@ -223,7 +223,7 @@ void main() {
   scene('21-phone-app-switcher', (tester) async {
     await boot(tester, phone);
     await open(tester, AppId.notes, phone);
-    await open(tester, AppId.aiHub, phone);
+    await open(tester, AppId.claude, phone);
     await open(tester, AppId.terminal, phone);
     await tester.longPress(find.byKey(const ValueKey<String>('home-indicator')));
     await settle(tester);

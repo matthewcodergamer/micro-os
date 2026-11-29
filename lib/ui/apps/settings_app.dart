@@ -793,7 +793,7 @@ class _TerminalPage extends StatelessWidget {
         _Section(
           title: 'OpenCode',
           caption:
-              'The AI Hub and every new terminal tab use this palette. White '
+              'OpenCode windows and every new terminal tab use this palette. White '
               'keeps OpenCode bright even when the shell is black.',
           children: [
             _ChoiceGroup<String>(

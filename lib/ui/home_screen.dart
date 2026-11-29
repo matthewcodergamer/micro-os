@@ -465,12 +465,20 @@ const _mobileDockApps = <AppId>[
   AppId.files,
   AppId.browser,
   AppId.terminal,
-  AppId.aiHub,
+  AppId.claude,
 ];
 
 /// The rest of Misty's apps on the first page. Like iOS, apps in the Dock
 /// are not repeated in the grid.
-const _homeApps = <AppId>[AppId.notes, AppId.calculator, AppId.settings, AppId.desktop];
+const _homeApps = <AppId>[
+  AppId.opencode,
+  AppId.codex,
+  AppId.gemini,
+  AppId.notes,
+  AppId.calculator,
+  AppId.settings,
+  AppId.desktop,
+];
 
 /// iPhone-style home screen for the Mobile experience.
 class MobileHome extends StatefulWidget {

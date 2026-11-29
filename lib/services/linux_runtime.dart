@@ -177,7 +177,7 @@ class LinuxRuntime extends ChangeNotifier {
   /// symlinks the way PRoot would (an absolute link target such as
   /// `/root/Downloads -> /mnt/android/Download` is a *guest* path).
   ///
-  /// This lets Finder, Notes and AI Hub read the Linux filesystem directly
+  /// This lets Finder, Notes and the agent apps read the Linux filesystem directly
   /// instead of starting a PRoot process for every folder. Returns null for
   /// kernel filesystems (/proc, /sys, /dev) that only exist inside PRoot.
   String? hostPathForGuest(String guestPath) {

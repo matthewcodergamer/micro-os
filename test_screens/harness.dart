@@ -181,6 +181,13 @@ String demoShellSession() {
   return b.toString();
 }
 
+/// What an agent window prints on first open: the lines Misty's own install
+/// script writes (the agent's UI itself is not simulated).
+String demoAgentLaunch(String name) {
+  return '$_esc[1mInstalling $name…$_esc[0m\r\n\r\n'
+      '$_esc[1;32m$name is ready.$_esc[0m Starting it…\r\n\r\n';
+}
+
 /// Linux backend replacement for screenshots and widget tests.
 ///
 /// It keeps the real [LinuxRuntime] API surface but never spawns PRoot.
@@ -212,6 +219,10 @@ class PreviewRuntime extends LinuxRuntime {
       final pty = FakePty('proot', argv, _findListing(path))
         ..closeAfterScript = true;
       return pty;
+    }
+    final agentAt = argv?.indexOf('misty-agent') ?? -1;
+    if (agentAt >= 0 && argv!.length > agentAt + 3) {
+      return FakePty('proot', argv, demoAgentLaunch(argv[agentAt + 3]));
     }
     return FakePty('proot', argv ?? const <String>[], demoShellSession());
   }

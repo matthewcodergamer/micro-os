@@ -5,15 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
+import '../core/ai_agents.dart';
 import '../core/desktop_input.dart';
 import '../core/linux_apps.dart';
 import '../core/shell_mode.dart';
+import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
 import '../services/settings_store.dart';
 import 'app_switcher.dart';
-import 'apps/ai_hub_app.dart';
 import 'apps/calculator_app.dart';
 import 'apps/desktop_session_app.dart';
 import 'apps/files_app.dart';
@@ -141,10 +142,34 @@ class _DesktopScreenState extends State<DesktopScreen>
     scope.desktop.open(
       app,
       screen: MediaQuery.sizeOf(context),
-      args: args,
+      // A coding agent is a Terminal window running that agent (installed
+      // on first open), exactly as it runs in Terminal on a Mac.
+      args: args ?? (app.isAgent ? _agentArgv(app, scope) : null),
       newWindow: newWindow,
     );
   }
+
+  /// The command a coding-agent window starts: the agent itself when it is
+  /// installed, otherwise its installer followed by the agent.
+  List<String>? _agentArgv(AppId app, AppScope scope) {
+    final agent = aiAgentById(app.name);
+    if (agent == null) return null;
+    String? rootfs;
+    if (scope.runtime.isReady) {
+      try {
+        rootfs = scope.runtime.rootfsPath;
+      } catch (_) {}
+    }
+    final installed = rootfs != null && agent.isInstalledIn(rootfs);
+    return installed ? agent.sessionArgv('/root') : agent.installArgv('/root');
+  }
+
+  /// The Terminal and the agents use light window chrome around the white
+  /// macOS Basic profile.
+  bool _lightWindow(ManagedWindow? window, SettingsStore settings) =>
+      window != null &&
+      window.app.isTerminal &&
+      profileById(settings.terminalProfile).isLight;
 
   void _openFolder(String path) {
     _openApp(AppId.files, args: <String>[path], newWindow: true);
@@ -238,6 +263,9 @@ class _DesktopScreenState extends State<DesktopScreen>
                 size.height < 480);
         final focusedWindow = desktop.focused;
         final onHome = focusedWindow == null;
+        // The app in front is light (the white Terminal): the status bar,
+        // the strip under the app and the home indicator follow it.
+        final frontLight = mobile && !onHome && _lightWindow(focusedWindow, settings);
         final fullScreenApp =
             focusedWindow?.maximized == true || focusedWindow?.pinned == true;
         final alwaysVisibleDock =
@@ -380,6 +408,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                   desktop: desktop,
                   screen: size,
                   mobile: mobile,
+                  light: _lightWindow(window, settings),
                   child: _contentFor(window, scope),
                 ),
 
@@ -395,6 +424,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                         height: top,
                         topInset: insets.top,
                         solid: !onHome,
+                        light: frontLight,
                         onControlCenter: () => setState(() {
                           _control = true;
                           _spotlight = false;
@@ -446,7 +476,11 @@ class _DesktopScreenState extends State<DesktopScreen>
                   right: 0,
                   bottom: 0,
                   height: dockBottom + _kIndicatorBand,
-                  child: const IgnorePointer(child: ColoredBox(color: Color(0xFF111113))),
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: frontLight ? LightChrome.accessory : const Color(0xFF111113),
+                    ),
+                  ),
                 ),
               if (showIndicator)
                 Positioned(
@@ -477,7 +511,10 @@ class _DesktopScreenState extends State<DesktopScreen>
                         height: 5,
                         margin: const EdgeInsets.only(top: (_kIndicatorBand - 5) / 2),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: mobile ? 0.7 : 0.42),
+                          // Black over a light app, like iOS.
+                          color: mobile && frontLight
+                              ? Colors.black.withValues(alpha: 0.8)
+                              : Colors.white.withValues(alpha: mobile ? 0.7 : 0.42),
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
@@ -662,10 +699,20 @@ class _DesktopScreenState extends State<DesktopScreen>
   Widget _contentFor(ManagedWindow window, AppScope scope) {
     switch (window.app) {
       case AppId.terminal:
+      case AppId.opencode:
+      case AppId.claude:
+      case AppId.codex:
+      case AppId.gemini:
+        final agent = window.app.isAgent ? aiAgentById(window.app.name) : null;
         return TerminalTabsApp(
           runtime: scope.runtime,
-          argv: window.args,
+          argv: window.args ??
+              (window.app.isAgent ? _agentArgv(window.app, scope) : null),
           settings: scope.settings,
+          // Like Terminal.app: no tab bar until a second tab is opened, and a
+          // login shell titled "-bash".
+          hideSingleTab: true,
+          tabTitle: agent?.command ?? '-bash',
           onTitle: (t) => scope.desktop.setTitle(window.id, t),
         );
       case AppId.desktop:
@@ -687,8 +734,6 @@ class _DesktopScreenState extends State<DesktopScreen>
             newWindow: true,
           ),
         );
-      case AppId.aiHub:
-        return AiHubApp(runtime: scope.runtime, settings: scope.settings);
       case AppId.settings:
         return SettingsApp(runtime: scope.runtime);
       case AppId.calculator:

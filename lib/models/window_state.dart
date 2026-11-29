@@ -4,7 +4,23 @@ import 'dart:ui';
 ///
 /// Each one is a real, working app. (Earlier builds listed Maps, Mail,
 /// Photos, Music and an App Store that only showed a "coming soon" card.)
-enum AppId { terminal, desktop, browser, files, aiHub, settings, calculator, notes }
+///
+/// The coding agents (OpenCode, Claude Code, Codex, Gemini CLI) are apps of
+/// their own: each opens a Terminal window running that agent, installing it
+/// first if needed, the way they run in Terminal on a Mac.
+enum AppId {
+  terminal,
+  opencode,
+  claude,
+  codex,
+  gemini,
+  desktop,
+  browser,
+  files,
+  settings,
+  calculator,
+  notes,
+}
 
 /// Apps that render a real, working surface today.
 const List<AppId> kAvailableApps = AppId.values;
@@ -17,7 +33,10 @@ extension AppIdInfo on AppId {
         AppId.desktop => 'Linux Desktop',
         AppId.browser => 'Browser',
         AppId.files => 'Finder',
-        AppId.aiHub => 'AI Hub',
+        AppId.opencode => 'OpenCode',
+        AppId.claude => 'Claude Code',
+        AppId.codex => 'Codex',
+        AppId.gemini => 'Gemini CLI',
         AppId.settings => 'System Settings',
         AppId.calculator => 'Calculator',
         AppId.notes => 'Notes',
@@ -27,6 +46,8 @@ extension AppIdInfo on AppId {
   String get shortTitle => switch (this) {
         AppId.desktop => 'Desktop',
         AppId.settings => 'Settings',
+        AppId.claude => 'Claude',
+        AppId.gemini => 'Gemini',
         _ => title,
       };
 
@@ -35,7 +56,10 @@ extension AppIdInfo on AppId {
         AppId.desktop => 'X11 desktop session',
         AppId.browser => 'Chromium on the Linux desktop',
         AppId.files => 'Files on Linux and your phone',
-        AppId.aiHub => 'OpenCode, Claude Code and more',
+        AppId.opencode => 'Open-source coding agent, any model',
+        AppId.claude => "Anthropic's coding agent",
+        AppId.codex => "OpenAI's coding agent",
+        AppId.gemini => "Google's coding agent",
         AppId.settings => 'Preferences',
         AppId.calculator => 'Quick maths',
         AppId.notes => 'Notes saved in ~/Notes',
@@ -47,11 +71,27 @@ extension AppIdInfo on AppId {
         AppId.desktop => const Size(860, 560),
         AppId.browser => const Size(900, 600),
         AppId.files => const Size(720, 470),
-        AppId.aiHub => const Size(820, 540),
+        AppId.opencode ||
+        AppId.claude ||
+        AppId.codex ||
+        AppId.gemini =>
+          const Size(760, 500),
         AppId.settings => const Size(760, 540),
         AppId.calculator => const Size(300, 440),
         AppId.notes => const Size(680, 460),
       };
+}
+
+extension AgentAppId on AppId {
+  /// True for the coding-agent apps, which are Terminal windows underneath.
+  bool get isAgent =>
+      this == AppId.opencode ||
+      this == AppId.claude ||
+      this == AppId.codex ||
+      this == AppId.gemini;
+
+  /// Apps whose content is the Terminal (and so follows its colour profile).
+  bool get isTerminal => this == AppId.terminal || isAgent;
 }
 
 /// A single managed window. Mutable on purpose: the window manager updates

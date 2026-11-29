@@ -5,6 +5,7 @@ import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
+import 'mac_icons.dart';
 
 /// Window chrome: unified title bar with traffic lights, rounded corners,
 /// soft shadow, edge snapping and resize handles (hidden when maximized).
@@ -20,6 +21,7 @@ class WindowFrame extends StatelessWidget {
     required this.screen,
     required this.child,
     this.mobile = false,
+    this.light = false,
   });
 
   final ManagedWindow window;
@@ -27,6 +29,10 @@ class WindowFrame extends StatelessWidget {
   final Size screen;
   final Widget child;
   final bool mobile;
+
+  /// The content is light (the Terminal's white Basic profile): use the
+  /// macOS/iOS light-appearance chrome so title bar and content match.
+  final bool light;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +74,7 @@ class WindowFrame extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: radius,
                 child: Material(
-                  color: MicroColors.windowBody,
+                  color: light ? Colors.white : MicroColors.windowBody,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -79,6 +85,7 @@ class WindowFrame extends StatelessWidget {
                               window: window,
                               desktop: desktop,
                               focused: focused,
+                              light: light,
                             )
                           else
                             _TitleBar(
@@ -86,11 +93,13 @@ class WindowFrame extends StatelessWidget {
                               desktop: desktop,
                               screen: screen,
                               focused: focused,
+                              light: light,
                             ),
                           Expanded(child: RepaintBoundary(child: child)),
                         ],
                       ),
-                      // The hairline rim macOS draws around dark windows.
+                      // The hairline rim macOS draws around every window:
+                      // light on dark windows, dark on light ones.
                       if (!maxed)
                         Positioned.fill(
                           child: IgnorePointer(
@@ -98,7 +107,9 @@ class WindowFrame extends StatelessWidget {
                               decoration: BoxDecoration(
                                 borderRadius: radius,
                                 border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.13),
+                                  color: light
+                                      ? Colors.black.withValues(alpha: 0.18)
+                                      : Colors.white.withValues(alpha: 0.13),
                                   width: 0.7,
                                 ),
                               ),
@@ -184,7 +195,7 @@ class WindowFrame extends StatelessWidget {
           onDelta: (d) => resize(left: rect.left + d.dx, bottom: rect.bottom + d.dy),
           child: Transform.flip(
             flipX: true,
-            child: const CustomPaint(painter: _ResizeGripPainter()),
+            child: CustomPaint(painter: _ResizeGripPainter(light: light)),
           ),
         ),
       ),
@@ -196,7 +207,7 @@ class WindowFrame extends StatelessWidget {
         child: edge(
           cursor: SystemMouseCursors.resizeDownRight,
           onDelta: (d) => resize(right: rect.right + d.dx, bottom: rect.bottom + d.dy),
-          child: const CustomPaint(painter: _ResizeGripPainter()),
+          child: CustomPaint(painter: _ResizeGripPainter(light: light)),
         ),
       ),
     ];
@@ -213,11 +224,13 @@ class _MobileTitleBar extends StatelessWidget {
     required this.window,
     required this.desktop,
     required this.focused,
+    this.light = false,
   });
 
   final ManagedWindow window;
   final DesktopState desktop;
   final bool focused;
+  final bool light;
 
   void _close() {
     HapticFeedback.lightImpact();
@@ -241,10 +254,12 @@ class _MobileTitleBar extends StatelessWidget {
       child: Container(
         height: 46,
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1E),
+          color: light ? LightChrome.navBar : const Color(0xFF1C1C1E),
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.09),
+              color: light
+                  ? LightChrome.navSeparator
+                  : Colors.white.withValues(alpha: 0.09),
               width: 0.6,
             ),
           ),
@@ -260,7 +275,9 @@ class _MobileTitleBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: focused ? Colors.white : MicroColors.subtle,
+                  color: light
+                      ? (focused ? Colors.black : LightChrome.secondaryLabel)
+                      : (focused ? Colors.white : MicroColors.subtle),
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   letterSpacing: -0.2,
@@ -274,18 +291,22 @@ class _MobileTitleBar extends StatelessWidget {
                 child: InkWell(
                   onTap: _home,
                   borderRadius: BorderRadius.circular(10),
-                  child: const SizedBox(
+                  child: SizedBox(
                     height: 46,
                     child: Padding(
-                      padding: EdgeInsets.only(left: 6, right: 10),
+                      padding: const EdgeInsets.only(left: 6, right: 10),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.chevron_left_rounded, size: 30, color: Sequoia.blue),
+                          Icon(
+                            Icons.chevron_left_rounded,
+                            size: 30,
+                            color: light ? LightChrome.tint : Sequoia.blue,
+                          ),
                           Text(
                             'Home',
                             style: TextStyle(
-                              color: Sequoia.blue,
+                              color: light ? LightChrome.tint : Sequoia.blue,
                               fontSize: 16,
                               fontWeight: FontWeight.w400,
                             ),
@@ -310,10 +331,16 @@ class _MobileTitleBar extends StatelessWidget {
                       width: 30,
                       height: 30,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
+                        color: light
+                            ? Colors.black.withValues(alpha: 0.06)
+                            : Colors.white.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFD1D1D6)),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: light ? const Color(0xFF6E6E73) : const Color(0xFFD1D1D6),
+                      ),
                     ),
                   ),
                 ),
@@ -332,12 +359,14 @@ class _TitleBar extends StatefulWidget {
     required this.desktop,
     required this.screen,
     required this.focused,
+    this.light = false,
   });
 
   final ManagedWindow window;
   final DesktopState desktop;
   final Size screen;
   final bool focused;
+  final bool light;
 
   @override
   State<_TitleBar> createState() => _TitleBarState();
@@ -388,6 +417,14 @@ class _TitleBarState extends State<_TitleBar> {
     final window = widget.window;
     final desktop = widget.desktop;
     final focused = widget.focused;
+    final light = widget.light;
+    final titleStyle = TextStyle(
+      color: light
+          ? (focused ? LightChrome.title : LightChrome.titleInactive)
+          : (focused ? const Color(0xFFE5E5EA) : const Color(0x80FFFFFF)),
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    );
     return MouseRegion(
       cursor: SystemMouseCursors.basic,
       child: GestureDetector(
@@ -401,10 +438,14 @@ class _TitleBarState extends State<_TitleBar> {
           // macOS dark windows: a flat title bar one step lighter than the
           // content, a hairline under it, and no gradient.
           decoration: BoxDecoration(
-            color: focused ? const Color(0xFF2C2C2E) : const Color(0xFF242426),
+            color: light
+                ? (focused ? LightChrome.titleBar : LightChrome.titleBarInactive)
+                : (focused ? const Color(0xFF2C2C2E) : const Color(0xFF242426)),
             border: Border(
               bottom: BorderSide(
-                color: Colors.black.withValues(alpha: focused ? 0.5 : 0.35),
+                color: light
+                    ? LightChrome.hairline
+                    : Colors.black.withValues(alpha: focused ? 0.5 : 0.35),
                 width: 0.6,
               ),
             ),
@@ -414,23 +455,46 @@ class _TitleBarState extends State<_TitleBar> {
             children: [
               _TrafficLights(
                 focused: focused,
+                light: light,
                 onClose: () => desktop.close(window.id),
                 onMinimize: () => desktop.minimize(window.id),
                 onZoom: () => desktop.toggleMaximize(window.id, widget.screen),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  window.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: focused ? const Color(0xFFE5E5EA) : const Color(0x80FFFFFF),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                // Terminal.app puts the working folder's proxy icon in
+                // front of the title ("📁 root — -bash — 80×24").
+                child: light
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Opacity(
+                            opacity: focused ? 1 : 0.5,
+                            child: Image.asset(
+                              FolderKind.home.asset,
+                              width: 16,
+                              height: 16,
+                              filterQuality: FilterQuality.medium,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              window.title,
+                              style: titleStyle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        window.title,
+                        textAlign: TextAlign.center,
+                        style: titleStyle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
               // Balances the traffic lights so the title stays centred.
               const SizedBox(width: 62),
@@ -445,12 +509,14 @@ class _TitleBarState extends State<_TitleBar> {
 class _TrafficLights extends StatefulWidget {
   const _TrafficLights({
     required this.focused,
+    this.light = false,
     required this.onClose,
     required this.onMinimize,
     required this.onZoom,
   });
 
   final bool focused;
+  final bool light;
   final VoidCallback onClose;
   final VoidCallback onMinimize;
   final VoidCallback onZoom;
@@ -465,6 +531,7 @@ class _TrafficLightsState extends State<_TrafficLights> {
   @override
   Widget build(BuildContext context) {
     final active = widget.focused || _hover;
+    final idle = widget.light ? LightChrome.inactiveLight : MicroColors.inactiveLight;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -472,19 +539,19 @@ class _TrafficLightsState extends State<_TrafficLights> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _Light(
-            color: active ? Sequoia.closeLight : MicroColors.inactiveLight,
+            color: active ? Sequoia.closeLight : idle,
             glyph: _hover ? Icons.close_rounded : null,
             onTap: widget.onClose,
           ),
           const SizedBox(width: Sequoia.trafficLightGap),
           _Light(
-            color: active ? Sequoia.miniLight : MicroColors.inactiveLight,
+            color: active ? Sequoia.miniLight : idle,
             glyph: _hover ? Icons.remove_rounded : null,
             onTap: widget.onMinimize,
           ),
           const SizedBox(width: Sequoia.trafficLightGap),
           _Light(
-            color: active ? Sequoia.zoomLight : MicroColors.inactiveLight,
+            color: active ? Sequoia.zoomLight : idle,
             glyph: _hover ? Icons.unfold_more_rounded : null,
             onTap: widget.onZoom,
           ),
@@ -534,12 +601,16 @@ class _Light extends StatelessWidget {
 }
 
 class _ResizeGripPainter extends CustomPainter {
-  const _ResizeGripPainter();
+  const _ResizeGripPainter({this.light = false});
+
+  final bool light;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
+      ..color = light
+          ? Colors.black.withValues(alpha: 0.24)
+          : Colors.white.withValues(alpha: 0.28)
       ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
     final path = Path()
@@ -551,5 +622,5 @@ class _ResizeGripPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_ResizeGripPainter oldDelegate) => oldDelegate.light != light;
 }

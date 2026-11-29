@@ -31,6 +31,32 @@ class MicroColors {
   static const inactiveLight = Color(0xFF4A4A4D);
 }
 
+/// macOS / iOS light-appearance chrome, used around light app content (the
+/// Terminal's white Basic profile) so the window reads as one surface.
+class LightChrome {
+  const LightChrome._();
+
+  /// Desktop title bar (focused / background window).
+  static const titleBar = Color(0xFFE9E9E9);
+  static const titleBarInactive = Color(0xFFF6F6F6);
+  static const title = Color(0xFF3C3C3C);
+  static const titleInactive = Color(0xFFAAAAAA);
+  static const hairline = Color(0x26000000);
+
+  /// iOS navigation bar and the solid status bar above it.
+  static const navBar = Color(0xFFF7F7F7);
+  static const navSeparator = Color(0x33000000);
+  static const tint = Color(0xFF007AFF);
+
+  /// Terminal tab bar, accessory keys and the home-indicator strip.
+  static const tabBar = Color(0xFFDADADA);
+  static const tabSelected = Color(0xFFEFEFEF);
+  static const accessory = Color(0xFFF2F2F4);
+  static const label = Color(0xFF1C1C1E);
+  static const secondaryLabel = Color(0xFF6E6E73);
+  static const inactiveLight = Color(0xFFDCDCDC);
+}
+
 /// Frosted "Liquid Glass" decoration used by the dock, Control Center tiles,
 /// Spotlight and the lock screen controls.
 BoxDecoration glassDecoration({

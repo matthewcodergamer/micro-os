@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-/// A command-line coding agent that AI Hub can install and run in the Linux
-/// workstation.
+/// A command-line coding agent that Misty can install and run in the Linux
+/// workstation. Each one is an app (Dock, Launchpad, home screen) that opens
+/// a Terminal window running the agent.
 class AiAgent {
   const AiAgent({
     required this.id,
@@ -92,7 +93,7 @@ const String _sessionScript = '''
 $_pathSetup
 cd -- "\$1" 2>/dev/null || cd "\$HOME"
 if ! command -v "\$2" >/dev/null 2>&1; then
-  printf '\\n\\033[1m%s is not installed yet.\\033[0m Use Install in AI Hub.\\n\\n' "\$2"
+  printf '\\n\\033[1m%s is not installed yet.\\033[0m Open it again from Launchpad to install it.\\n\\n' "\$2"
   exec bash -l
 fi
 if [ -n "\$3" ]; then printf '\\033[2m%s\\033[0m\\n' "\$3"; fi
@@ -125,7 +126,7 @@ printf '\\n\\033[1;31m%s could not be installed.\\033[0m Check your connection a
 exec bash -l
 ''';
 
-/// The agents offered in AI Hub, OpenCode first (it is pre-installed).
+/// The coding agents Misty offers, OpenCode first (it is pre-installed).
 const List<AiAgent> kAiAgents = <AiAgent>[
   AiAgent(
     id: 'opencode',
