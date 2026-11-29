@@ -11,6 +11,7 @@ import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../services/system_stats.dart';
 import '../state/desktop_state.dart';
+import 'glass.dart';
 
 /// The macOS-style menu bar: Misty menu, the active app's menus, status
 /// items (Wi-Fi, battery, Spotlight, Control Center) and the clock.
@@ -67,11 +68,15 @@ class _StatusBarState extends State<StatusBar> {
 
     return Material(
       color: Colors.transparent,
-      // Tint only, deliberately no BackdropFilter: the menu bar spans the same
-      // pixels as maximised windows, and blurring a region that contains an
-      // Android platform view (the native X11 TextureView) blanks that region
-      // on some GPUs. A translucent gradient gives the Sequoia look without the risk.
-      child: Container(
+      // Frosted glass from the pre-blurred wallpaper (see glass.dart), not a
+      // BackdropFilter: the menu bar spans the same pixels as maximised
+      // windows, and blurring a region that contains the native X11
+      // TextureView blanks it on some GPUs.
+      child: Glass(
+        tint: GlassTint.menuBar,
+        rim: false,
+        sheen: false,
+        child: Container(
         height: widget.height,
         // The status bar includes the cutout inset, but the menu items must sit
         // in the clear strip below a notch or camera island.
@@ -81,18 +86,10 @@ class _StatusBarState extends State<StatusBar> {
           right: 8,
         ),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Sequoia.chromeBase.withValues(alpha: 0.74),
-              Sequoia.chromeBase.withValues(alpha: 0.6),
-            ],
-          ),
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.10),
-              width: 0.8,
+              color: Colors.black.withValues(alpha: 0.18),
+              width: 0.6,
             ),
           ),
         ),
@@ -204,6 +201,7 @@ class _StatusBarState extends State<StatusBar> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

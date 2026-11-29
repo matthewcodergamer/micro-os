@@ -207,7 +207,7 @@ For the 4 GB Android target:
 - Avoid duplicate Linux desktops and unnecessary browser processes.
 - Avoid unnecessary background timers and animations.
 
-Inspect `tool/optimize_dock_icons.py`. Verify Dock icons are optimized to approximately 128 × 128 while preserving transparency and aspect ratio.
+App and folder icons are original Misty OS artwork rendered by `tool/design/export.py` (512 px app icons, 384 px folders). The shell decodes them at display size (`cacheWidth`), so the PNG resolution does not cost memory.
 
 Do not remove visual features simply to make performance measurements look better.
 

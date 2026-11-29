@@ -21,9 +21,11 @@ import 'apps/terminal_app.dart';
 import 'control_center.dart';
 import 'dock.dart';
 import 'experience_chooser.dart';
+import 'glass.dart';
 import 'home_screen.dart';
 import 'install_screen.dart';
 import 'login_screen.dart';
+import 'mobile_status_bar.dart';
 import 'spotlight.dart';
 import 'status_bar.dart';
 import 'wallpaper.dart';
@@ -215,13 +217,14 @@ class _DesktopScreenState extends State<DesktopScreen>
         final size = media.size;
         final keyboard = _keyboardInset;
 
-        final top = insets.top + kMenuBarHeight;
+        final mobile = resolveMobileShell(settings.shellMode, size);
+        // Mobile gets an iPhone-style status bar, Desktop the macOS menu bar.
+        final top = insets.top + (mobile ? kMobileStatusBarHeight : kMenuBarHeight);
         // Keep the Dock above Android's mandatory system-gesture strip. This
         // avoids placing interactive controls directly under Home/Back swipes.
         final gestureBottom = media.systemGestureInsets.bottom;
         final dockBottom = math.max(insets.bottom, gestureBottom);
         final dockMetrics = DockMetrics.of(size);
-        final mobile = resolveMobileShell(settings.shellMode, size);
         // A landscape phone is ~400dp tall: in Automatic mode the Desktop
         // experience cannot spare ~80dp for a reserved Dock there, so it
         // tucks away over windows and slides up on demand instead.
@@ -279,8 +282,16 @@ class _DesktopScreenState extends State<DesktopScreen>
 
         final snapZone = desktop.snapZone;
         final unlocked = runtime.isReady && !desktop.locked;
+        final wallpaper = wallpaperById(settings.wallpaper);
+        // The home indicator: on Mobile it sits under the app in front and a
+        // tap or swipe up goes home, like an iPhone; on Desktop it stands in
+        // for a tucked-away Dock and slides it back up.
+        final showIndicator = mobile ? !onHome : hideDock;
+        final VoidCallback indicatorAction = mobile ? desktop.goHome : _revealDock;
 
-        return Stack(
+        return WallpaperGlassScope(
+          wallpaper: wallpaper,
+          child: Stack(
           fit: StackFit.expand,
           children: [
             // Every layer of this Stack carries a key. Without them, opening
@@ -292,7 +303,7 @@ class _DesktopScreenState extends State<DesktopScreen>
             // Wallpaper always edge-to-edge
             RepaintBoundary(
               key: const ValueKey<String>('wallpaper'),
-              child: Wallpaper(asset: settings.wallpaperAsset),
+              child: Wallpaper(wallpaper: wallpaper),
             ),
 
             // Home layer: desktop widgets and folders, or the mobile home
@@ -309,13 +320,19 @@ class _DesktopScreenState extends State<DesktopScreen>
                       mobile: mobile,
                       cursorMode: settings.cursorMode,
                       topInset: top,
-                      bottomInset: dockBottom + dockMetrics.reserved,
+                      // The mobile home screen carries its own glass Dock.
+                      bottomInset: mobile ? dockBottom : dockBottom + dockMetrics.reserved,
                       stats: stats,
                       runtime: runtime,
                       onOpenApp: _openApp,
                       onOpenLinux: _launchLinux,
                       onOpenFolder: _openFolder,
                       onLaunchpad: () => setState(() => _launchpad = true),
+                      onSpotlight: () => setState(() {
+                        _spotlight = true;
+                        _launchpad = false;
+                        _control = false;
+                      }),
                     ),
                   ),
                 ),
@@ -364,13 +381,24 @@ class _DesktopScreenState extends State<DesktopScreen>
                 ),
 
             if (unlocked) ...[
-              // Menu bar
+              // Menu bar (Desktop) or status bar (Mobile)
               Positioned(
                 key: const ValueKey<String>('menu-bar'),
                 top: 0,
                 left: 0,
                 right: 0,
-                child: StatusBar(
+                child: mobile
+                    ? MobileStatusBar(
+                        height: top,
+                        topInset: insets.top,
+                        solid: !onHome,
+                        onControlCenter: () => setState(() {
+                          _control = true;
+                          _spotlight = false;
+                          _launchpad = false;
+                        }),
+                      )
+                    : StatusBar(
                   height: top,
                   onOpenApp: _openApp,
                   onSpotlight: () => setState(() {
@@ -391,21 +419,24 @@ class _DesktopScreenState extends State<DesktopScreen>
                   onLock: desktop.lock,
                 ),
               ),
-              Positioned(
-                key: const ValueKey<String>('dock'),
-                left: 0,
-                right: 0,
-                bottom: dockBottom,
-                child: Dock(
-                  visible: !hideDock,
-                  onInteraction: _revealDock,
-                  onLaunchpad: () => setState(() => _launchpad = true),
-                  onOpen: (app) => _openApp(app),
-                ),
-              ),
-              if (hideDock)
+              // The macOS Dock belongs to the Desktop experience; the mobile
+              // home screen has its own.
+              if (!mobile)
                 Positioned(
-                  key: const ValueKey<String>('dock-pill'),
+                  key: const ValueKey<String>('dock'),
+                  left: 0,
+                  right: 0,
+                  bottom: dockBottom,
+                  child: Dock(
+                    visible: !hideDock,
+                    onInteraction: _revealDock,
+                    onLaunchpad: () => setState(() => _launchpad = true),
+                    onOpen: (app) => _openApp(app),
+                  ),
+                ),
+              if (showIndicator)
+                Positioned(
+                  key: const ValueKey<String>('home-indicator'),
                   left: size.width * 0.25,
                   right: size.width * 0.25,
                   // The target spans the pill's band and the gesture strip
@@ -414,20 +445,18 @@ class _DesktopScreenState extends State<DesktopScreen>
                   height: dockBottom + _kIndicatorBand,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    onTap: _revealDock,
-                    onVerticalDragStart: (_) => _revealDock(),
+                    onTap: indicatorAction,
                     onVerticalDragUpdate: (d) {
-                      if (d.delta.dy < -2) _revealDock();
+                      if (d.delta.dy < -3) indicatorAction();
                     },
-                    // A slim pill instead of a bar across the content.
                     child: Align(
                       alignment: Alignment.topCenter,
                       child: Container(
-                        width: 54,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: (_kIndicatorBand - 4) / 2),
+                        width: mobile ? 120 : 54,
+                        height: 5,
+                        margin: const EdgeInsets.only(top: (_kIndicatorBand - 5) / 2),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.42),
+                          color: Colors.white.withValues(alpha: mobile ? 0.7 : 0.42),
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
@@ -512,6 +541,7 @@ class _DesktopScreenState extends State<DesktopScreen>
               ),
             ),
           ],
+          ),
         );
       },
     );

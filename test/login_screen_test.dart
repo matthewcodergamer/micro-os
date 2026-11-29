@@ -21,9 +21,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.text('Continue to Desktop'), findsOneWidget);
-      await tester.tap(find.text('Continue to Desktop'));
+      expect(find.text('Swipe up to unlock'), findsOneWidget);
+      expect(find.text('Unlock'), findsOneWidget);
+      await tester.tap(find.text('Unlock'));
       await tester.pump();
 
       expect(unlocked, isTrue);
@@ -31,7 +31,7 @@ void main() {
     },
   );
 
-  testWidgets('password field stays hidden until the profile is revealed', (
+  testWidgets('password field stays hidden until it is asked for', (
     tester,
   ) async {
     final settings = SettingsStore()..loginPassword = 'test-password';
@@ -43,11 +43,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // macOS-style first stage: the account is visible, the field is not.
+    // First stage: the account is visible, the field is not.
     expect(find.byType(TextField), findsNothing);
-    expect(find.text('Tap or swipe up to unlock'), findsOneWidget);
+    expect(find.text('Enter Password'), findsOneWidget);
 
-    await tester.tap(find.text('Tap or swipe up to unlock'));
+    await tester.tap(find.text('Enter Password'));
     await tester.pumpAndSettle();
 
     expect(find.byType(TextField), findsOneWidget);
@@ -70,11 +70,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tap or swipe up to unlock'));
+      await tester.tap(find.text('Enter Password'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'wrong-password');
-      await tester.tap(find.widgetWithText(FilledButton, 'Unlock Misty OS'));
+      await tester.tap(find.byTooltip('Unlock Misty OS'));
       // Let the error message and the shake settle before tapping again: the
       // button moves while the panel animates.
       await tester.pumpAndSettle();
@@ -83,7 +83,7 @@ void main() {
       expect(unlocked, isFalse);
 
       await tester.enterText(find.byType(TextField), 'microos-test-password');
-      await tester.tap(find.widgetWithText(FilledButton, 'Unlock Misty OS'));
+      await tester.tap(find.byTooltip('Unlock Misty OS'));
       await tester.pumpAndSettle();
 
       expect(unlocked, isTrue);
@@ -103,7 +103,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tap or swipe up to unlock'));
+    await tester.tap(find.text('Enter Password'));
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('Show password'), findsOneWidget);

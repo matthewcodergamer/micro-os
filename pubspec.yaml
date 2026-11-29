@@ -41,9 +41,11 @@ flutter:
     - assets/rootfs/
     - assets/proot/
     - assets/fonts/OFL.txt
-    - assets/icons/dock/
+    - assets/icons/apps/
+    - assets/icons/folders/
     - assets/icons/linux/
     - assets/wallpapers/
+    - assets/wallpapers/blur/
   fonts:
     - family: Inter
       fonts:

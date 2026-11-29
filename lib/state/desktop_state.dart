@@ -372,6 +372,19 @@ class DesktopState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Back to the home screen: every visible window steps aside (and keeps
+  /// running), like swiping up on a phone or "Show Desktop" on a Mac.
+  void goHome() {
+    var changed = false;
+    for (final w in windows) {
+      if (!w.minimized) {
+        w.minimized = true;
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
   void setTitle(int id, String title) {
     final w = windows.cast<ManagedWindow?>().firstWhere(
           (x) => x!.id == id,

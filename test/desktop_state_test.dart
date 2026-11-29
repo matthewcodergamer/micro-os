@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/core/wallpapers.dart';
@@ -64,6 +66,22 @@ void main() {
       desktop.dispose();
     });
 
+    test('going home steps every window aside but keeps it running', () {
+      final desktop = DesktopState(LinuxRuntime());
+      const screen = Size(412, 915);
+      desktop.syncToScreen(screen);
+      desktop.open(AppId.terminal, screen: screen);
+      desktop.open(AppId.notes, screen: screen);
+      expect(desktop.focused, isNotNull);
+
+      desktop.goHome();
+
+      expect(desktop.focused, isNull);
+      expect(desktop.windows, hasLength(2));
+      expect(desktop.windows.every((w) => w.minimized), isTrue);
+      desktop.dispose();
+    });
+
     test('new windows cascade instead of stacking exactly on top', () {
       final desktop = DesktopState(LinuxRuntime());
       const screen = Size(1280, 800);
@@ -106,9 +124,18 @@ void main() {
   });
 
   group('Wallpapers', () {
-    test('the approved Misty sky is the default wallpaper', () {
-      expect(kWallpapers.first.asset, 'assets/wallpapers/option3.png');
+    test('the Valley photo is the default wallpaper', () {
+      expect(kWallpapers.first.asset, 'assets/wallpapers/valley.jpg');
       expect(kDefaultWallpaperId, kWallpapers.first.id);
+    });
+
+    test('every wallpaper has a blurred glass copy and a unique id', () {
+      final ids = <String>{};
+      for (final wallpaper in kWallpapers) {
+        expect(ids.add(wallpaper.id), isTrue, reason: wallpaper.id);
+        expect(File(wallpaper.asset).existsSync(), isTrue, reason: wallpaper.asset);
+        expect(File(wallpaper.blurAsset).existsSync(), isTrue, reason: wallpaper.blurAsset);
+      }
     });
 
     test('an unknown wallpaper id falls back to the default', () {

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 /// Layout constants shared by the shell and the window manager.
 const double kMenuBarHeight = 28;
+
+/// Height of the Mobile experience's iPhone-style status bar row.
+const double kMobileStatusBarHeight = 30;
 const double kStatusBarHeight = kMenuBarHeight; // legacy alias
 const double kCompactBreakpoint = 720;
 const double kDockHeight = 92; // legacy

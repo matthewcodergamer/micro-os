@@ -6,37 +6,38 @@ import '../core/wallpapers.dart';
 
 /// Full-bleed desktop wallpaper.
 ///
-/// The image is always drawn with [BoxFit.cover] so its aspect ratio is
-/// preserved in both orientations. Decoding is capped at the physical display
-/// width to keep memory sane on 4 GB phones.
+/// Drawn with [BoxFit.cover] around the wallpaper's focal point, and decoded
+/// at the size the screen actually needs (never above the asset's own size)
+/// to keep memory sane on 4 GB phones.
 class Wallpaper extends StatelessWidget {
-  const Wallpaper({super.key, this.asset = 'assets/wallpapers/option3.png'});
+  const Wallpaper({super.key, required this.wallpaper});
 
-  final String asset;
+  final MistyWallpaper wallpaper;
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final dpr = media.devicePixelRatio;
-    // Decode by the longest display edge only. Supplying both cacheWidth and
-    // cacheHeight can force a non-matching source aspect ratio during decode.
-    // BoxFit.cover then crops the original image naturally in either
-    // orientation.
-    final decodeWidth =
-        (math.max(media.size.width, media.size.height) * dpr)
-            .round()
-            .clamp(1, 1440)
-            .toInt();
+    final screenW = media.size.width * dpr;
+    final screenH = media.size.height * dpr;
+    // BoxFit.cover scales by the larger of the two ratios; decode the source
+    // width that ratio needs. Only cacheWidth is given so the decoder keeps
+    // the image's own aspect ratio.
+    final decodeWidth = math
+        .max(screenW, screenH * wallpaper.aspect)
+        .ceil()
+        .clamp(1, 2880)
+        .toInt();
     return Image.asset(
-      asset,
+      wallpaper.asset,
       width: double.infinity,
       height: double.infinity,
       fit: BoxFit.cover,
+      alignment: wallpaper.focus,
       cacheWidth: decodeWidth,
       filterQuality: FilterQuality.medium,
       gaplessPlayback: true,
-      // Keep a deterministic local fallback for development environments
-      // where the asset-fetch script has not been run yet.
+      // Keep a deterministic local fallback if an asset fails to decode.
       errorBuilder: (context, error, stackTrace) => const CustomPaint(
         painter: _MistySkyPainter(),
         size: Size.infinite,

@@ -31,10 +31,8 @@ jobs:
           architecture: x64
           cache: true
 
-      - name: Fetch fonts and wallpapers
-        run: |
-          bash tool/fetch_fonts.sh
-          bash tool/fetch_thanasos_wallpapers.sh
+      - name: Fetch fonts
+        run: bash tool/fetch_fonts.sh
 
       - name: Dependencies
         run: flutter pub get

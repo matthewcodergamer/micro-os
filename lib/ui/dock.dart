@@ -9,6 +9,7 @@ import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
+import 'glass.dart';
 import 'mac_icons.dart';
 
 /// Geometry of the Dock for a given screen, shared by the Dock itself and by
@@ -382,26 +383,14 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
                 clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
                 children: [
-                  // The glass shelf. No BackdropFilter: blurring over the
-                  // native X11 surface can blank it on some GPUs.
-                  Container(
+                  // The frosted shelf, painted from the pre-blurred
+                  // wallpaper (glass.dart): no live BackdropFilter, which can
+                  // blank the native X11 surface on some GPUs.
+                  Glass(
+                    borderRadius: BorderRadius.circular(metrics.iconSize * 0.42),
+                    tint: GlassTint.dark,
+                    shadow: true,
                     padding: EdgeInsets.all(metrics.padding),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xC73A3A40), Color(0xD91C1C21)],
-                      ),
-                      borderRadius: BorderRadius.circular(metrics.iconSize * 0.42),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 0.8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.38),
-                          blurRadius: 30,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
                     child: row,
                   ),
                   if (labelIndex != null && labelIndex < allEntries.length)
@@ -536,54 +525,6 @@ class _DockItemState extends State<_DockItem> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The Launchpad tile: a grid of coloured dots on a graphite squircle.
-class LaunchpadIcon extends StatelessWidget {
-  const LaunchpadIcon({super.key, required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    const colors = <Color>[
-      Color(0xFFFF5F57), Color(0xFFFEBC2E), Color(0xFF28C840),
-      Color(0xFF0A84FF), Color(0xFFBF5AF2), Color(0xFF64D2FF),
-      Color(0xFFFF9F0A), Color(0xFF30D158), Color(0xFFFF375F),
-    ];
-    final dot = size * 0.15;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.22),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF55555C), Color(0xFF2A2A2F)],
-        ),
-        boxShadow: [
-          BoxShadow(color: const Color(0x44000000), blurRadius: size * 0.12, offset: Offset(0, size * 0.05)),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: SizedBox(
-        width: dot * 3 + dot * 0.7 * 2,
-        child: Wrap(
-          spacing: dot * 0.7,
-          runSpacing: dot * 0.7,
-          children: [
-            for (final color in colors)
-              Container(
-                width: dot,
-                height: dot,
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(dot * 0.3)),
-              ),
-          ],
         ),
       ),
     );

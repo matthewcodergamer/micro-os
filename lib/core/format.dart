@@ -4,7 +4,29 @@ const List<String> _months = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+const List<String> _weekdaysLong = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+];
+const List<String> _monthsLong = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
 int _h12(DateTime t) => t.hour % 12 == 0 ? 12 : t.hour % 12;
+
+/// "Sunday, November 29" for the lock screen.
+String longDate(DateTime t) =>
+    '${_weekdaysLong[t.weekday - 1]}, ${_monthsLong[t.month - 1]} ${t.day}';
+
+/// "Sunday"
+String weekdayLong(DateTime t) => _weekdaysLong[t.weekday - 1];
+
+/// "November"
+String monthLong(DateTime t) => _monthsLong[t.month - 1];
+
+/// "PM" / "AM"
+String meridiem(DateTime t) => t.hour >= 12 ? 'PM' : 'AM';
+
 String _mm(DateTime t) => t.minute.toString().padLeft(2, '0');
 
 /// "Wed Apr 1  9:41 AM" (or "Wed 9:41 AM" when [compact]).

@@ -5,7 +5,6 @@ import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
-import 'mac_icons.dart';
 
 /// Window chrome: unified title bar with traffic lights, rounded corners,
 /// soft shadow, edge snapping and resize handles (hidden when maximized).
@@ -91,6 +90,21 @@ class WindowFrame extends StatelessWidget {
                           Expanded(child: RepaintBoundary(child: child)),
                         ],
                       ),
+                      // The hairline rim macOS draws around dark windows.
+                      if (!maxed)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: radius,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.13),
+                                  width: 0.7,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (!maxed) ..._resizeHandles(),
                     ],
                   ),
@@ -210,103 +224,102 @@ class _MobileTitleBar extends StatelessWidget {
     desktop.close(window.id);
   }
 
-  void _minimize() {
+  void _home() {
     HapticFeedback.lightImpact();
-    desktop.minimize(window.id);
+    desktop.goHome();
   }
 
   @override
   Widget build(BuildContext context) {
+    // An iOS navigation bar: "‹ Home" on the left, the title centred, a round
+    // close button on the right. Swiping the bar down also goes home.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) > 280) _minimize();
+        if ((details.primaryVelocity ?? 0) > 280) _home();
       },
       child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        height: 46,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: focused
-                ? const [Color(0xFF34343A), Color(0xFF27272C)]
-                : const [Color(0xFF2C2C31), Color(0xFF222226)],
-          ),
+          color: const Color(0xFF1C1C1E),
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 0.7,
+              color: Colors.white.withValues(alpha: 0.09),
+              width: 0.6,
             ),
           ),
         ),
-        child: Row(
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            _MobileAction(
-              icon: Icons.chevron_left_rounded,
-              color: Colors.white,
-              tooltip: 'Home',
-              onTap: _minimize,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 92),
+              child: Text(
+                window.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: focused ? Colors.white : MicroColors.subtle,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                ),
+              ),
             ),
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  MacAppIcon(app: window.app, size: 18),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      window.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: focused ? MicroColors.text : MicroColors.subtle,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Tooltip(
+                message: 'Home',
+                child: InkWell(
+                  onTap: _home,
+                  borderRadius: BorderRadius.circular(10),
+                  child: const SizedBox(
+                    height: 46,
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 6, right: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.chevron_left_rounded, size: 30, color: Sequoia.blue),
+                          Text(
+                            'Home',
+                            style: TextStyle(
+                              color: Sequoia.blue,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-            _MobileAction(
-              icon: Icons.close_rounded,
-              color: Sequoia.closeLight,
-              tooltip: 'Close',
-              onTap: _close,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Tooltip(
+                  message: 'Close',
+                  child: InkResponse(
+                    onTap: _close,
+                    radius: 20,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFD1D1D6)),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileAction extends StatelessWidget {
-  const _MobileAction({
-    required this.icon,
-    required this.color,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkResponse(
-        radius: 22,
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(icon, size: 22, color: color),
         ),
       ),
     );
@@ -385,21 +398,14 @@ class _TitleBarState extends State<_TitleBar> {
         onPanCancel: _onPanEnd,
         child: Container(
           height: Sequoia.titleBarHeight,
+          // macOS dark windows: a flat title bar one step lighter than the
+          // content, a hairline under it, and no gradient.
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: focused
-                  ? const [Color(0xFF36363B), Color(0xFF2B2B2F)]
-                  : [
-                      Sequoia.toolbarTint.withValues(alpha: 0.96),
-                      Sequoia.toolbarTint.withValues(alpha: 0.92),
-                    ],
-            ),
+            color: focused ? const Color(0xFF2C2C2E) : const Color(0xFF242426),
             border: Border(
               bottom: BorderSide(
-                color: Colors.black.withValues(alpha: focused ? 0.45 : 0.3),
-                width: 0.8,
+                color: Colors.black.withValues(alpha: focused ? 0.5 : 0.35),
+                width: 0.6,
               ),
             ),
           ),
@@ -414,24 +420,16 @@ class _TitleBarState extends State<_TitleBar> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    MacAppIcon(app: window.app, size: 16),
-                    const SizedBox(width: 7),
-                    Flexible(
-                      child: Text(
-                        window.title,
-                        style: TextStyle(
-                          color: focused ? MicroColors.text : MicroColors.subtle,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  window.title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: focused ? const Color(0xFFE5E5EA) : const Color(0x80FFFFFF),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               // Balances the traffic lights so the title stays centred.

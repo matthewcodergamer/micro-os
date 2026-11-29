@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/app_scope.dart';
+import 'package:micro_os/core/wallpapers.dart';
 import 'package:micro_os/main.dart';
 import 'package:micro_os/services/github_auth.dart';
 import 'package:micro_os/services/linux_runtime.dart';
@@ -321,6 +322,16 @@ Future<void> settle(WidgetTester tester, {int frames = 8}) async {
 
 Future<void> precacheImages(WidgetTester tester) async {
   await tester.runAsync(() async {
+    // The frosted-glass source is loaded through an ImageStream, not an
+    // Image widget, so warm it explicitly.
+    final root = shotKey.currentContext;
+    if (root != null) {
+      for (final wallpaper in kWallpapers) {
+        try {
+          await precacheImage(AssetImage(wallpaper.blurAsset), root);
+        } catch (_) {}
+      }
+    }
     for (final element in find.byType(Image).evaluate().toList()) {
       final widget = element.widget as Image;
       try {

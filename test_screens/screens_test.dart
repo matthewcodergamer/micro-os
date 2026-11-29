@@ -8,6 +8,7 @@ import 'package:micro_os/core/shell_mode.dart';
 import 'package:micro_os/models/window_state.dart';
 import 'package:micro_os/state/desktop_state.dart';
 import 'package:micro_os/ui/desktop_screen.dart';
+import 'package:micro_os/ui/mobile_status_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'harness.dart';
@@ -107,11 +108,10 @@ void main() {
     await boot(tester, phone);
   });
 
-  scene('03-phone-desktop-experience', (tester) async {
-    await boot(tester, phone, experience: Experience.desktop);
-    await open(tester, AppId.files, phone);
-    await open(tester, AppId.terminal, phone);
-    await pointAt(tester, const Offset(250, 560));
+  scene('03-phone-linux-apps', (tester) async {
+    await boot(tester, phone);
+    await tester.tap(find.text('Linux'));
+    await settle(tester, frames: 30);
   });
 
   scene('04-phone-terminal', (tester) async {
@@ -136,13 +136,15 @@ void main() {
 
   scene('08-phone-launchpad', (tester) async {
     await boot(tester, phone);
-    await tester.tap(find.byTooltip('Launchpad').first);
+    await tester.tap(find.text('Linux'));
+    await settle(tester, frames: 30);
+    await tester.tap(find.text('All Apps'));
     await settle(tester);
   });
 
   scene('09-phone-control-center', (tester) async {
     await boot(tester, phone);
-    await tester.tap(find.byTooltip('Control Center'));
+    await tester.tap(find.byType(MobileStatusBar));
     await settle(tester);
   });
 
@@ -155,9 +157,6 @@ void main() {
 
   scene('11-tablet-desktop', (tester) async {
     await boot(tester, tablet, experience: Experience.desktop);
-    await open(tester, AppId.files, tablet);
-    await open(tester, AppId.settings, tablet);
-    await open(tester, AppId.terminal, tablet);
     await pointAt(tester, const Offset(760, 420));
   });
 
@@ -196,5 +195,28 @@ void main() {
 
   scene('16-landscape-mobile-home', (tester) async {
     await boot(tester, landscape);
+  });
+
+  scene('17-tablet-finder', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.files, tablet);
+    await pointAt(tester, const Offset(820, 520));
+  });
+
+  scene('18-tablet-launchpad', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await tester.tap(find.byTooltip('Launchpad').first);
+    await settle(tester);
+  });
+
+  scene('19-phone-desktop-experience', (tester) async {
+    await boot(tester, phone, experience: Experience.desktop);
+    await open(tester, AppId.files, phone);
+    await open(tester, AppId.terminal, phone);
+    await pointAt(tester, const Offset(250, 560));
+  });
+
+  scene('20-tablet-lock', (tester) async {
+    await boot(tester, tablet, unlock: false, experience: Experience.desktop);
   });
 }

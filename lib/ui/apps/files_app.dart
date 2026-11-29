@@ -567,7 +567,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
       dense: true,
       leading: FinderItemIcon(
         kind: folder ? 'folder' : entry.isLink ? 'link' : 'file',
-        size: 28,
+        name: entry.name,
+        size: 30,
       ),
       title: Text(entry.name, style: const TextStyle(color: MicroColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(folder ? 'Folder' : _formatSize(entry.size), style: const TextStyle(color: MicroColors.subtle, fontSize: 11)),
@@ -587,7 +588,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
         children: [
           FinderItemIcon(
             kind: folder ? 'folder' : entry.isLink ? 'link' : 'file',
-            size: 44,
+            name: entry.name,
+            size: 52,
           ),
           const SizedBox(height: 6),
           Text(

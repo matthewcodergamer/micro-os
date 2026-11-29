@@ -7,6 +7,7 @@ import '../core/shell_mode.dart';
 import '../services/linux_runtime.dart';
 import '../services/settings_store.dart';
 import '../services/system_stats.dart';
+import 'glass.dart';
 
 /// macOS Sequoia-inspired Control Center.
 ///
@@ -82,34 +83,15 @@ class ControlCenterOverlay extends StatelessWidget {
   }
 
   Widget _panel(BuildContext context, double width, double maxHeight) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 40,
-            offset: const Offset(0, 18),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Container(
+    // Frosted glass from the pre-blurred wallpaper (glass.dart); the modules
+    // inside are lighter plates on it, like macOS Control Center.
+    return Glass(
+      borderRadius: BorderRadius.circular(26),
+      tint: const Color(0x8C1C1C22),
+      shadow: true,
+      child: Container(
           width: width,
           constraints: BoxConstraints(maxHeight: maxHeight),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xF52A2A30), Color(0xF417171B)],
-            ),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
-              width: 0.8,
-            ),
-          ),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
             child: Column(
@@ -193,7 +175,6 @@ class ControlCenterOverlay extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 

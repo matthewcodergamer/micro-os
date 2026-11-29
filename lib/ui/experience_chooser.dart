@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/macos_design.dart';
 import '../core/shell_mode.dart';
+import 'glass.dart';
 
 /// First-run choice between the two ways to use Misty OS.
 ///
@@ -28,31 +29,18 @@ class ExperienceChooser extends StatelessWidget {
         ),
     ];
     return Material(
-      color: Colors.black.withValues(alpha: 0.55),
+      color: Colors.black.withValues(alpha: 0.28),
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: wide ? 760 : 440),
-              child: Container(
+              child: Glass(
+                borderRadius: BorderRadius.circular(28),
+                tint: const Color(0x99141418),
+                shadow: true,
                 padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xF52B2B31), Color(0xF5161619)],
-                  ),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      blurRadius: 50,
-                      offset: const Offset(0, 22),
-                    ),
-                  ],
-                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
