@@ -318,6 +318,8 @@ class _AgentChip extends StatelessWidget {
 }
 
 /// Monogram tile for an agent (deliberately not any company's logo).
+/// An agent's real logo (OpenCode, Claude, Gemini) on the same squircle as
+/// every other icon; see tool/design/brand for the sources.
 class AgentBadge extends StatelessWidget {
   const AgentBadge({super.key, required this.agent, required this.size});
 
@@ -326,26 +328,37 @@ class AgentBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.26),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: agent.colors,
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18), width: 0.7),
-      ),
-      child: Text(
-        agent.badge,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.40,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.3,
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decode = (size * dpr).ceil().clamp(16, 256).toInt();
+    return SizedBox.square(
+      dimension: size,
+      child: Image.asset(
+        'assets/icons/agents/${agent.id}.png',
+        width: size,
+        height: size,
+        cacheWidth: decode,
+        cacheHeight: decode,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        // A monogram if the logo cannot be decoded.
+        errorBuilder: (context, error, stackTrace) => Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(size * 0.225),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: agent.colors,
+            ),
+          ),
+          child: Text(
+            agent.badge,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: size * 0.40,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
       ),
     );

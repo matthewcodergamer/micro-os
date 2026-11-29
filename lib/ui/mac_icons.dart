@@ -33,14 +33,18 @@ class AppIconRegistry {
 
   static const String launchpad = 'assets/icons/apps/launchpad.png';
 
-  /// Whether the artwork is a Misty squircle (gets the squircle shadow) or a
-  /// free-form third-party logo (drawn as-is).
+  /// Light squircle behind third-party logos.
+  static const String plate = 'assets/icons/apps/plate.png';
+
+  /// Whether the artwork is a Misty squircle or a third-party logo that is
+  /// placed on the light [plate].
   static bool isSquircle(AppId app) => app != AppId.browser;
 
   /// Every asset the shell can show, for precaching.
   static List<String> get all => [
         for (final app in AppId.values) assetFor(app),
         launchpad,
+        plate,
         for (final kind in FolderKind.values) kind.asset,
       ];
 }
@@ -95,37 +99,44 @@ class MacAppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!AppIconRegistry.isSquircle(app)) {
-      return _FreeformArt(asset: AppIconRegistry.assetFor(app), size: size);
+      return _PlatedArt(asset: AppIconRegistry.assetFor(app), size: size, shadow: shadow);
     }
     return _SquircleArt(asset: AppIconRegistry.assetFor(app), size: size, shadow: shadow);
   }
 }
 
-/// A third-party logo (Chrome, Blender, GIMP, ...) drawn as-is, with a little
-/// breathing room so it sits optically level with the squircle icons.
-class _FreeformArt extends StatelessWidget {
-  const _FreeformArt({required this.asset, required this.size});
+/// A third-party logo (Chrome, Blender, GIMP, ...) on Misty's light squircle
+/// plate. The logo is the app's real artwork; the plate gives every icon the
+/// same shape and size, like icons on macOS Big Sur and later.
+class _PlatedArt extends StatelessWidget {
+  const _PlatedArt({required this.asset, required this.size, this.shadow = true});
 
   final String asset;
   final double size;
+  final bool shadow;
 
   @override
   Widget build(BuildContext context) {
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-    final decode = (size * dpr).ceil().clamp(16, 256).toInt();
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Padding(
-        padding: EdgeInsets.all(size * 0.035),
-        child: Image.asset(
-          asset,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: decode,
-          cacheHeight: decode,
-          gaplessPlayback: true,
-        ),
+    final logo = size * 0.70;
+    final decode = (logo * dpr).ceil().clamp(16, 256).toInt();
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          _SquircleArt(asset: AppIconRegistry.plate, size: size, shadow: shadow),
+          Image.asset(
+            asset,
+            width: logo,
+            height: logo,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            cacheWidth: decode,
+            cacheHeight: decode,
+            gaplessPlayback: true,
+          ),
+        ],
       ),
     );
   }
@@ -189,16 +200,17 @@ class MacFolderIcon extends StatelessWidget {
   }
 }
 
-/// Real artwork for a Linux desktop application (Blender, Chrome, GIMP, ...),
-/// shown exactly as the program ships it, like third-party apps on macOS.
+/// Real artwork for a Linux desktop application (Blender, Chrome, GIMP, ...)
+/// on the shared light plate, so it lines up with every other icon.
 class LinuxAppIcon extends StatelessWidget {
-  const LinuxAppIcon({super.key, required this.app, required this.size});
+  const LinuxAppIcon({super.key, required this.app, required this.size, this.shadow = true});
 
   final LinuxApp app;
   final double size;
+  final bool shadow;
 
   @override
-  Widget build(BuildContext context) => _FreeformArt(asset: app.iconAsset, size: size);
+  Widget build(BuildContext context) => _PlatedArt(asset: app.iconAsset, size: size, shadow: shadow);
 }
 
 /// Icons for Finder's sidebar, list and grid.

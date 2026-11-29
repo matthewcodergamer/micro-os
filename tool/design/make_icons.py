@@ -30,13 +30,14 @@ def done(ic, name):
 
 
 def terminal():
-    ic, c = base('#48484A', '#1C1C1E')
-    chev = skia.Path()
-    chev.moveTo(300, 404)
-    chev.lineTo(452, 512)
-    chev.lineTo(300, 620)
-    c.drawPath(chev, stroke(68, col=WHITE))
-    c.drawRRect(rrect(512, 586, 212, 68, 34), fill(col=WHITE))
+    """Like the macOS Terminal icon: a black screen in a light metal bezel."""
+    ic, c = base('#E4E4E8', '#9C9CA3')
+    from iconkit import squircle
+    screen = squircle(S, inset=86)
+    c.drawPath(screen, fill(linear((0, 86), (0, S - 86), [color('#2E2E31'), color('#141416')])))
+    c.drawPath(screen, stroke(10, col=color('#000000', 0.55)))
+    f = font(250, 700)
+    c.drawString('>_', 214, 420, f, fill(col=color('#F5F5F7')))
     return done(ic, 'terminal')
 
 
@@ -72,10 +73,25 @@ def sparkle(cx, cy, rx, ry, pinch=0.14):
 
 
 def aihub():
-    ic, c = base('#B36BFF', '#5856D6')
-    c.drawPath(sparkle(468, 548, 236, 268), fill(col=WHITE))
-    c.drawPath(sparkle(726, 316, 96, 108), fill(col=WHITE))
-    return done(ic, 'aihub')
+    """A chat bubble with a prompt: AI agents that work in your terminal."""
+    ic, c = base('#FFFFFF', '#E9E9EE')
+    bubble = skia.Path()
+    bubble.addRRect(rrect(196, 236, 632, 470, 120))
+    tail = skia.Path()
+    tail.moveTo(330, 650)
+    tail.lineTo(286, 812)
+    tail.lineTo(470, 690)
+    tail.close()
+    shape = skia.Op(bubble, tail, skia.PathOp.kUnion_PathOp)
+    c.drawPath(shape, fill(linear((0, 236), (0, 812), [color('#2C2C2E'), color('#111113')])))
+    f = font(230, 700)
+    c.drawString('>_', 318, 560, f, fill(col=color('#FFFFFF')))
+    # a small spark: the "AI" part, in a warm accent
+    c.drawPath(sparkle(744, 262, 74, 84), fill(col=color('#FF9F0A')))
+    ic.finish(gloss=0.0, rim=0.0, shade=0.0)
+    from iconkit import squircle
+    ic.canvas.drawPath(squircle(S, inset=3), stroke(6, col=color('#000000', 0.08)))
+    return ic.save(f'{OUT}/aihub.png')
 
 
 def gear_path(cx, cy, R, r, teeth, tooth_frac=0.5, corner=18):
@@ -152,7 +168,17 @@ def launchpad():
     return done(ic, 'launchpad')
 
 
-ALL = dict(terminal=terminal, files=files, aihub=aihub, settings=settings,
+def plate():
+    """The light squircle that third-party logos sit on, so every icon in
+    the Dock and on the home screen has the same shape and size."""
+    ic, c = base('#FFFFFF', '#ECECF1')
+    ic.finish(gloss=0.0, rim=0.0, shade=0.0)
+    from iconkit import squircle
+    ic.canvas.drawPath(squircle(S, inset=3), stroke(6, col=color('#000000', 0.08)))
+    return ic.save(f'{OUT}/plate.png')
+
+
+ALL = dict(plate=plate, terminal=terminal, files=files, aihub=aihub, settings=settings,
            calculator=calculator, notes=notes, desktop=desktop, launchpad=launchpad)
 
 if __name__ == '__main__':

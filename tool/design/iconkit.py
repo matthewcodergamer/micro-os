@@ -86,16 +86,17 @@ def rrect_path(x, y, w, h, r):
 
 
 def font(size, weight=600):
+    """Inter at a given weight (it is a variable font: 'wght' and 'opsz' axes)."""
     tf = skia.Typeface.MakeFromFile(INTER)
-    # Variable font: pick the weight axis.
-    try:
-        args = skia.FontArguments()
-        coords = [skia.FontArguments.VariationPosition.Coordinate(
-            skia.FourByteTag(ord('w'), ord('g'), ord('h'), ord('t')), weight)]
-        args.setVariationDesignPosition(skia.FontArguments.VariationPosition(coords))
-        tf = tf.makeClone(args)
-    except Exception:
-        pass
+    wght = 0x77676874  # 'wght'
+    opsz = 0x6F70737A  # 'opsz'
+    coords = skia.FontArguments.VariationPosition.Coordinates([
+        skia.FontArguments.VariationPosition.Coordinate(wght, float(weight)),
+        skia.FontArguments.VariationPosition.Coordinate(opsz, 32.0),
+    ])
+    args = skia.FontArguments()
+    args.setVariationDesignPosition(skia.FontArguments.VariationPosition(coords))
+    tf = tf.makeClone(args)
     f = skia.Font(tf, size)
     f.setEdging(skia.Font.Edging.kAntiAlias)
     f.setSubpixel(True)

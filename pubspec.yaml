@@ -41,6 +41,7 @@ flutter:
     - assets/rootfs/
     - assets/proot/
     - assets/fonts/OFL.txt
+    - assets/icons/agents/
     - assets/icons/apps/
     - assets/icons/folders/
     - assets/icons/linux/
