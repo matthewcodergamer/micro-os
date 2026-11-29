@@ -437,6 +437,17 @@ class _DesktopScreenState extends State<DesktopScreen>
                     onOpen: (app) => _openApp(app),
                   ),
                 ),
+              // On Mobile the app in front owns the strip under it, like the
+              // solid status bar above it, so no sliver of wallpaper shows.
+              if (mobile && !onHome)
+                Positioned(
+                  key: const ValueKey<String>('home-indicator-strip'),
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: dockBottom + _kIndicatorBand,
+                  child: const IgnorePointer(child: ColoredBox(color: Color(0xFF111113))),
+                ),
               if (showIndicator)
                 Positioned(
                   key: const ValueKey<String>('home-indicator'),
