@@ -1,0 +1,81 @@
+name: Linux screenshots
+
+# Re-runs tool/smoke_screenshots.sh against the newest pre-baked rootfs
+# artifact without rebuilding the image (the Android build also runs it on
+# every fresh image). Real apps on a native ARM64 runner; not a phone test.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - tool/smoke_screenshots.sh
+      - .github/workflows/linux-screenshots.yml
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: linux-screenshots
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ${{ vars.MICROOS_ARM_RUNNER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the newest rootfs artifact
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=MistyOS-rootfs-arm64&per_page=1" \
+            --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)"
+          test -n "$RUN_ID"
+          echo "Using the rootfs from run $RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download the ARM64 rootfs
+        uses: actions/download-artifact@v4
+        with:
+          name: MistyOS-rootfs-arm64
+          path: assets/rootfs
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Import the rootfs as a container image
+        run: |
+          sudo apt-get install -y -qq zstd >/dev/null
+          zstd -dc assets/rootfs/rootfs.tar.zst | docker import - misty-rootfs:smoke
+          rm -f assets/rootfs/rootfs.tar.zst
+
+      - name: Run apps and take screenshots
+        run: |
+          mkdir -p smoke
+          docker run --rm --platform linux/arm64 --shm-size=1g \
+            -v "$PWD/tool/smoke_screenshots.sh:/smoke.sh:ro" \
+            -v "$PWD/smoke:/out" \
+            misty-rootfs:smoke /bin/bash /smoke.sh
+          ls -la smoke
+
+      - name: Publish screenshots
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          ROOTFS_RUN: ${{ steps.find.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/linux-screenshots"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          sudo cp -r smoke/. "$OUT/" && sudo chown -R "$(id -u)" "$OUT"
+          echo "source_sha=$GITHUB_SHA rootfs_run=$ROOTFS_RUN run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$OUT/SOURCE.txt"
+          cd "$OUT"
+          git init -q
+          git checkout -q -b ci/linux-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Linux image screenshots for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/linux-screenshots

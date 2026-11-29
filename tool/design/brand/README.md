@@ -11,3 +11,4 @@ the brands' real marks, used only to identify the tools Misty installs:
 
 `make_agents.py` composes them into the 512 px squircles in
 `assets/icons/agents/`.
+- `github.svg`: the GitHub mark, from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0); used for the GitHub browser extension icons in `tool/browser-extensions/github/icons`.
