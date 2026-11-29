@@ -31,7 +31,8 @@ void main() {
       expect(window.maximized, isTrue);
       expect(window.rect.width, 420);
       expect(window.rect.top, desktop.topReserve);
-      expect(window.rect.bottom, 880);
+      // Down to the strip the shell keeps for the home indicator.
+      expect(window.rect.bottom, 880 - desktop.bottomReserve);
 
       desktop.dispose();
     });

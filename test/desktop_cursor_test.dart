@@ -22,11 +22,15 @@ class _Target {
             top: 100,
             width: 100,
             height: 100,
+            // Opaque: an empty SizedBox is not hit-testable by itself, so a
+            // deferToChild detector over it would never see the pointer.
             child: Listener(
+              behavior: HitTestBehavior.opaque,
               onPointerSignal: (event) {
                 if (event is PointerScrollEvent) scrolled += event.scrollDelta.dy;
               },
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => taps++,
                 onSecondaryTap: () => secondaryTaps++,
                 onDoubleTap: doubleTap ? () => doubleTaps++ : null,

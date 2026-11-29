@@ -176,6 +176,8 @@ class _IosBatteryPainter extends CustomPainter {
         text: TextSpan(
           text: '$level',
           style: TextStyle(
+            // Painters do not inherit DefaultTextStyle; name the UI font.
+            fontFamily: 'Inter',
             color: level > 40 || charging ? Colors.black : Colors.white,
             fontSize: size.height * 0.78,
             fontWeight: FontWeight.w700,

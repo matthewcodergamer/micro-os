@@ -345,6 +345,8 @@ class _DocumentPainter extends CustomPainter {
         text: TextSpan(
           text: ext,
           style: TextStyle(
+            // Painters do not inherit DefaultTextStyle; name the UI font.
+            fontFamily: 'Inter',
             color: Colors.white,
             fontSize: h * 0.095,
             fontWeight: FontWeight.w800,

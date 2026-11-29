@@ -132,16 +132,16 @@ class DesktopState extends ChangeNotifier {
 
   /// Where a maximized window sits.
   ///
-  /// The mobile layout is truly full screen: it ignores the Dock reserve and
-  /// runs to the bottom gesture edge. The Dock floats above it only when the
-  /// user asks for an always-visible Dock.
+  /// The mobile layout is full screen down to the home-indicator strip that
+  /// the shell passes as [bottomReserve] (there is no Dock over apps), or to
+  /// the top of the keyboard when that is higher.
   Rect _maxRect(Size screen) {
     if (resolveMobileShell(shellMode, screen)) {
       return Rect.fromLTRB(
         0,
         topReserve,
         screen.width,
-        math.max(topReserve + 160.0, screen.height - bottomInset),
+        math.max(topReserve + 160.0, screen.height - math.max(bottomReserve, bottomInset)),
       );
     }
     return _area(screen);

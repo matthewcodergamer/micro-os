@@ -33,8 +33,10 @@ class AppSwitcherOverlay extends StatelessWidget {
               child: SafeArea(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final cardWidth = (constraints.maxWidth * 0.66).clamp(200.0, 340.0).toDouble();
-                    final cardHeight = (constraints.maxHeight * 0.62).clamp(220.0, 560.0).toDouble();
+                    // Narrow enough that the neighbouring apps peek in from
+                    // the sides, like the iPhone switcher.
+                    final cardWidth = (constraints.maxWidth * 0.58).clamp(180.0, 320.0).toDouble();
+                    final cardHeight = (constraints.maxHeight * 0.56).clamp(200.0, 520.0).toDouble();
                     if (windows.isEmpty) {
                       return const Center(
                         child: Text(
@@ -53,7 +55,7 @@ class AppSwitcherOverlay extends StatelessWidget {
                             horizontal: (constraints.maxWidth - cardWidth) / 2,
                           ),
                           itemCount: windows.length,
-                          separatorBuilder: (context, index) => const SizedBox(width: 18),
+                          separatorBuilder: (context, index) => const SizedBox(width: 14),
                           itemBuilder: (context, index) {
                             // reverse: true puts index 0 on the right, so the
                             // most recent (highest z) window comes first.
