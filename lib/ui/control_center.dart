@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/macos_design.dart';
+import '../core/shell_mode.dart';
 import '../services/linux_runtime.dart';
+import '../services/settings_store.dart';
 import '../services/system_stats.dart';
 
 /// macOS Sequoia-inspired Control Center.
@@ -20,7 +22,9 @@ class ControlCenterOverlay extends StatelessWidget {
     required this.onClose,
     required this.runtime,
     required this.stats,
+    this.settings,
     this.onOpenDesktop,
+    this.onOpenSettings,
     this.onLock,
   });
 
@@ -28,7 +32,11 @@ class ControlCenterOverlay extends StatelessWidget {
   final VoidCallback onClose;
   final LinuxRuntime runtime;
   final SystemStats stats;
+
+  /// When given, Control Center shows the Desktop / Mobile switch.
+  final SettingsStore? settings;
   final VoidCallback? onOpenDesktop;
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onLock;
 
   @override
@@ -136,6 +144,12 @@ class ControlCenterOverlay extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (settings != null) ...[
+                  const SizedBox(height: 15),
+                  const _SectionLabel('Experience'),
+                  const SizedBox(height: 7),
+                  _experienceCard(settings!),
+                ],
                 const SizedBox(height: 15),
                 const _SectionLabel('System'),
                 const SizedBox(height: 7),
@@ -156,6 +170,14 @@ class ControlCenterOverlay extends StatelessWidget {
                             onTap: onOpenDesktop!,
                           ),
                         ),
+                      if (onOpenSettings != null) ...[
+                        const SizedBox(width: 9),
+                        _SquareAction(
+                          icon: Icons.settings_rounded,
+                          tooltip: 'System Settings',
+                          onTap: onOpenSettings!,
+                        ),
+                      ],
                       if (onOpenDesktop != null && onLock != null)
                         const SizedBox(width: 9),
                       if (onLock != null)
@@ -210,6 +232,70 @@ class ControlCenterOverlay extends StatelessWidget {
           onTap: onClose,
         ),
       ],
+    );
+  }
+
+  /// Desktop / Mobile switch plus the trackpad-cursor toggle.
+  Widget _experienceCard(SettingsStore settings) {
+    final current = settings.experience;
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.075), width: 0.8),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (final experience in Experience.values) ...[
+                Expanded(
+                  child: _ModeTile(
+                    icon: experience == Experience.desktop
+                        ? Icons.mouse_rounded
+                        : Icons.touch_app_rounded,
+                    label: experience.title,
+                    caption: experience == Experience.desktop
+                        ? 'Windows + cursor'
+                        : 'Full-screen touch',
+                    selected: current == experience,
+                    onTap: () => settings.applyExperience(experience),
+                  ),
+                ),
+                if (experience != Experience.values.last) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => settings.setCursorMode(!settings.cursorMode),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
+                child: Row(
+                  children: [
+                    const Icon(Icons.ads_click_rounded, size: 18, color: Colors.white70),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Trackpad cursor',
+                        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: settings.cursorMode,
+                      onChanged: settings.setCursorMode,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -727,6 +813,63 @@ class _RoundButton extends StatelessWidget {
               ),
             ),
             child: Icon(icon, size: 15, color: Colors.white70),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({
+    required this.icon,
+    required this.label,
+    required this.caption,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String caption;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Sequoia.blue : Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: Colors.white),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: selected ? 0.85 : 0.55),
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

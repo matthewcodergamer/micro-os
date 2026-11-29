@@ -40,7 +40,7 @@ class _InstallScreenState extends State<InstallScreen>
     final runtime = AppScope.of(context).runtime;
 
     return ListenableBuilder(
-      listenable: runtime,
+      listenable: Listenable.merge([runtime, runtime.log]),
       builder: (context, _) {
         final failed = runtime.status == RuntimeStatus.failed;
         final busy = runtime.isBusy;

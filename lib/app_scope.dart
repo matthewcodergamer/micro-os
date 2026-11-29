@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'core/desktop_cursor.dart';
 import 'services/github_auth.dart';
 import 'services/linux_runtime.dart';
 import 'services/settings_store.dart';
@@ -16,6 +17,7 @@ class AppScope extends InheritedWidget {
     required this.stats,
     required this.auth,
     required this.settings,
+    required this.cursor,
     required super.child,
   });
 
@@ -24,6 +26,9 @@ class AppScope extends InheritedWidget {
   final SystemStats stats;
   final GithubAuth auth;
   final SettingsStore settings;
+
+  /// The Desktop-mode pointer (inactive in the Mobile experience).
+  final DesktopCursor cursor;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

@@ -89,6 +89,7 @@ public final class MicroOSX11View extends TextureView
     private static final int MSG_KEY = 18;
     private static final int MSG_TEXT = 19;
     private static final int MSG_RELEASE = 20;
+    private static final int MSG_RESIZE = 21;
     private static final int MAX_MESSAGE = 64 * 1024 * 1024;
     private static final int MAX_FRAME_MESSAGE = 8 * 1024 * 1024;
     private static final int MAX_FRAME_DIMENSION = 4096;
@@ -96,6 +97,13 @@ public final class MicroOSX11View extends TextureView
 
     private static final int MODE_TRACKPAD = 0;
     private static final int MODE_DIRECT = 1;
+    /** Flutter's desktop cursor drives the pointer; touches are ignored here. */
+    private static final int MODE_EXTERNAL = 2;
+
+    /** Bounds for the guest screen requested from the bridge (Xvfb maximum). */
+    private static final int MIN_DESKTOP_WIDTH = 480;
+    private static final int MIN_DESKTOP_HEIGHT = 360;
+    private static final int MAX_DESKTOP_DIMENSION = 2560;
 
     private static final int TOUCH_IDLE = 0;
     private static final int TOUCH_TRACKPAD_PENDING = 1;
@@ -129,6 +137,11 @@ public final class MicroOSX11View extends TextureView
     private volatile float cursorSpeed = 1.35f;
     private volatile int frameWidth;
     private volatile int frameHeight;
+    /** Guest pixels per Android dp. 1.0 keeps Linux text the size of phone text. */
+    private volatile float desktopScale = 1.0f;
+    private int requestedDesktopWidth;
+    private int requestedDesktopHeight;
+    private long lastResizeRequest;
     private volatile float cursorX;
     private volatile float cursorY;
 
@@ -169,6 +182,49 @@ public final class MicroOSX11View extends TextureView
     private int composingCodePoints;
     private String composingText = "";
 
+    /**
+     * Asks the guest for a screen with the same shape as this view, so the
+     * desktop fills the window instead of being letterboxed. Debounced: a
+     * rotation or keyboard animation produces many intermediate sizes.
+     */
+    private final Runnable resizeRunnable = () -> {
+        if (!running || !connected) return;
+        int viewWidth = getWidth();
+        int viewHeight = getHeight();
+        if (viewWidth <= 0 || viewHeight <= 0 || density <= 0) return;
+        float dpWidth = viewWidth / density;
+        float dpHeight = viewHeight / density;
+        // One uniform factor keeps the exact aspect ratio of the window.
+        float factor = Math.max(desktopScale,
+                Math.max(MIN_DESKTOP_WIDTH / dpWidth, MIN_DESKTOP_HEIGHT / dpHeight));
+        factor = Math.min(factor, Math.min(MAX_DESKTOP_DIMENSION / dpWidth,
+                MAX_DESKTOP_DIMENSION / dpHeight));
+        int width = Math.round(dpWidth * factor) & ~1;
+        int height = Math.round(dpHeight * factor) & ~1;
+        if (width == frameWidth && height == frameHeight) {
+            requestedDesktopWidth = width;
+            requestedDesktopHeight = height;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (width == requestedDesktopWidth && height == requestedDesktopHeight
+                && now - lastResizeRequest < 4000) {
+            return;
+        }
+        requestedDesktopWidth = width;
+        requestedDesktopHeight = height;
+        lastResizeRequest = now;
+        byte[] data = message(MSG_RESIZE, 4);
+        putU16(data, 8, width);
+        putU16(data, 10, height);
+        writeMessage(data);
+    };
+
+    private void requestDesktopResize() {
+        mainHandler.removeCallbacks(resizeRunnable);
+        mainHandler.postDelayed(resizeRunnable, 320);
+    }
+
     private final Runnable longPressRunnable = () -> {
         if (!running) return;
         if (touchMode == TOUCH_TRACKPAD_PENDING) {
@@ -183,6 +239,16 @@ public final class MicroOSX11View extends TextureView
         this.channel = channel;
         Object path = parameters.get("socketPath");
         this.socketPath = path instanceof String ? (String) path : "";
+        Object scale = parameters.get("desktopScale");
+        if (scale instanceof Number) {
+            desktopScale = clamp(((Number) scale).floatValue(), 0.6f, 2.5f);
+        }
+        Object mode = parameters.get("pointerMode");
+        if ("external".equals(mode)) {
+            pointerMode = MODE_EXTERNAL;
+        } else if ("direct".equals(mode)) {
+            pointerMode = MODE_DIRECT;
+        }
         density = getResources().getDisplayMetrics().density;
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
@@ -282,8 +348,57 @@ public final class MicroOSX11View extends TextureView
                 break;
             case "setPointerMode": {
                 String mode = call.argument("mode");
-                pointerMode = "direct".equals(mode) ? MODE_DIRECT : MODE_TRACKPAD;
+                if ("external".equals(mode)) {
+                    pointerMode = MODE_EXTERNAL;
+                } else if ("direct".equals(mode)) {
+                    pointerMode = MODE_DIRECT;
+                } else {
+                    pointerMode = MODE_TRACKPAD;
+                }
                 requestDraw();
+                result.success(true);
+                break;
+            }
+            case "pointer": {
+                // Desktop cursor events from Flutter, in logical (dp) view
+                // coordinates. action: 0 move, 1 down, 2 up.
+                Double x = call.argument("x");
+                Double y = call.argument("y");
+                Integer pointerAction = call.argument("action");
+                Integer button = call.argument("button");
+                if (x != null && y != null && frameWidth > 0) {
+                    int act = pointerAction == null ? 0 : pointerAction;
+                    if (act == 1) requestFocus();
+                    mapToFrame((float) (x * density), (float) (y * density));
+                    cursorX = mappedPoint[0];
+                    cursorY = mappedPoint[1];
+                    sendPointer(Math.round(cursorX), Math.round(cursorY), act,
+                            button == null ? 0 : button);
+                }
+                result.success(true);
+                break;
+            }
+            case "wheel": {
+                Double x = call.argument("x");
+                Double y = call.argument("y");
+                Integer dx = call.argument("dx");
+                Integer dy = call.argument("dy");
+                if (x != null && y != null && frameWidth > 0) {
+                    mapToFrame((float) (x * density), (float) (y * density));
+                    sendWheel(Math.round(mappedPoint[0]), Math.round(mappedPoint[1]),
+                            dx == null ? 0 : dx, dy == null ? 0 : dy);
+                }
+                result.success(true);
+                break;
+            }
+            case "setDesktopScale": {
+                Double scale = call.argument("scale");
+                if (scale != null) {
+                    desktopScale = clamp(scale.floatValue(), 0.6f, 2.5f);
+                    requestedDesktopWidth = 0;
+                    requestedDesktopHeight = 0;
+                    requestDesktopResize();
+                }
                 result.success(true);
                 break;
             }
@@ -532,6 +647,7 @@ public final class MicroOSX11View extends TextureView
                     + width + "x" + height + " v" + version);
         }
         setFrameSize(width, height);
+        mainHandler.post(this::requestDesktopResize);
     }
 
     private void readFrame(DataInputStream stream, int length) throws IOException {
@@ -789,10 +905,23 @@ public final class MicroOSX11View extends TextureView
 
     private void sendText(String text) {
         if (text == null || text.isEmpty()) return;
-        byte[] payload = text.getBytes(StandardCharsets.UTF_8);
-        byte[] data = message(MSG_TEXT, payload.length);
-        System.arraycopy(payload, 0, data, 8, payload.length);
-        writeMessage(data);
+        // Bounded messages: the bridge rejects oversized input, and one huge
+        // paste must not monopolise the writer queue. Split on code points so
+        // no UTF-8 sequence or surrogate pair is cut in half.
+        final int maxChars = 4096;
+        int start = 0;
+        int length = text.length();
+        while (start < length) {
+            int end = Math.min(length, start + maxChars);
+            if (end < length && Character.isHighSurrogate(text.charAt(end - 1))) {
+                end--;
+            }
+            byte[] payload = text.substring(start, end).getBytes(StandardCharsets.UTF_8);
+            byte[] data = message(MSG_TEXT, payload.length);
+            System.arraycopy(payload, 0, data, 8, payload.length);
+            writeMessage(data);
+            start = end;
+        }
     }
 
     private void releaseAll() {
@@ -942,6 +1071,13 @@ public final class MicroOSX11View extends TextureView
                                             int width, int height) {
         surfaceReady = true;
         requestDraw();
+        requestDesktopResize();
+    }
+
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        requestDesktopResize();
     }
 
     @Override
@@ -957,6 +1093,9 @@ public final class MicroOSX11View extends TextureView
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        // Flutter's desktop cursor already translated this gesture into the
+        // "pointer"/"wheel" calls above; handling it again would double-click.
+        if (pointerMode == MODE_EXTERNAL) return true;
         if (!running || frameWidth <= 0 || frameHeight <= 0) return true;
         requestFocus();
 

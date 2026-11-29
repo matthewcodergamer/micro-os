@@ -13,6 +13,34 @@ import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/settings_store.dart';
 
+/// Opens tabs in a [TerminalTabsApp] from outside, e.g. AI Hub sessions.
+class TerminalTabsController extends ChangeNotifier {
+  final List<({String title, List<String>? argv})> _pending =
+      <({String title, List<String>? argv})>[];
+  int _tabCount = 0;
+
+  /// Number of open tabs (updated by the attached [TerminalTabsApp]).
+  int get tabCount => _tabCount;
+
+  void openTab({required String title, List<String>? argv}) {
+    _pending.add((title: title, argv: argv));
+    notifyListeners();
+  }
+
+  List<({String title, List<String>? argv})> _take() {
+    final taken = List<({String title, List<String>? argv})>.of(_pending);
+    _pending.clear();
+    return taken;
+  }
+
+  void _setTabCount(int count) {
+    if (_tabCount == count) return;
+    _tabCount = count;
+    // Deferred: the count changes while the tab strip is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) => notifyListeners());
+  }
+}
+
 /// Multi-terminal workspace with a Terminal.app style tab strip.
 class TerminalTabsApp extends StatefulWidget {
   const TerminalTabsApp({
@@ -21,12 +49,28 @@ class TerminalTabsApp extends StatefulWidget {
     this.argv,
     required this.settings,
     this.onTitle,
+    this.controller,
+    this.keepOneTab = true,
+    this.emptyBuilder,
+    this.tabTitle = 'bash',
   });
 
   final LinuxRuntime runtime;
   final List<String>? argv;
   final SettingsStore settings;
   final ValueChanged<String>? onTitle;
+
+  /// Lets the host open tabs with their own command and title.
+  final TerminalTabsController? controller;
+
+  /// When true the last tab is replaced by a fresh shell instead of closing.
+  final bool keepOneTab;
+
+  /// Shown when [keepOneTab] is false and every tab has been closed.
+  final WidgetBuilder? emptyBuilder;
+
+  /// Title of tabs opened without an explicit title.
+  final String tabTitle;
 
   @override
   State<TerminalTabsApp> createState() => _TerminalTabsAppState();
@@ -41,10 +85,29 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   @override
   void initState() {
     super.initState();
-    _addTab();
+    widget.controller?.addListener(_openRequestedTabs);
+    if (widget.keepOneTab) _addTab();
+    _openRequestedTabs();
   }
 
-  void _addTab() {
+  @override
+  void didUpdateWidget(covariant TerminalTabsApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_openRequestedTabs);
+      widget.controller?.addListener(_openRequestedTabs);
+    }
+  }
+
+  void _openRequestedTabs() {
+    final controller = widget.controller;
+    if (controller == null) return;
+    for (final request in controller._take()) {
+      _addTab(argv: request.argv, title: request.title);
+    }
+  }
+
+  void _addTab({List<String>? argv, String? title}) {
     final terminal = Terminal(maxLines: 1000);
     final controller = TerminalController();
     final profile = profileById(widget.settings.terminalProfile);
@@ -58,7 +121,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     if (widget.runtime.isReady) {
       try {
         pty = widget.runtime.startShell(
-          argv: widget.argv,
+          argv: argv ?? widget.argv,
           extraEnv: <String, String>{
             // OpenCode reads this inline CLI config on every launch. The user
             // can choose White/Graphite/Ocean/Forest/... independently of the
@@ -80,7 +143,12 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         terminal.onOutput = (data) => _sendTerminalInput(tab, data);
         // The shell should see one stable window size after the keyboard and
         // window animation settle, not a SIGWINCH storm on every layout frame.
-        terminal.onResize = (w, h, pw, ph) => tab.scheduleResize(h, w);
+        terminal.onResize = (w, h, pw, ph) {
+          tab.scheduleResize(h, w);
+          tab.columns = w;
+          tab.rows = h;
+          _announceTitle();
+        };
       } catch (_) {}
     }
 
@@ -88,25 +156,48 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
       terminal: terminal,
       controller: controller,
       pty: pty,
-      title: 'bash',
+      title: title ?? widget.tabTitle,
     );
     setState(() {
       _tabs.add(tab);
       _active = _tabs.length - 1;
     });
+    widget.controller?._setTabCount(_tabs.length);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || tab.disposed) return;
       tab.focusNode.requestFocus();
     });
-    widget.onTitle?.call('root - bash - 80x24');
+    _announceTitle();
+  }
+
+  bool _titleScheduled = false;
+
+  /// Publishes the Terminal.app-style window title ("root — bash — 80×24").
+  ///
+  /// The window manager is a ChangeNotifier that the whole desktop listens
+  /// to; updating it while this widget builds (initState, layout-driven
+  /// resizes) is a "markNeedsBuild during build" error. Defer to after the
+  /// frame and coalesce bursts of resizes into one update.
+  void _announceTitle() {
+    if (widget.onTitle == null || _titleScheduled) return;
+    _titleScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _titleScheduled = false;
+      if (!mounted || _tabs.isEmpty) return;
+      final tab = _tabs[_active.clamp(0, _tabs.length - 1).toInt()];
+      widget.onTitle?.call(
+        'root \u2014 ${tab.title} \u2014 ${tab.columns}\u00d7${tab.rows}',
+      );
+    });
   }
 
   void _closeTab(int index) {
     if (index < 0 || index >= _tabs.length) return;
     final tab = _tabs.removeAt(index);
+    widget.controller?._setTabCount(_tabs.length);
     if (_tabs.isEmpty) {
       setState(() => _active = 0);
-      _addTab();
+      if (widget.keepOneTab) _addTab();
       WidgetsBinding.instance.addPostFrameCallback((_) => tab.dispose());
       return;
     }
@@ -335,6 +426,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_openRequestedTabs);
     _selectionMenuTimer?.cancel();
     for (final t in _tabs) {
       t.dispose();
@@ -357,6 +449,8 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         }
 
         final profile = profileById(widget.settings.terminalProfile);
+        final empty = widget.emptyBuilder;
+        if (_tabs.isEmpty && empty != null) return empty(context);
 
         return Column(
           children: [
@@ -391,6 +485,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                           onTap: () {
                             setState(() => _active = i);
                             _tabs[i].focusNode.requestFocus();
+                            _announceTitle();
                           },
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 160),
@@ -441,6 +536,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                                 const SizedBox(width: 6),
                                 Text(
                                   _tabs[i].title,
+                                  maxLines: 1,
                                   style: TextStyle(
                                     color: selected
                                         ? profile.foreground
@@ -685,6 +781,8 @@ class _Tab {
   final ScrollController scrollController = ScrollController();
   final FocusNode focusNode = FocusNode(debugLabel: 'Misty terminal');
   String title;
+  int columns = 80;
+  int rows = 24;
   Future<void> pasteQueue = Future<void>.value();
   int pendingPasteCodeUnits = 0;
   bool disposed = false;

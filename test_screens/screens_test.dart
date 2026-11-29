@@ -1,9 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:micro_os/app_scope.dart';
 import 'package:micro_os/core/shell_mode.dart';
 import 'package:micro_os/models/window_state.dart';
+import 'package:micro_os/state/desktop_state.dart';
+import 'package:micro_os/ui/desktop_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'harness.dart';
@@ -23,16 +27,32 @@ void main() {
     } catch (_) {}
   });
 
+  /// Boots the shell. [experience] null = the first-run chooser is shown.
   Future<PreviewApp> boot(
     WidgetTester tester,
     DeviceProfile device, {
     bool unlock = true,
-    ShellMode mode = ShellMode.automatic,
+    Experience? experience = Experience.mobile,
+    ShellMode? shellMode,
   }) async {
     device.apply(tester);
     addTearDown(tester.view.reset);
-    final app = PreviewApp.create(rootfs);
-    app.settings.shellMode = mode;
+    // Haptics, system chrome and clipboard calls succeed like on a device.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => null,
+    );
+    final app = PreviewApp.create(rootfs, experienceChosen: experience != null);
+    if (experience == Experience.desktop) {
+      app.settings
+        ..shellMode = ShellMode.desktop
+        ..cursorMode = true;
+    } else if (experience == Experience.mobile) {
+      app.settings
+        ..shellMode = ShellMode.mobile
+        ..cursorMode = false;
+    }
+    if (shellMode != null) app.settings.shellMode = shellMode;
     await tester.pumpWidget(app.build());
     await settle(tester);
     if (unlock) {
@@ -45,6 +65,13 @@ void main() {
   Future<void> open(WidgetTester tester, AppId app, DeviceProfile device) async {
     desktopOf(tester).open(app, screen: device.size);
     await settle(tester, frames: 10);
+  }
+
+  /// Places the Desktop-mode pointer (painted by the cursor overlay).
+  Future<void> pointAt(WidgetTester tester, Offset position) async {
+    final scope = AppScope.of(tester.element(find.byType(DesktopScreen)));
+    scope.cursor.moveTo(position);
+    await tester.pump();
   }
 
   Future<void> finish(WidgetTester tester) async {
@@ -66,6 +93,10 @@ void main() {
   const landscape = DeviceProfile.phoneLandscape;
   const tablet = DeviceProfile.tablet;
 
+  scene('00-phone-choose-experience', (tester) async {
+    await boot(tester, phone, experience: null);
+  });
+
   scene('01-phone-login', (tester) async {
     await boot(tester, phone, unlock: false);
   });
@@ -74,12 +105,11 @@ void main() {
     await boot(tester, phone);
   });
 
-  scene('03-phone-dock', (tester) async {
-    await boot(tester, phone);
-    await tester.tapAt(
-      Offset(phone.size.width / 2, phone.size.height - phone.bottomGesture - 20),
-    );
-    await settle(tester);
+  scene('03-phone-desktop-experience', (tester) async {
+    await boot(tester, phone, experience: Experience.desktop);
+    await open(tester, AppId.files, phone);
+    await open(tester, AppId.terminal, phone);
+    await pointAt(tester, const Offset(250, 560));
   });
 
   scene('04-phone-terminal', (tester) async {
@@ -104,7 +134,7 @@ void main() {
 
   scene('08-phone-launchpad', (tester) async {
     await boot(tester, phone);
-    await tester.tap(find.byTooltip('Launchpad'));
+    await tester.tap(find.byTooltip('Launchpad').first);
     await settle(tester);
   });
 
@@ -115,15 +145,54 @@ void main() {
   });
 
   scene('10-landscape-desktop-mode', (tester) async {
-    await boot(tester, landscape, mode: ShellMode.desktop);
+    await boot(tester, landscape, experience: Experience.desktop);
     await open(tester, AppId.files, landscape);
     await open(tester, AppId.terminal, landscape);
+    await pointAt(tester, const Offset(620, 250));
   });
 
   scene('11-tablet-desktop', (tester) async {
-    await boot(tester, tablet);
+    await boot(tester, tablet, experience: Experience.desktop);
     await open(tester, AppId.files, tablet);
     await open(tester, AppId.settings, tablet);
     await open(tester, AppId.terminal, tablet);
+    await pointAt(tester, const Offset(760, 420));
+  });
+
+  scene('12-tablet-tiled-windows', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.terminal, tablet);
+    await open(tester, AppId.notes, tablet);
+    final desktop = desktopOf(tester);
+    final windows = desktop.windows.toList();
+    desktop.snap(windows[0].id, SnapZone.left, tablet.size);
+    desktop.snap(windows[1].id, SnapZone.right, tablet.size);
+    await settle(tester, frames: 6);
+    await pointAt(tester, const Offset(930, 300));
+  });
+
+  scene('13-tablet-ai-hub', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.aiHub, tablet);
+    await pointAt(tester, const Offset(640, 330));
+  });
+
+  scene('14-phone-notes', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.notes, phone);
+  });
+
+  scene('15-phone-calculator', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.calculator, phone);
+    for (final key in ['1', '2', '8', '×', '3', '=']) {
+      await tester.tap(find.text(key).last);
+      await tester.pump();
+    }
+    await settle(tester, frames: 3);
+  });
+
+  scene('16-landscape-mobile-home', (tester) async {
+    await boot(tester, landscape);
   });
 }

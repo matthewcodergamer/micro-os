@@ -13,6 +13,9 @@ double _clampD(double v, double lo, double hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/// Where a dragged window lands when it is dropped on a screen edge.
+enum SnapZone { maximize, left, right }
+
 /// Owns the window list, stacking order, focus and the lock state. This is
 /// the piece that turns a pile of widgets into something that behaves like a
 /// desktop.
@@ -51,6 +54,23 @@ class DesktopState extends ChangeNotifier {
   /// The resolved layout for the last measured screen.
   bool _mobileLayout = false;
   bool _layoutResolved = false;
+
+  /// Edge-snap target while a window is being dragged (drawn as a preview).
+  SnapZone? snapZone;
+
+  /// Window currently being dragged or resized. Its frame follows the
+  /// pointer 1:1 instead of animating towards it.
+  int? interactingId;
+
+  void beginInteraction(int id) {
+    interactingId = id;
+  }
+
+  void endInteraction() {
+    if (interactingId == null) return;
+    interactingId = null;
+    notifyListeners();
+  }
 
   Size get screen => _screen;
 
@@ -189,7 +209,7 @@ class DesktopState extends ChangeNotifier {
     this.bottomReserve = bottomReserve;
     this.bottomInset = bottomInset;
     this.shellMode = nextMode;
-    this._mobileLayout = mobile;
+    _mobileLayout = mobile;
     _layoutResolved = true;
 
     if (modeChanged) {
@@ -249,10 +269,7 @@ class DesktopState extends ChangeNotifier {
     final id = ++_sequence;
     final area = _area(layoutScreen);
     final size = _floatingSize(app, area);
-    final origin = Offset(
-      area.left + (area.width - size.width) / 2 + (id % 5) * 24,
-      area.top + (area.height - size.height) / 2 + (id % 5) * 24,
-    );
+    final origin = _cascadeOrigin(area, size);
     var rect = Rect.fromLTWH(
       origin.dx,
       origin.dy,
@@ -303,12 +320,38 @@ class DesktopState extends ChangeNotifier {
     return w;
   }
 
+  /// Places a new floating window: the first one is centred, later ones
+  /// cascade down and to the right from the front-most window (like macOS),
+  /// wrapping back to the top-left corner when they would leave the screen.
+  Offset _cascadeOrigin(Rect area, Size size) {
+    final centred = Offset(
+      area.left + (area.width - size.width) / 2,
+      area.top + (area.height - size.height) / 2,
+    );
+    ManagedWindow? front;
+    for (final w in windows) {
+      if (w.minimized || w.maximized || w.pinned) continue;
+      if (front == null || w.zIndex > front.zIndex) front = w;
+    }
+    if (front == null) return centred;
+    const step = 30.0;
+    var next = front.rect.topLeft + const Offset(step, step);
+    if (next.dx + size.width > area.right || next.dy + size.height > area.bottom) {
+      next = Offset(area.left + 12, area.top + 10);
+    }
+    return next;
+  }
+
   void focus(int id) {
     final w = windows.cast<ManagedWindow?>().firstWhere(
           (x) => x!.id == id,
           orElse: () => null,
         );
     if (w == null) return;
+    // Every pointer-down inside a window calls focus(). When the window is
+    // already in front, notifying would rebuild the whole desktop on each tap
+    // and keystroke for nothing.
+    if (!w.minimized && identical(focused, w)) return;
     if (w.minimized) w.minimized = false;
     w.zIndex = ++_zCounter;
     notifyListeners();
@@ -363,6 +406,48 @@ class DesktopState extends ChangeNotifier {
     focus(id);
   }
 
+  /// Rectangle a window would occupy in [zone].
+  Rect snapRect(SnapZone zone, Size screen) {
+    final area = _area(screen);
+    return switch (zone) {
+      SnapZone.maximize => _maxRect(screen),
+      SnapZone.left => Rect.fromLTWH(area.left, area.top, area.width / 2, area.height),
+      SnapZone.right => Rect.fromLTWH(area.left + area.width / 2, area.top, area.width / 2, area.height),
+    };
+  }
+
+  void setSnapZone(SnapZone? zone) {
+    if (snapZone == zone) return;
+    snapZone = zone;
+    notifyListeners();
+  }
+
+  /// Drops window [id] into [zone] (edge tiling or maximize).
+  void snap(int id, SnapZone zone, Size screen) {
+    snapZone = null;
+    final w = windows.cast<ManagedWindow?>().firstWhere(
+          (x) => x!.id == id,
+          orElse: () => null,
+        );
+    if (w == null || w.pinned) {
+      notifyListeners();
+      return;
+    }
+    if (zone == SnapZone.maximize) {
+      if (!w.maximized) {
+        w.restoreRect = w.rect;
+        w.maximized = true;
+        w.rect = _maxRect(screen);
+      }
+    } else {
+      w.restoreRect ??= w.rect;
+      w.maximized = false;
+      w.rect = snapRect(zone, screen);
+    }
+    w.zIndex = ++_zCounter;
+    notifyListeners();
+  }
+
   Rect appDefaultRect(AppId app, Size screen) {
     final area = _area(screen);
     final size = _floatingSize(app, area);
@@ -372,6 +457,25 @@ class DesktopState extends ChangeNotifier {
       size.width,
       size.height,
     );
+  }
+
+  /// Called when a tiled window starts being dragged: it gets its floating
+  /// size back, keeping the grab point under the pointer.
+  void unsnap(int id, Offset globalPointer) {
+    final w = windows.cast<ManagedWindow?>().firstWhere(
+          (x) => x!.id == id,
+          orElse: () => null,
+        );
+    if (w == null || w.maximized || w.pinned) return;
+    final restore = w.restoreRect;
+    if (restore == null) return;
+    final fraction = w.rect.width <= 0
+        ? 0.5
+        : ((globalPointer.dx - w.rect.left) / w.rect.width).clamp(0.0, 1.0);
+    final left = globalPointer.dx - restore.width * fraction;
+    w.rect = Rect.fromLTWH(left, w.rect.top, restore.width, restore.height);
+    w.restoreRect = null;
+    notifyListeners();
   }
 
   void move(int id, Offset delta, Size screen) {
@@ -414,12 +518,18 @@ class DesktopState extends ChangeNotifier {
     if (bottom != null) b = bottom;
     // Minimum size.
     if (r - l < 280) {
-      if (left != null) l = r - 280;
-      else r = l + 280;
+      if (left != null) {
+        l = r - 280;
+      } else {
+        r = l + 280;
+      }
     }
     if (b - t < 180) {
-      if (top != null) t = b - 180;
-      else b = t + 180;
+      if (top != null) {
+        t = b - 180;
+      } else {
+        b = t + 180;
+      }
     }
     // Keep inside the floating area (roughly).
     l = _clampD(l, area.left - 40, area.right - 80);

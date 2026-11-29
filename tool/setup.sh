@@ -322,14 +322,22 @@ fi
 # Ensure the shared X11 session has only one browser engine at a time.
 pkill -u microos-browser -f '[f]irefox' 2>/dev/null || true
 sleep 0.4
-CHROMIUM_EXTRA_ARGS=(
-  --ignore-gpu-blocklist
-  --canvas-oop-rasterization
-  --enable-features=CanvasOopRasterization,ParallelDownloading
-)
-if [ "${MICROOS_DISABLE_GPU:-0}" = "1" ]; then
-  # Used only by the CI Xvfb window test. Phone launches keep acceleration enabled.
-  CHROMIUM_EXTRA_ARGS+=(--disable-gpu)
+# Xvfb inside PRoot has no GPU: the Android GPU driver is not reachable from
+# the guest. Forcing "GPU" rendering there (--ignore-gpu-blocklist,
+# OOP canvas rasterization) only routes every frame through a software GL
+# emulation, which was slower than Chromium's own software compositor and a
+# source of black/blank tiles. Software compositing is the default; GPU paths
+# remain available as an explicit experiment (Settings -> Browser).
+CHROMIUM_EXTRA_ARGS=(--enable-features=ParallelDownloading)
+if [ "${MICROOS_ENABLE_GPU:-0}" = "1" ] && [ "${MICROOS_DISABLE_GPU:-0}" != "1" ]; then
+  CHROMIUM_EXTRA_ARGS+=(
+    --ignore-gpu-blocklist
+    --canvas-oop-rasterization
+    --enable-features=CanvasOopRasterization
+  )
+else
+  # Software compositing. This does not disable the software rasterizer.
+  CHROMIUM_EXTRA_ARGS+=(--disable-gpu --disable-gpu-compositing)
 fi
 if [ "${MICROOS_HARDWARE_GPU_ONLY:-0}" = "1" ]; then
   # Opt-in only: disabling SwiftShader/software fallback can blank rendering on
@@ -869,6 +877,31 @@ EOF
 # 11. Display bridge + browser launcher
 # -----------------------------------------------------------------------------
 stage 96 "Writing display bridge"
+# Resizes the shared Xvfb screen with RandR. The native X11 bridge runs this
+# whenever the Android window changes shape (rotation, split screen, Desktop vs
+# Mobile layout), so the Linux desktop always fills its window instead of a
+# letterboxed 1280x720 strip with unreadably small text on phones.
+cat > /usr/local/bin/microos-resize <<'RESIZE'
+#!/usr/bin/env bash
+set -u
+WIDTH="${1:-}"
+HEIGHT="${2:-}"
+case "$WIDTH:$HEIGHT" in
+  *[!0-9:]*|:*|*:) echo "usage: microos-resize WIDTH HEIGHT" >&2; exit 2 ;;
+esac
+export DISPLAY="${DISPLAY:-:0}"
+MODE="${WIDTH}x${HEIGHT}"
+CURRENT="$(xrandr --current 2>/dev/null)" || { echo "[microos] xrandr cannot reach $DISPLAY" >&2; exit 1; }
+OUTPUT="$(printf '%s\n' "$CURRENT" | awk '$2 == "connected" {print $1; exit}')"
+[ -n "$OUTPUT" ] || OUTPUT=screen
+if ! printf '%s\n' "$CURRENT" | grep -Eq "^[[:space:]]+${MODE}[[:space:]]"; then
+  xrandr --newmode "$MODE" 0 "$WIDTH" 0 0 0 "$HEIGHT" 0 0 0 2>/dev/null || true
+  xrandr --addmode "$OUTPUT" "$MODE" 2>/dev/null || true
+fi
+exec xrandr --output "$OUTPUT" --mode "$MODE"
+RESIZE
+chmod 755 /usr/local/bin/microos-resize
+
 cat > /root/.microos/start-gui.sh <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -877,7 +910,17 @@ export XCURSOR_THEME=WhiteSur-cursors
 export XCURSOR_SIZE=24
 export PULSE_SERVER=unix:/tmp/microos-pulse.sock
 export XDG_RUNTIME_DIR=/tmp/microos-runtime
-GEOMETRY="${MICROOS_DESKTOP_GEOMETRY:-1280x720x24}"
+# The visible desktop size follows the Android window (see microos-resize).
+# Xvfb allocates a square maximum once so either orientation fits without
+# restarting the X server.
+GEOMETRY="${MICROOS_DESKTOP_GEOMETRY:-1280x720}"
+GEOMETRY="${GEOMETRY%x24}"
+DESKTOP_WIDTH="${GEOMETRY%%x*}"
+DESKTOP_HEIGHT="${GEOMETRY#*x}"
+case "$DESKTOP_WIDTH:$DESKTOP_HEIGHT" in
+  *[!0-9:]*|:*|*:) DESKTOP_WIDTH=1280; DESKTOP_HEIGHT=720 ;;
+esac
+MAX_GEOMETRY="${MICROOS_DESKTOP_MAX:-2560x2560}"
 SOCKET=/tmp/microos-x11.sock
 AUDIO_SOCKET=/tmp/microos-audio.sock
 AUDIO_FIFO=/tmp/microos-audio.pcm
@@ -915,7 +958,7 @@ if command -v pulseaudio >/dev/null 2>&1; then
   fi
 fi
 
-Xvfb "$DISPLAY" -screen 0 "$GEOMETRY" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
+Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
 XVFB_PID=$!
 cleanup() {
   kill ${PULSE_PID:-} ${AUDIO_PID:-} ${BRIDGE_PID:-} ${OPENBOX_PID:-} ${PCMANFM_PID:-} "$XVFB_PID" 2>/dev/null || true
@@ -923,6 +966,10 @@ cleanup() {
 trap cleanup EXIT INT TERM
 wait_for_x() { for _ in $(seq 1 60); do xset -display "$DISPLAY" q >/dev/null 2>&1 && return 0; kill -0 "$XVFB_PID" 2>/dev/null || { cat "$LOG/xvfb.log" >&2 || true; return 1; }; sleep 0.2; done; return 1; }
 if ! wait_for_x; then echo "[microos] ERROR: Xvfb $DISPLAY did not become usable" >&2; exit 1; fi
+if [ -x /usr/local/bin/microos-resize ]; then
+  /usr/local/bin/microos-resize "$DESKTOP_WIDTH" "$DESKTOP_HEIGHT" >"$LOG/resize.log" 2>&1 \
+    || echo "[microos] WARN: could not size the desktop to ${DESKTOP_WIDTH}x${DESKTOP_HEIGHT}" >&2
+fi
 xrdb -merge /root/.Xresources 2>/dev/null || true
 xsetroot -solid '#0f131b' -cursor_name left_ptr 2>/dev/null || true
 mkdir -p /root/.config/openbox
@@ -976,7 +1023,8 @@ if [ ! -x /usr/local/bin/microos-xbridge ]; then
   echo "[microos] ERROR: native X11 bridge is missing" >&2
   exit 1
 fi
-microos-xbridge --display "$DISPLAY" --socket "$SOCKET" >"$LOG/xbridge.log" 2>&1 &
+microos-xbridge --display "$DISPLAY" --socket "$SOCKET" \
+  --resize-helper /usr/local/bin/microos-resize >"$LOG/xbridge.log" 2>&1 &
 BRIDGE_PID=$!
 for _ in $(seq 1 80); do
   [ -S "$SOCKET" ] && kill -0 "$BRIDGE_PID" 2>/dev/null && break
@@ -988,7 +1036,7 @@ if [ ! -S "$SOCKET" ] || ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   exit 1
 fi
 if ! pgrep -u microos-browser -f 'chromium|firefox' >/dev/null 2>&1; then /usr/local/bin/start-browser.sh --new-window chrome://newtab/ >"$LOG/chromium.log" 2>&1 & fi
-echo "[microos] native display $DISPLAY ready (Xvfb $GEOMETRY, Openbox, socket $SOCKET, audio $AUDIO_SOCKET)"
+echo "[microos] native display $DISPLAY ready (${DESKTOP_WIDTH}x${DESKTOP_HEIGHT} of $MAX_GEOMETRY, Openbox, socket $SOCKET, audio $AUDIO_SOCKET)"
 while kill -0 "$XVFB_PID" 2>/dev/null && kill -0 "$BRIDGE_PID" 2>/dev/null && kill -0 "$OPENBOX_PID" 2>/dev/null; do sleep 2; done
 echo "[microos] ERROR: native X11 process exited; inspect $LOG/*.log" >&2
 exit 1

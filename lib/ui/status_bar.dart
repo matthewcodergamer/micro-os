@@ -8,8 +8,12 @@ import '../core/format.dart';
 import '../core/macos_design.dart';
 import '../core/shell_mode.dart';
 import '../core/theme.dart';
+import '../models/window_state.dart';
+import '../services/system_stats.dart';
+import '../state/desktop_state.dart';
 
-/// The macOS-style menu bar (Apple menu, app menus, status items, clock).
+/// The macOS-style menu bar: Misty menu, the active app's menus, status
+/// items (Wi-Fi, battery, Spotlight, Control Center) and the clock.
 class StatusBar extends StatefulWidget {
   const StatusBar({
     super.key,
@@ -18,6 +22,7 @@ class StatusBar extends StatefulWidget {
     required this.onLaunchpad,
     required this.onControlCenter,
     required this.onLock,
+    this.onOpenApp,
   });
 
   final double height;
@@ -25,6 +30,7 @@ class StatusBar extends StatefulWidget {
   final VoidCallback onLaunchpad;
   final VoidCallback onControlCenter;
   final VoidCallback onLock;
+  final ValueChanged<AppId>? onOpenApp;
 
   @override
   State<StatusBar> createState() => _StatusBarState();
@@ -55,6 +61,9 @@ class _StatusBarState extends State<StatusBar> {
     final desktop = scope.desktop;
     final settings = scope.settings;
     final focused = desktop.focused;
+    final screen = MediaQuery.sizeOf(context);
+    final wide = screen.width >= 720;
+    final appName = focused?.app.title ?? 'Finder';
 
     return Material(
       color: Colors.transparent,
@@ -68,16 +77,16 @@ class _StatusBarState extends State<StatusBar> {
         // in the clear strip below a notch or camera island.
         padding: EdgeInsets.only(
           top: math.max(0, widget.height - kMenuBarHeight),
-          left: 10,
-          right: 10,
+          left: 8,
+          right: 8,
         ),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Sequoia.chromeBase.withValues(alpha: 0.72),
-              Sequoia.chromeBase.withValues(alpha: 0.58),
+              Sequoia.chromeBase.withValues(alpha: 0.74),
+              Sequoia.chromeBase.withValues(alpha: 0.6),
             ],
           ),
           border: Border(
@@ -89,123 +98,289 @@ class _StatusBarState extends State<StatusBar> {
         ),
         child: Row(
           children: [
-            // Apple menu
             _MenuButton(
-              label: '\uF8FF',
-              items: [
-                PopupMenuItem(
-                  onTap: () {},
-                  child: const Text('About Misty OS'),
+              tooltip: 'Misty menu',
+              child: const Icon(Icons.cloud_rounded, size: 17, color: Colors.white),
+              items: () => [
+                _item('About Misty OS', () => widget.onOpenApp?.call(AppId.settings)),
+                _item('System Settings…', () => widget.onOpenApp?.call(AppId.settings)),
+                const PopupMenuDivider(),
+                _header('Experience'),
+                for (final experience in Experience.values)
+                  CheckedPopupMenuItem<void>(
+                    checked: settings.experience == experience,
+                    onTap: () => settings.applyExperience(experience),
+                    child: Text('${experience.title}  ·  ${experience.tagline}'),
+                  ),
+                CheckedPopupMenuItem<void>(
+                  checked: settings.cursorMode,
+                  onTap: () => settings.setCursorMode(!settings.cursorMode),
+                  child: const Text('Trackpad cursor'),
                 ),
                 const PopupMenuDivider(),
-                PopupMenuItem<void>(
-                  enabled: false,
-                  child: Text(
-                    'Window Style',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
+                _item('Launchpad', widget.onLaunchpad),
+                _item('Lock Screen', widget.onLock),
+              ],
+            ),
+            _MenuButton(
+              tooltip: '$appName menu',
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: wide ? 180 : 140),
+                child: Text(
+                  appName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
                 ),
-                for (final mode in ShellMode.values)
-                  CheckedPopupMenuItem(
-                    checked: settings.shellMode == mode,
-                    onTap: () => settings.setShellMode(mode),
-                    child: Text(mode.title),
-                  ),
+              ),
+              items: () => [
+                _item('About $appName', () => widget.onOpenApp?.call(AppId.settings)),
                 const PopupMenuDivider(),
-                PopupMenuItem(
-                  onTap: widget.onLock,
-                  child: const Text('Lock Screen'),
+                _item(
+                  'Hide $appName',
+                  focused == null ? null : () => desktop.minimize(focused.id),
+                ),
+                _item(
+                  'Quit $appName',
+                  focused == null
+                      ? null
+                      : () {
+                          for (final w in [...desktop.windows]) {
+                            if (w.app == focused.app) desktop.close(w.id);
+                          }
+                        },
                 ),
               ],
             ),
-            const SizedBox(width: 4),
-            // Focused app name
-            Flexible(
-              child: Text(
-                focused?.title ?? 'Finder',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
+            if (wide) ...[
+              _MenuButton(
+                tooltip: 'File',
+                child: const _MenuLabel('File'),
+                items: () => [
+                  _item(
+                    'New Window',
+                    () => desktop.open(focused?.app ?? AppId.files, newWindow: true),
+                  ),
+                  _item('New Terminal Window', () => desktop.open(AppId.terminal, newWindow: true)),
+                  _item('New Note', () => desktop.open(AppId.notes)),
+                  const PopupMenuDivider(),
+                  _item('Close Window', focused == null ? null : () => desktop.close(focused.id)),
+                ],
               ),
-            ),
+              _MenuButton(
+                tooltip: 'Window',
+                child: const _MenuLabel('Window'),
+                items: () => _windowMenu(desktop, focused, screen),
+              ),
+            ],
             const Spacer(),
-            // Status items
-            IconButton(
-              icon: const Icon(
-                Icons.search_rounded,
-                size: 18,
-                color: Colors.white,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-              onPressed: widget.onSpotlight,
-              tooltip: 'Spotlight',
-            ),
-            IconButton(
-              icon: const Icon(
-                Icons.apps_rounded,
-                size: 19,
-                color: Colors.white,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-              onPressed: widget.onLaunchpad,
-              tooltip: 'Launchpad',
-            ),
-            IconButton(
-              icon: const Icon(
-                Icons.tune_rounded,
-                size: 19,
-                color: Colors.white,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-              onPressed: widget.onControlCenter,
-              tooltip: 'Control Center',
-            ),
-            const SizedBox(width: 4),
+            _NetworkAndBattery(stats: scope.stats),
+            _StatusIcon(icon: Icons.search_rounded, tooltip: 'Spotlight', onTap: widget.onSpotlight),
+            _StatusIcon(icon: Icons.apps_rounded, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
+            _StatusIcon(icon: Icons.tune_rounded, tooltip: 'Control Center', onTap: widget.onControlCenter),
+            const SizedBox(width: 6),
             Text(
-              menuBarDate(_now, compact: true),
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              menuBarDate(_now, compact: !wide),
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
             ),
           ],
         ),
       ),
     );
   }
+
+  List<PopupMenuEntry<void>> _windowMenu(
+    DesktopState desktop,
+    ManagedWindow? focused,
+    Size screen,
+  ) {
+    final arrangeable = focused != null && !focused.pinned ? focused : null;
+    return [
+      _item('Minimize', focused == null ? null : () => desktop.minimize(focused.id)),
+      _item('Zoom', arrangeable == null ? null : () => desktop.toggleMaximize(arrangeable.id, screen)),
+      _item('Tile Window to Left of Screen',
+          arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.left, screen)),
+      _item('Tile Window to Right of Screen',
+          arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.right, screen)),
+      if (desktop.windows.isNotEmpty) const PopupMenuDivider(),
+      for (final window in desktop.ordered.reversed)
+        CheckedPopupMenuItem<void>(
+          checked: identical(window, focused),
+          onTap: () => desktop.focus(window.id),
+          child: Text(window.title, overflow: TextOverflow.ellipsis),
+        ),
+    ];
+  }
+
+  PopupMenuItem<void> _item(String label, VoidCallback? onTap) {
+    return PopupMenuItem<void>(
+      height: 36,
+      enabled: onTap != null,
+      onTap: onTap,
+      child: Text(label, style: const TextStyle(fontSize: 13.5)),
+    );
+  }
+
+  PopupMenuItem<void> _header(String label) {
+    return PopupMenuItem<void>(
+      enabled: false,
+      height: 28,
+      child: Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.45),
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuLabel extends StatelessWidget {
+  const _MenuLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+    );
+  }
 }
 
 class _MenuButton extends StatelessWidget {
-  const _MenuButton({required this.label, required this.items});
+  const _MenuButton({required this.tooltip, required this.child, required this.items});
 
-  final String label;
-  final List<PopupMenuEntry<void>> items;
+  final String tooltip;
+  final Widget child;
+  final List<PopupMenuEntry<void>> Function() items;
 
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<void>(
+      tooltip: tooltip,
       padding: EdgeInsets.zero,
-      offset: const Offset(0, 28),
-      itemBuilder: (_) => items,
+      offset: const Offset(0, 26),
+      itemBuilder: (_) => items(),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _StatusIcon extends StatelessWidget {
+  const _StatusIcon({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 18, color: Colors.white),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 28),
+      onPressed: onTap,
+      tooltip: tooltip,
+    );
+  }
+}
+
+/// Wi-Fi and battery, like the right side of the macOS menu bar.
+class _NetworkAndBattery extends StatelessWidget {
+  const _NetworkAndBattery({required this.stats});
+
+  final SystemStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: stats,
+      builder: (context, _) {
+        final online = stats.connection != 'offline';
+        final level = stats.batteryLevel;
+        return Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                size: 16,
+                color: online ? Colors.white : Colors.white54,
+              ),
+              if (level > 0) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '$level%',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(width: 3),
+                _BatteryGlyph(level: level, charging: stats.charging),
+              ],
+            ],
           ),
-        ),
+        );
+      },
+    );
+  }
+}
+
+class _BatteryGlyph extends StatelessWidget {
+  const _BatteryGlyph({required this.level, required this.charging});
+
+  final int level;
+  final bool charging;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = (level.clamp(0, 100)) / 100;
+    final color = charging
+        ? Sequoia.green
+        : level <= 20
+            ? Sequoia.red
+            : Colors.white;
+    return SizedBox(
+      width: 24,
+      height: 12,
+      child: Row(
+        children: [
+          Container(
+            width: 21,
+            height: 11,
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.white70, width: 1),
+              borderRadius: BorderRadius.circular(3),
+            ),
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: fill.toDouble(),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(1.5),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: 2,
+            height: 4,
+            margin: const EdgeInsets.only(left: 1),
+            decoration: BoxDecoration(
+              color: Colors.white70,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+        ],
       ),
     );
   }

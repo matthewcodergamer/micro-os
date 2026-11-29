@@ -28,6 +28,10 @@ class SettingsStore extends ChangeNotifier {
   static const _kWallpaper = 'desktop.wallpaper';
   static const _kDesktopPointerMode = 'desktop.pointer_mode';
   static const _kDesktopCursorSpeed = 'desktop.cursor_speed';
+  static const _kCursorMode = 'shell.cursor_mode';
+  static const _kExperienceChosen = 'shell.experience_chosen';
+  static const _kLinuxDisplayScale = 'desktop.display_scale';
+  static const _kBrowserGpu = 'browser.gpu';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -48,6 +52,20 @@ class SettingsStore extends ChangeNotifier {
   ShellMode shellMode = ShellMode.automatic;
   DesktopPointerMode desktopPointerMode = DesktopPointerMode.trackpad;
   double desktopCursorSpeed = 1.35;
+
+  /// Desktop experience: fingers drive an on-screen mouse cursor everywhere
+  /// (Flutter shell and Linux desktop alike). Off = direct touch.
+  bool cursorMode = false;
+
+  /// Whether the first-run "Desktop or Mobile" choice has been made.
+  bool experienceChosen = false;
+
+  /// Linux desktop pixels per Android dp. 0 = automatic (1.0 on phones,
+  /// 1.25 on tablets). Larger values fit more on screen with smaller text.
+  double linuxDisplayScale = 0;
+
+  /// Opt-in Chromium GPU rasterization (software compositing otherwise).
+  bool browserGpu = false;
 
   bool get hasPassword =>
       loginPasswordStorageUnavailable ||
@@ -83,6 +101,11 @@ class SettingsStore extends ChangeNotifier {
     );
     desktopCursorSpeed =
         (prefs.getDouble(_kDesktopCursorSpeed) ?? 1.35).clamp(0.8, 2.0).toDouble();
+    cursorMode = prefs.getBool(_kCursorMode) ?? false;
+    experienceChosen = prefs.getBool(_kExperienceChosen) ?? false;
+    linuxDisplayScale =
+        (prefs.getDouble(_kLinuxDisplayScale) ?? 0).clamp(0.0, 2.0).toDouble();
+    browserGpu = prefs.getBool(_kBrowserGpu) ?? false;
 
     // Migrate older installations that kept the password in plain preferences.
     final legacyPassword = prefs.getString(_kLoginPassword);
@@ -222,6 +245,65 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_kDesktopCursorSpeed, desktopCursorSpeed);
+  }
+
+  Future<void> setCursorMode(bool value) async {
+    if (cursorMode == value) return;
+    cursorMode = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCursorMode, value);
+  }
+
+  Future<void> setLinuxDisplayScale(double value) async {
+    final next = value <= 0 ? 0.0 : value.clamp(0.8, 2.0).toDouble();
+    if ((linuxDisplayScale - next).abs() < 0.001) return;
+    linuxDisplayScale = next;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kLinuxDisplayScale, next);
+  }
+
+  /// Effective Linux desktop scale for a screen whose shortest side is
+  /// [shortestSide] logical pixels.
+  double resolvedLinuxDisplayScale(double shortestSide) {
+    if (linuxDisplayScale > 0) return linuxDisplayScale;
+    return shortestSide >= 600 ? 1.25 : 1.0;
+  }
+
+  Future<void> setBrowserGpu(bool value) async {
+    if (browserGpu == value) return;
+    browserGpu = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kBrowserGpu, value);
+  }
+
+  /// Applies one of the two first-run experiences in a single update.
+  Future<void> applyExperience(Experience experience) async {
+    switch (experience) {
+      case Experience.desktop:
+        shellMode = ShellMode.desktop;
+        cursorMode = true;
+      case Experience.mobile:
+        shellMode = ShellMode.mobile;
+        cursorMode = false;
+    }
+    dockVisibilityMode = DockVisibilityMode.automatic;
+    experienceChosen = true;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kShellMode, shellMode.storageValue);
+    await prefs.setBool(_kCursorMode, cursorMode);
+    await prefs.setString(_kDockVisibility, dockVisibilityMode.storageValue);
+    await prefs.setBool(_kExperienceChosen, true);
+  }
+
+  /// The experience the current settings correspond to, if any.
+  Experience? get experience {
+    if (shellMode == ShellMode.desktop && cursorMode) return Experience.desktop;
+    if (shellMode == ShellMode.mobile && !cursorMode) return Experience.mobile;
+    return null;
   }
 
   Future<void> markInstalled() async {

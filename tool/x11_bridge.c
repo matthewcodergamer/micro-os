@@ -28,6 +28,12 @@
  *     18 KEY     u32 keysym, u8 down, u8 repeat, u16 reserved
  *     19 TEXT    UTF-8 text (typed one keysym at a time)
  *     20 RELEASE release every button and key
+ *     21 RESIZE  u16 width, u16 height: resize the X screen with RandR
+ *
+ * After a RESIZE (or any other change of the root window size) the bridge
+ * sends a fresh HELLO with the new dimensions followed by a full frame, so the
+ * desktop always matches the shape of the Android window instead of being
+ * letterboxed into a fixed 1280x720 strip.
  *
  * The bridge deliberately has no dependency on Android or on any GPL code.
  * Xlib, XTEST, XDamage and XFixes are MIT-licensed X.Org components.
@@ -58,6 +64,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -68,6 +75,9 @@
 #define FRAME_INTERVAL_MS 16
 #define CURSOR_INTERVAL_MS 33
 #define MAX_PENDING_FRAME_BYTES (2u * 1024u * 1024u)
+#define MIN_SCREEN_DIMENSION 320
+#define MAX_SCREEN_DIMENSION 4096
+#define RESIZE_INTERVAL_MS 250
 
 enum {
     MSG_FRAME = 1,
@@ -80,7 +90,8 @@ enum {
     MSG_WHEEL = 17,
     MSG_KEY = 18,
     MSG_TEXT = 19,
-    MSG_RELEASE = 20
+    MSG_RELEASE = 20,
+    MSG_RESIZE = 21
 };
 
 typedef struct {
@@ -102,7 +113,10 @@ static Damage damage = 0;
 static int listen_fd = -1;
 static int client_fd = -1;
 static OutBuf out;
-static unsigned char input_buffer[65536];
+/* Must be able to hold the largest accepted message (a long TEXT paste);
+ * it used to be 64 KiB while up to 1 MiB was accepted, so a large paste
+ * overflowed it. */
+static unsigned char input_buffer[MAX_INPUT_BUFFER];
 static size_t input_length;
 static int running = 1;
 static int need_full_frame;
@@ -118,6 +132,12 @@ static int scratch_next;
 
 static int last_cursor_x = -1;
 static int last_cursor_y = -1;
+
+static const char *resize_helper = "/usr/local/bin/microos-resize";
+static const char *bridge_display_name;
+static int pending_resize_width;
+static int pending_resize_height;
+static uint64_t last_resize_ms;
 
 static uint64_t now_ms(void) {
     struct timespec ts;
@@ -411,6 +431,67 @@ static void handle_text(const unsigned char *payload, uint32_t length) {
     XFlush(dpy);
 }
 
+/*
+ * RandR changes are delegated to a tiny helper (xrandr), so the bridge has no
+ * libXrandr build dependency. The helper runs detached; the resulting root
+ * ConfigureNotify is what actually updates the stream geometry.
+ */
+static void spawn_resize(int width, int height) {
+    char width_text[16];
+    char height_text[16];
+    snprintf(width_text, sizeof(width_text), "%d", width);
+    snprintf(height_text, sizeof(height_text), "%d", height);
+
+    pid_t child = fork();
+    if (child < 0) {
+        perror("fork");
+        return;
+    }
+    if (child == 0) {
+        /* The helper talks to the same display the bridge mirrors. */
+        if (bridge_display_name) setenv("DISPLAY", bridge_display_name, 1);
+        execl(resize_helper, resize_helper, width_text, height_text,
+              (char *)NULL);
+        fprintf(stderr, "cannot run %s: %s\n", resize_helper, strerror(errno));
+        _exit(127);
+    }
+    last_resize_ms = now_ms();
+    fprintf(stderr, "native X11 bridge: resize to %dx%d requested\n", width,
+            height);
+}
+
+static void apply_pending_resize(void) {
+    if (pending_resize_width <= 0 || pending_resize_height <= 0) return;
+    if (now_ms() - last_resize_ms < RESIZE_INTERVAL_MS) return;
+    int width = pending_resize_width;
+    int height = pending_resize_height;
+    pending_resize_width = 0;
+    pending_resize_height = 0;
+    if (width == screen_width && height == screen_height) return;
+    spawn_resize(width, height);
+}
+
+static void handle_resize(const unsigned char *payload, uint32_t length) {
+    if (length < 4) return;
+    int width = get_u16(payload);
+    int height = get_u16(payload + 2);
+    if (width < MIN_SCREEN_DIMENSION || height < MIN_SCREEN_DIMENSION ||
+        width > MAX_SCREEN_DIMENSION || height > MAX_SCREEN_DIMENSION) {
+        return;
+    }
+    /* Even sizes keep JPEG chroma subsampling aligned. */
+    width &= ~1;
+    height &= ~1;
+    pending_resize_width = width;
+    pending_resize_height = height;
+    apply_pending_resize();
+}
+
+static void reap_children(void) {
+    while (waitpid(-1, NULL, WNOHANG) > 0) {
+    }
+}
+
 static void handle_message(uint8_t type, const unsigned char *payload,
                            uint32_t length) {
     switch (type) {
@@ -428,6 +509,9 @@ static void handle_message(uint8_t type, const unsigned char *payload,
             break;
         case MSG_RELEASE:
             release_all_input();
+            break;
+        case MSG_RESIZE:
+            handle_resize(payload, length);
             break;
         default:
             break;
@@ -450,7 +534,7 @@ static void read_client_input(void) {
             while (input_length - offset >= 8) {
                 uint8_t type = input_buffer[offset];
                 uint32_t length = get_u32(input_buffer + offset + 4);
-                if (length > MAX_INPUT_BUFFER) {
+                if (length > MAX_INPUT_BUFFER - 8u) {
                     close_client();
                     return;
                 }
@@ -880,6 +964,27 @@ static int handle_x_events(void) {
         if (damage_event_base >= 0 &&
             event.type == damage_event_base + XDamageNotify) {
             damaged = 1;
+        } else if (event.type == ConfigureNotify &&
+                   event.xconfigure.window == root) {
+            int width = event.xconfigure.width;
+            int height = event.xconfigure.height;
+            if (width > 0 && height > 0 &&
+                (width != screen_width || height != screen_height)) {
+                screen_width = width;
+                screen_height = height;
+                fprintf(stderr, "native X11 bridge: screen is now %dx%d\n",
+                        screen_width, screen_height);
+                last_cursor_x = -1;
+                last_cursor_y = -1;
+                if (client_fd >= 0) {
+                    /* Drop queued frames for the old geometry, then restart
+                     * the stream at the new size. */
+                    if (out.sent == 0) out.len = 0;
+                    send_hello();
+                }
+                need_full_frame = 1;
+                damaged = 1;
+            }
         } else if (event.type == DestroyNotify &&
                    event.xdestroywindow.window == root) {
             running = 0;
@@ -888,9 +993,24 @@ static int handle_x_events(void) {
     return damaged;
 }
 
+/*
+ * Xlib's default error handler terminates the process. A capture racing a
+ * screen resize (or a window vanishing) must cost one frame, not the whole
+ * desktop session.
+ */
+static int x_error_handler(Display *display, XErrorEvent *error) {
+    char text[160];
+    XGetErrorText(display, error->error_code, text, sizeof(text));
+    fprintf(stderr, "native X11 bridge: ignored X error %s (request %d.%d)\n",
+            text, error->request_code, error->minor_code);
+    need_full_frame = 1;
+    return 0;
+}
+
 static void usage(const char *program) {
     fprintf(stderr,
-            "Usage: %s [--display :0] [--socket /tmp/microos-x11.sock]\n",
+            "Usage: %s [--display :0] [--socket /tmp/microos-x11.sock] "
+            "[--resize-helper /usr/local/bin/microos-resize]\n",
             program);
 }
 
@@ -903,6 +1023,9 @@ int main(int argc, char **argv) {
             display_name = argv[++index];
         } else if (strcmp(argv[index], "--socket") == 0 && index + 1 < argc) {
             socket_path = argv[++index];
+        } else if (strcmp(argv[index], "--resize-helper") == 0 &&
+                   index + 1 < argc) {
+            resize_helper = argv[++index];
         } else if (strcmp(argv[index], "--help") == 0 ||
                    strcmp(argv[index], "-h") == 0) {
             usage(argv[0]);
@@ -917,12 +1040,14 @@ int main(int argc, char **argv) {
     signal(SIGINT, SIG_IGN);
     signal(SIGTERM, SIG_IGN);
 
+    bridge_display_name = display_name ? display_name : getenv("DISPLAY");
     dpy = XOpenDisplay(display_name);
     if (!dpy) {
         fprintf(stderr, "cannot open X display %s\n",
                 display_name ? display_name : "(null)");
         return 1;
     }
+    XSetErrorHandler(x_error_handler);
 
     screen = DefaultScreen(dpy);
     root = RootWindow(dpy, screen);
@@ -932,6 +1057,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "X display has no usable root window\n");
         return 1;
     }
+    /* Root ConfigureNotify reports RandR screen-size changes. */
+    XSelectInput(dpy, root, StructureNotifyMask);
 
     if (XDamageQueryExtension(dpy, &damage_event_base, &damage_error_base)) {
         damage = XDamageCreate(dpy, root, XDamageReportNonEmpty);
@@ -978,7 +1105,10 @@ int main(int argc, char **argv) {
 
         struct timeval timeout;
         timeout.tv_sec = 0;
-        if (client_fd >= 0 && (need_full_frame || damaged)) {
+        if (XEventsQueued(dpy, QueuedAlready) > 0) {
+            timeout.tv_usec = 0;
+        } else if (pending_resize_width > 0 ||
+            (client_fd >= 0 && (need_full_frame || damaged))) {
             timeout.tv_usec = 16 * 1000;
         } else if (client_fd >= 0) {
             timeout.tv_usec = 100 * 1000;
@@ -1002,10 +1132,17 @@ int main(int argc, char **argv) {
             if (client_fd >= 0 && FD_ISSET(client_fd, &write_set)) {
                 flush_client_output();
             }
-            if (FD_ISSET(x_fd, &read_set)) {
-                if (handle_x_events()) damaged = 1;
-            }
         }
+        /*
+         * Always drain Xlib's queue, not only when the socket is readable:
+         * XGetImage/XQueryPointer round trips pull pending events (damage,
+         * root ConfigureNotify after a resize) into Xlib's internal queue,
+         * where select() can no longer see them.
+         */
+        if (handle_x_events()) damaged = 1;
+
+        reap_children();
+        apply_pending_resize();
 
         uint64_t current = now_ms();
         if (client_fd >= 0 && need_full_frame &&

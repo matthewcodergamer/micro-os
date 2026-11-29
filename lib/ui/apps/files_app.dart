@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -12,10 +13,18 @@ import '../mac_icons.dart';
 
 /// Finder-style browser for the real Linux guest filesystem and Android bind mounts.
 class FilesApp extends StatefulWidget {
-  const FilesApp({super.key, required this.runtime, this.onOpenTerminal});
+  const FilesApp({
+    super.key,
+    required this.runtime,
+    this.onOpenTerminal,
+    this.initialPath,
+  });
 
   final LinuxRuntime runtime;
   final ValueChanged<List<String>>? onOpenTerminal;
+
+  /// Guest folder to open first (desktop folder icons pass one).
+  final String? initialPath;
 
   @override
   State<FilesApp> createState() => _FilesAppState();
@@ -41,7 +50,43 @@ class _FilesAppState extends State<FilesApp> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialPath;
+    if (initial != null && initial.startsWith('/')) _path = initial;
     _load();
+  }
+
+  /// Lists a folder straight from the Android side of the guest filesystem.
+  ///
+  /// Finder used to start a PRoot process (a login shell plus `find`) for
+  /// every folder it showed, which took hundreds of milliseconds on a phone.
+  /// Reading the extracted rootfs directly is near-instant; the PRoot path
+  /// remains as a fallback for anything Dart cannot read.
+  List<_FileEntry>? _listDirect() {
+    final host = widget.runtime.hostPathForGuest(_path);
+    if (host == null) return null;
+    final directory = Directory(host);
+    if (!directory.existsSync()) return null;
+    final entries = <_FileEntry>[];
+    for (final entity in directory.listSync(followLinks: false)) {
+      final name = entity.path.substring(entity.path.lastIndexOf('/') + 1);
+      if (name.isEmpty) continue;
+      if (entity is Link) {
+        final target = widget.runtime.hostPathForGuest(
+          _path == '/' ? '/$name' : '$_path/$name',
+        );
+        final isDirectory = target != null && FileSystemEntity.isDirectorySync(target);
+        entries.add(_FileEntry(name: name, isDirectory: isDirectory, isLink: true, size: 0));
+      } else if (entity is Directory) {
+        entries.add(_FileEntry(name: name, isDirectory: true, isLink: false, size: 4096));
+      } else {
+        var size = 0;
+        try {
+          size = entity.statSync().size;
+        } catch (_) {}
+        entries.add(_FileEntry(name: name, isDirectory: false, isLink: false, size: size));
+      }
+    }
+    return entries;
   }
 
   @override
@@ -68,6 +113,26 @@ class _FilesAppState extends State<FilesApp> {
         setState(() {
           _loading = false;
           _error = 'Install Linux before browsing files.';
+        });
+      }
+      return;
+    }
+
+    List<_FileEntry>? direct;
+    try {
+      direct = _listDirect();
+    } catch (_) {
+      direct = null; // e.g. storage permission: let Linux try instead.
+    }
+    if (direct != null) {
+      direct.sort((a, b) {
+        if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      if (mounted && request == _request) {
+        setState(() {
+          _entries = direct!;
+          _loading = false;
         });
       }
       return;

@@ -33,6 +33,8 @@ class NativeX11View extends StatefulWidget {
     required this.socketPath,
     required this.pointerMode,
     required this.cursorSpeed,
+    this.externalPointer = false,
+    this.desktopScale = 1.0,
     this.onStatus,
     this.onThreeFingerTap,
   });
@@ -40,6 +42,17 @@ class NativeX11View extends StatefulWidget {
   final String socketPath;
   final DesktopPointerMode pointerMode;
   final double cursorSpeed;
+
+  /// True while Misty's Desktop-mode cursor drives the pointer. The Android
+  /// view then ignores raw touches and Flutter forwards absolute pointer,
+  /// button and wheel events instead, so the Linux desktop shares the one
+  /// on-screen cursor (hover effects included).
+  final bool externalPointer;
+
+  /// Linux desktop pixels per logical pixel. The guest screen is resized to
+  /// the window's shape at this density.
+  final double desktopScale;
+
   final ValueChanged<NativeX11Status>? onStatus;
   final VoidCallback? onThreeFingerTap;
 
@@ -59,6 +72,14 @@ class NativeX11ViewState extends State<NativeX11View> {
     }
     if ((oldWidget.cursorSpeed - widget.cursorSpeed).abs() > 0.001) {
       unawaited(_applyCursorSpeed());
+    }
+    if (oldWidget.externalPointer != widget.externalPointer) {
+      unawaited(_applyPointerMode());
+    }
+    if ((oldWidget.desktopScale - widget.desktopScale).abs() > 0.001) {
+      unawaited(_invoke('setDesktopScale', <String, Object>{
+        'scale': widget.desktopScale,
+      }));
     }
   }
 
@@ -106,12 +127,80 @@ class NativeX11ViewState extends State<NativeX11View> {
     return null;
   }
 
+  String get _nativePointerMode {
+    if (widget.externalPointer) return 'external';
+    return widget.pointerMode == DesktopPointerMode.direct ? 'direct' : 'trackpad';
+  }
+
   Future<void> _applyPointerMode() {
-    return _invoke('setPointerMode', <String, Object>{
-      'mode': widget.pointerMode == DesktopPointerMode.direct
-          ? 'direct'
-          : 'trackpad',
-    });
+    return _invoke('setPointerMode', <String, Object>{'mode': _nativePointerMode});
+  }
+
+  // ---------------------------------------------- Desktop-mode cursor input
+
+  int _pressedButton = 0;
+  double _wheelX = 0;
+  double _wheelY = 0;
+
+  bool _isCursorEvent(PointerEvent event) =>
+      widget.externalPointer && event.kind == PointerDeviceKind.mouse;
+
+  /// Flutter mouse buttons to X11 buttons (left 1, middle 2, right 3).
+  static int _x11Button(int buttons) {
+    if (buttons & kSecondaryMouseButton != 0) return 3;
+    if (buttons & kMiddleMouseButton != 0) return 2;
+    return 1;
+  }
+
+  void _pointer(PointerEvent event, int action, int button) {
+    final position = event.localPosition;
+    unawaited(_invoke('pointer', <String, Object>{
+      'x': position.dx.toDouble(),
+      'y': position.dy.toDouble(),
+      'action': action,
+      'button': button,
+    }));
+  }
+
+  void _onCursorHover(PointerHoverEvent event) {
+    if (_isCursorEvent(event)) _pointer(event, 0, 0);
+  }
+
+  void _onCursorDown(PointerDownEvent event) {
+    if (!_isCursorEvent(event)) return;
+    _pressedButton = _x11Button(event.buttons);
+    _pointer(event, 0, 0);
+    _pointer(event, 1, _pressedButton);
+  }
+
+  void _onCursorMove(PointerMoveEvent event) {
+    if (_isCursorEvent(event)) _pointer(event, 0, 0);
+  }
+
+  void _onCursorUp(PointerUpEvent event) {
+    if (!_isCursorEvent(event) || _pressedButton == 0) return;
+    _pointer(event, 2, _pressedButton);
+    _pressedButton = 0;
+  }
+
+  void _onCursorSignal(PointerSignalEvent event) {
+    if (!_isCursorEvent(event) || event is! PointerScrollEvent) return;
+    // Accumulate pixels into wheel notches (X11 scrolls in steps).
+    const notch = 42.0;
+    _wheelX += event.scrollDelta.dx / notch;
+    _wheelY += event.scrollDelta.dy / notch;
+    final dx = _wheelX.truncate();
+    final dy = _wheelY.truncate();
+    if (dx == 0 && dy == 0) return;
+    _wheelX -= dx;
+    _wheelY -= dy;
+    final position = event.localPosition;
+    unawaited(_invoke('wheel', <String, Object>{
+      'x': position.dx.toDouble(),
+      'y': position.dy.toDouble(),
+      'dx': dx,
+      'dy': dy,
+    }));
   }
 
   Future<void> _applyCursorSpeed() {
@@ -168,16 +257,25 @@ class NativeX11ViewState extends State<NativeX11View> {
       );
     }
 
-    return AndroidView(
-      viewType: 'microos/x11',
-      creationParams: <String, Object>{
-        'socketPath': widget.socketPath,
-      },
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _onPlatformViewCreated,
-      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-        Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
-      },
+    return Listener(
+      onPointerHover: _onCursorHover,
+      onPointerDown: _onCursorDown,
+      onPointerMove: _onCursorMove,
+      onPointerUp: _onCursorUp,
+      onPointerSignal: _onCursorSignal,
+      child: AndroidView(
+        viewType: 'microos/x11',
+        creationParams: <String, Object>{
+          'socketPath': widget.socketPath,
+          'desktopScale': widget.desktopScale,
+          'pointerMode': _nativePointerMode,
+        },
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _onPlatformViewCreated,
+        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+        },
+      ),
     );
   }
 

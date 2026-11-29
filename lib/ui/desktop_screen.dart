@@ -11,23 +11,28 @@ import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
 import '../services/settings_store.dart';
+import '../state/desktop_state.dart';
 import 'apps/ai_hub_app.dart';
+import 'apps/calculator_app.dart';
 import 'apps/desktop_session_app.dart';
 import 'apps/files_app.dart';
+import 'apps/notes_app.dart';
 import 'apps/settings_app.dart';
 import 'apps/terminal_app.dart';
 import 'control_center.dart';
 import 'dock.dart';
+import 'experience_chooser.dart';
+import 'home_screen.dart';
 import 'install_screen.dart';
 import 'login_screen.dart';
 import 'spotlight.dart';
 import 'status_bar.dart';
 import 'wallpaper.dart';
 import 'window_frame.dart';
-import 'mac_icons.dart';
 
-/// The desktop: wallpaper, window layer, menu bar, Dock, Spotlight,
-/// Control Center, Setup Assistant and the login window.
+/// The desktop: wallpaper, home layer (widgets, folders or the mobile home
+/// screen), window layer, menu bar, Dock, Spotlight, Launchpad, Control
+/// Center, the first-run experience chooser and the login window.
 class DesktopScreen extends StatefulWidget {
   const DesktopScreen({super.key});
 
@@ -111,6 +116,32 @@ class _DesktopScreenState extends State<DesktopScreen>
     );
   }
 
+  void _closeOverlays() {
+    if (_spotlight || _launchpad || _control) {
+      setState(() {
+        _spotlight = false;
+        _launchpad = false;
+        _control = false;
+      });
+    }
+  }
+
+  void _openApp(AppId app, {List<String>? args, bool newWindow = false}) {
+    final scope = AppScope.of(context);
+    _closeOverlays();
+    _hideDock();
+    scope.desktop.open(
+      app,
+      screen: MediaQuery.sizeOf(context),
+      args: args,
+      newWindow: newWindow,
+    );
+  }
+
+  void _openFolder(String path) {
+    _openApp(AppId.files, args: <String>[path], newWindow: true);
+  }
+
   /// Opens the native X11 desktop and starts a real Linux program inside it.
   ///
   /// Launchpad shows the program's own artwork, so tapping Blender or Chrome
@@ -118,9 +149,7 @@ class _DesktopScreenState extends State<DesktopScreen>
   /// up first; the process then maps its own X11 window on the shared display.
   void _launchLinux(LinuxApp app) {
     final scope = AppScope.of(context);
-    final size = MediaQuery.sizeOf(context);
-    _hideDock();
-    scope.desktop.open(AppId.desktop, screen: size);
+    _openApp(AppId.desktop);
     unawaited(
       scope.runtime.launchLinuxApp(app).catchError((Object error) {
         if (!mounted) return;
@@ -129,6 +158,42 @@ class _DesktopScreenState extends State<DesktopScreen>
         );
       }),
     );
+  }
+
+  /// Right-click (or long-press) on the empty desktop.
+  Future<void> _desktopMenu(Offset position, SettingsStore settings) async {
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromCenter(center: position, width: 1, height: 1),
+        Offset.zero & overlay.size,
+      ),
+      items: const [
+        PopupMenuItem(value: 'terminal', height: 38, child: Text('New Terminal Window')),
+        PopupMenuItem(value: 'finder', height: 38, child: Text('New Finder Window')),
+        PopupMenuItem(value: 'note', height: 38, child: Text('New Note')),
+        PopupMenuDivider(),
+        PopupMenuItem(value: 'wallpaper', height: 38, child: Text('Change Wallpaper…')),
+        PopupMenuItem(value: 'launchpad', height: 38, child: Text('Show Launchpad')),
+        PopupMenuItem(value: 'settings', height: 38, child: Text('System Settings…')),
+      ],
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'terminal':
+        _openApp(AppId.terminal, newWindow: true);
+      case 'finder':
+        _openApp(AppId.files, newWindow: true);
+      case 'note':
+        _openApp(AppId.notes);
+      case 'wallpaper':
+        await _pickWallpaper(context, settings);
+      case 'launchpad':
+        setState(() => _launchpad = true);
+      case 'settings':
+        _openApp(AppId.settings);
+    }
   }
 
   @override
@@ -152,29 +217,28 @@ class _DesktopScreenState extends State<DesktopScreen>
         // avoids placing interactive controls directly under Home/Back swipes.
         final gestureBottom = media.systemGestureInsets.bottom;
         final dockBottom = math.max(insets.bottom, gestureBottom);
+        final dockMetrics = DockMetrics.of(size);
         final mobile = resolveMobileShell(settings.shellMode, size);
-        final desktopMode = settings.shellMode == ShellMode.desktop ||
-            (settings.shellMode == ShellMode.automatic &&
-                size.shortestSide >= 600);
         final dockAutoHides = settings.dockVisibilityMode.shouldAutoHide(
-          desktopMode: desktopMode,
+          desktopMode: !mobile,
         );
+        final focusedWindow = desktop.focused;
+        final onHome = focusedWindow == null;
         final fullScreenApp =
-            desktop.focused?.maximized == true ||
-            desktop.focused?.pinned == true;
+            focusedWindow?.maximized == true || focusedWindow?.pinned == true;
         final alwaysVisibleDock =
             settings.dockVisibilityMode == DockVisibilityMode.alwaysVisible;
-        // An auto-hidden Dock starts tucked away on phones, even before a
-        // window opens, so the home screen stays calm and the wallpaper has
-        // room to breathe. Swiping up reveals it. An always-visible Dock is
-        // honoured even over a full-screen app, exactly as the setting says.
+        // On the home screen the Dock is always there, like a phone's. Over a
+        // full-screen app it tucks away (swipe up to reveal) unless the user
+        // asked for an always-visible Dock; Auto-hide hides it everywhere.
         final hideDock = !_dockRevealed &&
-            (dockAutoHides || (fullScreenApp && !alwaysVisibleDock));
-        // Auto-hidden Docks float over the workspace; a visible, centred Dock
-        // reserves space so windows never sit underneath it. A full-screen app
-        // owns the screen, so the Dock floats above it only when revealed.
-        final reserveForDock = !fullScreenApp && !dockAutoHides;
-        final bottomReserve = reserveForDock ? kDockReserved : 0.0;
+            ((fullScreenApp && !alwaysVisibleDock) ||
+                (!onHome && dockAutoHides) ||
+                settings.dockVisibilityMode == DockVisibilityMode.autoHide);
+        // A visible desktop Dock reserves space so windows never sit
+        // underneath it. Full-screen and mobile apps own the whole screen.
+        final reserveForDock = !mobile && !fullScreenApp && !dockAutoHides;
+        final bottomReserve = reserveForDock ? dockMetrics.reserved : 0.0;
         final bottom = math.max(0.0, dockBottom + bottomReserve);
 
         // Sync geometry
@@ -201,18 +265,55 @@ class _DesktopScreenState extends State<DesktopScreen>
           });
         }
 
+        final snapZone = desktop.snapZone;
+        final unlocked = runtime.isReady && !desktop.locked;
+
         return Stack(
           fit: StackFit.expand,
           children: [
             // Wallpaper always edge-to-edge
             RepaintBoundary(child: Wallpaper(asset: settings.wallpaperAsset)),
 
-            // Long-press anywhere on empty desktop to change the wallpaper.
-            if (!desktop.locked)
+            // Home layer: desktop widgets and folders, or the mobile home
+            // screen. Right-click / long-press opens the desktop menu.
+            if (unlocked)
               Positioned.fill(
                 child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onLongPress: () => _pickWallpaper(context, settings),
+                  behavior: HitTestBehavior.translucent,
+                  onSecondaryTapUp: (d) => _desktopMenu(d.globalPosition, settings),
+                  onLongPressStart: (d) => _desktopMenu(d.globalPosition, settings),
+                  child: RepaintBoundary(
+                    child: HomeLayer(
+                      mobile: mobile,
+                      cursorMode: settings.cursorMode,
+                      topInset: top,
+                      bottomInset: dockBottom + dockMetrics.reserved,
+                      stats: stats,
+                      runtime: runtime,
+                      onOpenApp: _openApp,
+                      onOpenLinux: _launchLinux,
+                      onOpenFolder: _openFolder,
+                      onLaunchpad: () => setState(() => _launchpad = true),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Edge-snap preview while a window is dragged to a screen edge.
+            if (snapZone != null)
+              Positioned.fromRect(
+                rect: desktop.snapRect(snapZone, area).deflate(6),
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        width: 1.2,
+                      ),
+                    ),
+                  ),
                 ),
               ),
 
@@ -220,20 +321,26 @@ class _DesktopScreenState extends State<DesktopScreen>
             // Linux sessions survive locking/unlocking, exactly like macOS.
             // WindowFrame returns an AnimatedPositioned, which must stay a
             // direct child of this Stack: wrapping it in any other widget
-            // (e.g. RepaintBoundary) breaks StackParentData and makes windows
-            // full-bleed, mis-stacked or invisible.
+            // (e.g. RepaintBoundary) breaks StackParentData.
+            //
+            // Every window is keyed by its id. Without a key, raising a
+            // window reordered the Stack and Flutter handed one window's
+            // element to another: the terminal behind a newly focused Finder
+            // was destroyed and restarted, killing its shell and OpenCode
+            // session. Minimized windows also stay mounted (offstage) so a
+            // minimized terminal keeps running.
             if (runtime.isReady)
               for (final window in desktop.ordered)
-                if (!window.minimized)
-                  WindowFrame(
-                    window: window,
-                    desktop: desktop,
-                    screen: size,
-                    mobile: mobile,
-                    child: _contentFor(window, scope),
-                  ),
+                WindowFrame(
+                  key: ValueKey<int>(window.id),
+                  window: window,
+                  desktop: desktop,
+                  screen: size,
+                  mobile: mobile,
+                  child: _contentFor(window, scope),
+                ),
 
-            if (runtime.isReady && !desktop.locked) ...[
+            if (unlocked) ...[
               // Menu bar
               Positioned(
                 top: 0,
@@ -241,6 +348,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                 right: 0,
                 child: StatusBar(
                   height: top,
+                  onOpenApp: _openApp,
                   onSpotlight: () => setState(() {
                     _spotlight = true;
                     _launchpad = false;
@@ -266,20 +374,16 @@ class _DesktopScreenState extends State<DesktopScreen>
                 child: Dock(
                   visible: !hideDock,
                   onInteraction: _revealDock,
-                  onOpen: (app) {
-                    // A picked app owns the screen; collapse the Dock at once
-                    // instead of leaving it floating over the new window.
-                    _hideDock();
-                    desktop.open(app, screen: size);
-                  },
+                  onLaunchpad: () => setState(() => _launchpad = true),
+                  onOpen: (app) => _openApp(app),
                 ),
               ),
               if (hideDock)
                 Positioned(
-                  left: 0,
-                  right: 0,
+                  left: size.width * 0.25,
+                  right: size.width * 0.25,
                   bottom: dockBottom,
-                  height: 40,
+                  height: 26,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _revealDock,
@@ -287,36 +391,16 @@ class _DesktopScreenState extends State<DesktopScreen>
                     onVerticalDragUpdate: (d) {
                       if (d.delta.dy < -2) _revealDock();
                     },
+                    // A slim pill instead of a bar across the content.
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, t, child) {
-                          return Opacity(
-                            opacity: t,
-                            child: Transform.translate(
-                              offset: Offset(0, (1 - t) * 8),
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: Container(
-                          width: 58,
-                          height: 4.5,
-                          margin: const EdgeInsets.only(bottom: 9),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.58),
-                            borderRadius: BorderRadius.circular(3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.32),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
+                      child: Container(
+                        width: 54,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
                     ),
@@ -327,10 +411,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                   SpotlightOverlay(
                     topPadding: top,
                     onClose: () => setState(() => _spotlight = false),
-                    onOpen: (app) {
-                      setState(() => _spotlight = false);
-                      desktop.open(app, screen: size);
-                    },
+                    onOpen: (app) => _openApp(app),
                     onOpenLinux: (app) {
                       setState(() => _spotlight = false);
                       _launchLinux(app);
@@ -342,10 +423,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                   LaunchpadOverlay(
                     topPadding: top,
                     onClose: () => setState(() => _launchpad = false),
-                    onOpen: (app) {
-                      setState(() => _launchpad = false);
-                      desktop.open(app, screen: size);
-                    },
+                    onOpen: (app) => _openApp(app),
                     onOpenLinux: (app) {
                       setState(() => _launchpad = false);
                       _launchLinux(app);
@@ -359,14 +437,20 @@ class _DesktopScreenState extends State<DesktopScreen>
                     onClose: () => setState(() => _control = false),
                     runtime: runtime,
                     stats: stats,
-                    onOpenDesktop: () {
-                      setState(() => _control = false);
-                      desktop.open(AppId.desktop, screen: size);
-                    },
+                    settings: settings,
+                    onOpenDesktop: () => _openApp(AppId.desktop),
+                    onOpenSettings: () => _openApp(AppId.settings),
                     onLock: () {
                       setState(() => _control = false);
                       desktop.lock();
                     },
+                  ),
+                ),
+              // First run: Desktop or Mobile?
+              if (!settings.experienceChosen)
+                Positioned.fill(
+                  child: ExperienceChooser(
+                    onChoose: (experience) => settings.applyExperience(experience),
                   ),
                 ),
             ],
@@ -374,7 +458,7 @@ class _DesktopScreenState extends State<DesktopScreen>
             // login screen or desktop is already mounted underneath it.
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: runtime.isReady && !desktop.locked,
+                ignoring: unlocked,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 650),
                   reverseDuration: const Duration(milliseconds: 420),
@@ -400,8 +484,8 @@ class _DesktopScreenState extends State<DesktopScreen>
     );
   }
 
-  /// Desktop long-press → wallpaper picker. The choice is persisted by
-  /// [SettingsStore] and re-applied on next launch.
+  /// Wallpaper picker. The choice is persisted by [SettingsStore] and
+  /// re-applied on next launch.
   Future<void> _pickWallpaper(
     BuildContext context,
     SettingsStore settings,
@@ -502,6 +586,7 @@ class _DesktopScreenState extends State<DesktopScreen>
       case AppId.files:
         return FilesApp(
           runtime: scope.runtime,
+          initialPath: window.args?.isNotEmpty == true ? window.args!.first : null,
           onOpenTerminal: (args) => scope.desktop.open(
             AppId.terminal,
             screen: MediaQuery.sizeOf(context),
@@ -513,76 +598,10 @@ class _DesktopScreenState extends State<DesktopScreen>
         return AiHubApp(runtime: scope.runtime, settings: scope.settings);
       case AppId.settings:
         return SettingsApp(runtime: scope.runtime);
-      case AppId.maps:
-      case AppId.mail:
-      case AppId.notes:
-      case AppId.photos:
-      case AppId.music:
-      case AppId.appStore:
       case AppId.calculator:
-        return _placeholderApp(window.app);
+        return const CalculatorApp();
+      case AppId.notes:
+        return NotesApp(runtime: scope.runtime);
     }
-  }
-
-  Widget _placeholderApp(AppId app) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 420;
-        final iconSize = compact ? 68.0 : 88.0;
-        return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  MacAppIcon(app: app, size: iconSize),
-                  const SizedBox(height: 22),
-                  Text(
-                    app.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: MicroColors.text,
-                      fontSize: compact ? 23 : 28,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    app.subtitle,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: MicroColors.subtle, fontSize: 14),
-                  ),
-                  const SizedBox(height: 22),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                    decoration: BoxDecoration(
-                      color: MicroColors.sidebar,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.hourglass_top_rounded, size: 17, color: MicroColors.accent),
-                        SizedBox(width: 9),
-                        Flexible(
-                          child: Text(
-                            'This app is registered. Its full native integration is coming next.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: MicroColors.text, fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 }

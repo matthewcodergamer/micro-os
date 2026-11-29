@@ -100,134 +100,131 @@ class MacAppIcon extends StatelessWidget {
   }
 
   static LinearGradient _gradient(AppId app) {
-    switch (app) {
-      case AppId.terminal:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1C1C1E), Color(0xFF2C2C2E)],
-        );
-      case AppId.desktop:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A84FF), Color(0xFF5E5CE6)],
-        );
-      case AppId.browser:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF30B0C7), Color(0xFF0A84FF)],
-        );
-      case AppId.files:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A84FF), Color(0xFF64D2FF)],
-        );
-      case AppId.aiHub:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFBF5AF2), Color(0xFF5E5CE6)],
-        );
-      case AppId.settings:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF8E8E93), Color(0xFF636366)],
-        );
-      case AppId.maps:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF30B0C7), Color(0xFF007AFF)],
-        );
-      case AppId.mail:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    const begin = Alignment.topCenter;
+    const end = Alignment.bottomCenter;
+    return switch (app) {
+      AppId.terminal => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFF3A3A3F), Color(0xFF151517)],
+        ),
+      AppId.desktop => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFF5AC8FA), Color(0xFF0A60FF)],
+        ),
+      AppId.browser => const LinearGradient(
+          begin: begin,
+          end: end,
           colors: [Color(0xFF64D2FF), Color(0xFF0A84FF)],
-        );
-      case AppId.notes:
-        return const LinearGradient(
+        ),
+      AppId.files => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFF6CC4FF), Color(0xFF1F7BF2)],
+        ),
+      AppId.aiHub => const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFD60A), Color(0xFFFF9F0A)],
-        );
-      case AppId.photos:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFF375F), Color(0xFFBF5AF2)],
-        );
-      case AppId.music:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFF2D55), Color(0xFFAF52DE)],
-        );
-      case AppId.appStore:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF5E5CE6), Color(0xFF0A84FF)],
-        );
-      case AppId.calculator:
-        return const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF636366), Color(0xFF48484A)],
-        );
-    }
+          colors: [Color(0xFFFF8A65), Color(0xFFBF5AF2), Color(0xFF3D3AE0)],
+          stops: [0.0, 0.55, 1.0],
+        ),
+      AppId.settings => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFFB4B4BA), Color(0xFF6E6E75)],
+        ),
+      AppId.calculator => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFF4A4A4F), Color(0xFF1C1C1E)],
+        ),
+      AppId.notes => const LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [Color(0xFFFFFFFF), Color(0xFFF2F2F2)],
+        ),
+    };
   }
 
   static Widget _glyph(AppId app, double size) {
-    final iconSize = size * 0.48;
-    IconData icon;
-    switch (app) {
-      case AppId.terminal:
-        icon = Icons.terminal_rounded;
-        break;
-      case AppId.desktop:
-        icon = Icons.desktop_windows_rounded;
-        break;
-      case AppId.browser:
-        icon = Icons.language_rounded;
-        break;
-      case AppId.files:
-        icon = Icons.folder_rounded;
-        break;
-      case AppId.aiHub:
-        icon = Icons.smart_toy_rounded;
-        break;
-      case AppId.settings:
-        icon = Icons.settings_rounded;
-        break;
-      case AppId.maps:
-        icon = Icons.map_rounded;
-        break;
-      case AppId.mail:
-        icon = Icons.mail_rounded;
-        break;
-      case AppId.notes:
-        icon = Icons.note_alt_rounded;
-        break;
-      case AppId.photos:
-        icon = Icons.photo_library_rounded;
-        break;
-      case AppId.music:
-        icon = Icons.music_note_rounded;
-        break;
-      case AppId.appStore:
-        icon = Icons.shopping_bag_rounded;
-        break;
-      case AppId.calculator:
-        icon = Icons.calculate_rounded;
-        break;
+    final iconSize = size * 0.52;
+    final shadow = <Shadow>[
+      Shadow(
+        color: Colors.black.withValues(alpha: 0.28),
+        blurRadius: size * 0.05,
+        offset: Offset(0, size * 0.02),
+      ),
+    ];
+    if (app == AppId.notes) {
+      // macOS Notes: a yellow header over ruled white paper.
+      return Column(
+        children: [
+          Container(
+            height: size * 0.30,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFD84D), Color(0xFFF7C325)],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(size * 0.16, size * 0.10, size * 0.16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    Container(height: size * 0.025, color: const Color(0xFFD9D9DE)),
+                    SizedBox(height: size * 0.11),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
     }
+    if (app == AppId.calculator) {
+      // Graphite body with the orange operator keys of the macOS calculator.
+      final key = size * 0.17;
+      Widget dot(Color color) => Container(
+            width: key,
+            height: key,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          );
+      return Center(
+        child: SizedBox(
+          width: key * 3.6,
+          child: Wrap(
+            spacing: key * 0.3,
+            runSpacing: key * 0.3,
+            children: [
+              dot(const Color(0xFFA5A5AA)),
+              dot(const Color(0xFFA5A5AA)),
+              dot(const Color(0xFFFF9F0A)),
+              dot(const Color(0xFF636366)),
+              dot(const Color(0xFF636366)),
+              dot(const Color(0xFFFF9F0A)),
+            ],
+          ),
+        ),
+      );
+    }
+    final icon = switch (app) {
+      AppId.terminal => Icons.terminal_rounded,
+      AppId.desktop => Icons.desktop_windows_rounded,
+      AppId.browser => Icons.travel_explore_rounded,
+      AppId.files => Icons.folder_rounded,
+      AppId.aiHub => Icons.auto_awesome_rounded,
+      AppId.settings => Icons.settings_rounded,
+      AppId.calculator => Icons.calculate_rounded,
+      AppId.notes => Icons.sticky_note_2_rounded,
+    };
     return Center(
-      child: Icon(icon, color: Colors.white, size: iconSize),
+      child: Icon(icon, color: Colors.white, size: iconSize, shadows: shadow),
     );
   }
 }

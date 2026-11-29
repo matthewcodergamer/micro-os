@@ -315,6 +315,23 @@ while time.time() < deadline and not saw_jpeg:
         print("native X11 JPEG frame", x, y, width, height, "bytes", length - 8)
         saw_jpeg = True
 assert saw_jpeg, "native X11 bridge never produced a JPEG frame"
+
+# The desktop follows the Android window: RESIZE must re-announce the screen.
+def resize_and_wait(width, height):
+    client.sendall(struct.pack(">BBHI", 21, 0, 0, 4) + struct.pack(">HH", width, height))
+    deadline = time.time() + 8
+    while time.time() < deadline:
+        header = receive(8)
+        message_type, _, _, length = struct.unpack(">BBHI", header)
+        body = receive(length)
+        if message_type == 5:
+            size = struct.unpack(">HH", body[6:10])
+            if size == (width, height):
+                print("native X11 bridge resized to", size)
+                return
+    raise SystemExit(f"native X11 bridge did not resize to {width}x{height}")
+resize_and_wait(960, 600)
+resize_and_wait(1280, 800)
 client.close()
 PYBRIDGE
     kill -9 "$BRIDGE_SMOKE_PID" 2>/dev/null || true
@@ -383,7 +400,7 @@ PYBRIDGE
     rm -f /root/.microos/setup.sh /root/.microos/x11_bridge.c /root/.microos/audio_bridge.c
     apt-get clean
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
-    printf "15\n" > /root/.microos/image-version
+    printf "16\n" > /root/.microos/image-version
     touch /root/.microos/ready
     echo "==> Pre-baked guest ready"
   '

@@ -12,6 +12,7 @@ import '../../services/github_auth.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/performance_monitor.dart';
 import '../../services/settings_store.dart';
+import '../experience_chooser.dart';
 
 enum _Page {
   desktop,
@@ -196,11 +197,66 @@ class _DesktopPage extends StatelessWidget {
       subtitle: _pageSubtitle(_Page.desktop),
       children: [
         _Section(
+          title: 'Experience',
+          caption:
+              'Desktop gives you floating windows and a mouse cursor you drive '
+              'with your finger. Mobile opens every app full screen for direct '
+              'touch. Switch whenever you like.',
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final experience in Experience.values) ...[
+                  Expanded(
+                    child: _ExperienceOption(
+                      experience: experience,
+                      selected: settings.experience == experience,
+                      onTap: () => settings.applyExperience(experience),
+                    ),
+                  ),
+                  if (experience != Experience.values.last) const SizedBox(width: 10),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            _Card(
+              children: [
+                _SwitchRow(
+                  icon: Icons.ads_click_rounded,
+                  iconColor: Sequoia.blue,
+                  title: 'Trackpad cursor',
+                  subtitle:
+                      'Drag one finger to move the pointer, tap to click, hold '
+                      'or two-finger tap to right-click, two fingers to scroll. '
+                      'Three-finger tap shows the keyboard.',
+                  value: settings.cursorMode,
+                  onChanged: settings.setCursorMode,
+                ),
+              ],
+            ),
+            if (settings.cursorMode) ...[
+              const SizedBox(height: 10),
+              _SliderCard(
+                title: 'Pointer speed',
+                value: '${settings.desktopCursorSpeed.toStringAsFixed(2)}×',
+                slider: Slider(
+                  value: settings.desktopCursorSpeed,
+                  min: 0.8,
+                  max: 2.0,
+                  divisions: 12,
+                  label: '${settings.desktopCursorSpeed.toStringAsFixed(2)}×',
+                  onChanged: settings.setDesktopCursorSpeed,
+                ),
+                footer: 'Used by the desktop cursor and the Linux desktop alike.',
+              ),
+            ],
+          ],
+        ),
+        _Section(
           title: 'Window style',
           caption:
-              'Two kinds of people use Misty OS: the ones who want the full '
-              'desktop on their phone, and the ones who want that desktop to '
-              'feel mobile. Pick your side — or let Misty choose for you.',
+              'Fine-tune where windows float and where they fill the screen. '
+              'Automatic floats them on tablets and fills the screen on phones.',
           children: [
             _ChoiceGroup<ShellMode>(
               value: settings.shellMode,
@@ -302,10 +358,49 @@ class _DesktopPage extends StatelessWidget {
           ],
         ),
         _Section(
+          title: 'Linux display',
+          caption:
+              'The Linux desktop now resizes to fit its window. Choose how '
+              'large its text and controls are.',
+          children: [
+            _ChoiceGroup<double>(
+              value: settings.linuxDisplayScale,
+              options: const [
+                _Choice(
+                  value: 0,
+                  title: 'Automatic',
+                  description: 'Phone-sized text on phones, a roomier desktop on tablets.',
+                  icon: Icons.auto_awesome_rounded,
+                ),
+                _Choice(
+                  value: 1.0,
+                  title: 'Larger text',
+                  description: 'Linux text matches Android text size.',
+                  icon: Icons.text_increase_rounded,
+                ),
+                _Choice(
+                  value: 1.25,
+                  title: 'Balanced',
+                  description: 'A little more room for the browser and apps.',
+                  icon: Icons.text_fields_rounded,
+                ),
+                _Choice(
+                  value: 1.6,
+                  title: 'More space',
+                  description: 'Desktop-sized layouts with smaller text.',
+                  icon: Icons.text_decrease_rounded,
+                ),
+              ],
+              onChanged: settings.setLinuxDisplayScale,
+            ),
+          ],
+        ),
+        _Section(
           title: 'Linux desktop input',
           caption:
-              'Touches drive the X11 desktop inside the Linux Desktop window. '
-              'The floating keyboard and extra keys work in both modes.',
+              'How touches drive the Linux Desktop window when the trackpad '
+              'cursor is off. The floating keyboard and extra keys work in '
+              'both modes.',
           children: [
             _ChoiceGroup<DesktopPointerMode>(
               value: settings.desktopPointerMode,
@@ -760,6 +855,17 @@ class _BrowserPage extends StatelessWidget {
                   'devices, at the cost of resilience.',
               value: settings.singleProcessBrowser,
               onChanged: settings.setSingleProcessBrowser,
+            ),
+            _SwitchRow(
+              icon: Icons.bolt_rounded,
+              iconColor: Sequoia.purple,
+              title: 'Experimental GPU rasterization',
+              subtitle:
+                  'Off by default: the Linux desktop has no GPU, and forcing '
+                  'one emulates it in software. Restart the browser after '
+                  'changing this.',
+              value: settings.browserGpu,
+              onChanged: settings.setBrowserGpu,
             ),
           ],
         ),
@@ -1232,6 +1338,13 @@ class _LinuxPage extends StatelessWidget {
             ),
           ],
         ),
+        _Section(
+          title: 'Runtime log',
+          caption:
+              'Output from the Linux desktop, browser and services. Copy it '
+              'when reporting a problem.',
+          children: [_RuntimeLogView(runtime: runtime)],
+        ),
         const _InfoNote(
           icon: Icons.info_outline_rounded,
           text:
@@ -1240,6 +1353,139 @@ class _LinuxPage extends StatelessWidget {
               'restores the guest.',
         ),
       ],
+    );
+  }
+}
+
+/// Live tail of the runtime log (refreshes at most four times a second).
+class _RuntimeLogView extends StatelessWidget {
+  const _RuntimeLogView({required this.runtime});
+
+  final LinuxRuntime runtime;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: runtime.log,
+      builder: (context, _) {
+        final lines = runtime.log.lines;
+        final tail = runtime.log.tail(120);
+        return _Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        lines.isEmpty ? 'No output yet' : '${lines.length} lines',
+                        style: const TextStyle(color: Sequoia.labelSecondary, fontSize: 12),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: lines.isEmpty
+                          ? null
+                          : () {
+                              Clipboard.setData(ClipboardData(text: runtime.log.tail(400)));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Runtime log copied.')),
+                              );
+                            },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  height: 180,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B0C10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SingleChildScrollView(
+                    reverse: true,
+                    child: SelectableText(
+                      tail.isEmpty ? 'Start the Linux Desktop or Browser to see logs here.' : tail,
+                      style: const TextStyle(
+                        color: Color(0xFFB8C0CC),
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 10.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One of the two experiences, drawn as a selectable card.
+class _ExperienceOption extends StatelessWidget {
+  const _ExperienceOption({
+    required this.experience,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Experience experience;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: selected ? 0.08 : 0.04),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? Sequoia.blue : Colors.white.withValues(alpha: 0.08),
+              width: selected ? 1.6 : 0.8,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExperiencePreview(experience: experience, height: 92),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      experience.title,
+                      style: const TextStyle(color: Sequoia.label, fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Icon(
+                    selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                    color: selected ? Sequoia.blue : Sequoia.labelTertiary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                experience.tagline,
+                style: const TextStyle(color: Sequoia.labelSecondary, fontSize: 11.5, height: 1.3),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

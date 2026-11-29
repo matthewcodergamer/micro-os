@@ -230,7 +230,7 @@ class PreviewRuntime extends LinuxRuntime {
   }
 
   @override
-  Future<bool> ensureDisplay({bool restart = false}) async => false;
+  Future<bool> ensureDisplay({bool restart = false, Size? geometry}) async => false;
 
   @override
   Future<void> launchBrowser({
@@ -278,9 +278,9 @@ class PreviewApp {
   final SystemStats stats;
   final GithubAuth auth;
 
-  static PreviewApp create(Directory rootfs) {
+  static PreviewApp create(Directory rootfs, {bool experienceChosen = true}) {
     final runtime = PreviewRuntime(rootfs);
-    final settings = SettingsStore();
+    final settings = SettingsStore()..experienceChosen = experienceChosen;
     final stats = SystemStats()
       ..batteryLevel = 82
       ..charging = false

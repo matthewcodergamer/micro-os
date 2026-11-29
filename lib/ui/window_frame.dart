@@ -8,7 +8,7 @@ import '../state/desktop_state.dart';
 import 'mac_icons.dart';
 
 /// Window chrome: unified title bar with traffic lights, rounded corners,
-/// soft shadow and edge/corner resize handles (hidden when maximized).
+/// soft shadow, edge snapping and resize handles (hidden when maximized).
 ///
 /// In the mobile presentation the window is edge-to-edge and the traffic
 /// lights become a thumb-sized mobile header, keeping the macOS palette while
@@ -36,30 +36,35 @@ class WindowFrame extends StatelessWidget {
     final radius = maxed
         ? BorderRadius.zero
         : BorderRadius.circular(Sequoia.windowRadius);
+    // Dragging and resizing follow the pointer exactly; layout changes
+    // (open, zoom, snap, rotation) glide.
+    final interacting = desktop.interactingId == window.id;
 
     return AnimatedPositioned(
-      duration: const Duration(milliseconds: 230),
+      duration: interacting ? Duration.zero : const Duration(milliseconds: 230),
       curve: Curves.easeOutCubic,
       left: window.rect.left,
       top: window.rect.top,
       width: window.rect.width,
       height: window.rect.height,
-      child: IgnorePointer(
-        ignoring: window.minimized,
+      child: Offstage(
+        // A minimized window keeps its state (shell, OpenCode, X11 surface)
+        // but is neither painted nor hit-tested until it is restored.
+        offstage: window.minimized,
         // No Opacity/Transform animation here: both break Android platform
-        // views (the native X11 TextureView) and turn the window into a blank surface.
-        // Entry motion is handled by AnimatedPositioned and the shadow.
+        // views (the native X11 TextureView) and turn the window into a
+        // blank surface. Entry motion is handled by AnimatedPositioned.
         child: Listener(
           onPointerDown: (_) => desktop.focus(window.id),
           child: RepaintBoundary(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: radius,
-                // Sequoia casts one wide, soft shadow per window and lifts the
-                // focused window instead of recolouring its chrome.
+                // Sequoia casts one wide, soft shadow per window and lifts
+                // the focused window instead of recolouring its chrome.
                 boxShadow: maxed
                     ? null
-                    : Sequoia.panelShadow(opacity: focused ? 0.5 : 0.3),
+                    : Sequoia.panelShadow(opacity: focused ? 0.5 : 0.28),
               ),
               child: ClipRRect(
                 borderRadius: radius,
@@ -83,41 +88,10 @@ class WindowFrame extends StatelessWidget {
                               screen: screen,
                               focused: focused,
                             ),
-                          Expanded(child: child),
+                          Expanded(child: RepaintBoundary(child: child)),
                         ],
                       ),
-                      // Classic windows can be resized from the bottom corners.
-                      // Full-screen windows and maximized windows have nothing
-                      // to resize, so the grips disappear with the chrome.
-                      if (!maxed) ...[
-                        Positioned(
-                          left: 0,
-                          bottom: 0,
-                          child: _ResizeGrip(
-                            cursor: SystemMouseCursors.resizeDownLeft,
-                            flip: true,
-                            onDelta: (delta) => desktop.resizeEdges(
-                              window.id,
-                              screen,
-                              left: window.rect.left + delta.dx,
-                              bottom: window.rect.bottom + delta.dy,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: _ResizeGrip(
-                            cursor: SystemMouseCursors.resizeDownRight,
-                            onDelta: (delta) => desktop.resizeEdges(
-                              window.id,
-                              screen,
-                              right: window.rect.right + delta.dx,
-                              bottom: window.rect.bottom + delta.dy,
-                            ),
-                          ),
-                        ),
-                      ],
+                      if (!maxed) ..._resizeHandles(),
                     ],
                   ),
                 ),
@@ -128,14 +102,98 @@ class WindowFrame extends StatelessWidget {
       ),
     );
   }
+
+  /// Edges and corners. The edges are thin strips for a mouse (or the
+  /// desktop cursor); the bottom corners keep a visible, finger-sized grip.
+  List<Widget> _resizeHandles() {
+    void resize({double? left, double? top, double? right, double? bottom}) {
+      desktop.resizeEdges(window.id, screen, left: left, top: top, right: right, bottom: bottom);
+    }
+
+    Widget edge({
+      required MouseCursor cursor,
+      required void Function(Offset delta) onDelta,
+      Widget? child,
+    }) {
+      return MouseRegion(
+        cursor: cursor,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanStart: (_) => desktop.beginInteraction(window.id),
+          onPanUpdate: (d) => onDelta(d.delta),
+          onPanEnd: (_) => desktop.endInteraction(),
+          onPanCancel: desktop.endInteraction,
+          child: child,
+        ),
+      );
+    }
+
+    final rect = window.rect;
+    return [
+      Positioned(
+        left: 0,
+        top: Sequoia.titleBarHeight,
+        bottom: 24,
+        width: 6,
+        child: edge(
+          cursor: SystemMouseCursors.resizeLeftRight,
+          onDelta: (d) => resize(left: rect.left + d.dx),
+        ),
+      ),
+      Positioned(
+        right: 0,
+        top: Sequoia.titleBarHeight,
+        bottom: 24,
+        width: 6,
+        child: edge(
+          cursor: SystemMouseCursors.resizeLeftRight,
+          onDelta: (d) => resize(right: rect.right + d.dx),
+        ),
+      ),
+      Positioned(
+        left: 24,
+        right: 24,
+        bottom: 0,
+        height: 6,
+        child: edge(
+          cursor: SystemMouseCursors.resizeUpDown,
+          onDelta: (d) => resize(bottom: rect.bottom + d.dy),
+        ),
+      ),
+      Positioned(
+        left: 0,
+        bottom: 0,
+        width: 24,
+        height: 24,
+        child: edge(
+          cursor: SystemMouseCursors.resizeDownLeft,
+          onDelta: (d) => resize(left: rect.left + d.dx, bottom: rect.bottom + d.dy),
+          child: Transform.flip(
+            flipX: true,
+            child: const CustomPaint(painter: _ResizeGripPainter()),
+          ),
+        ),
+      ),
+      Positioned(
+        right: 0,
+        bottom: 0,
+        width: 24,
+        height: 24,
+        child: edge(
+          cursor: SystemMouseCursors.resizeDownRight,
+          onDelta: (d) => resize(right: rect.right + d.dx, bottom: rect.bottom + d.dy),
+          child: const CustomPaint(painter: _ResizeGripPainter()),
+        ),
+      ),
+    ];
+  }
 }
 
 /// Touch-first header for the full-screen presentation.
 ///
-/// It keeps the Terminal-style graphite chrome and the app's artwork, but uses
-/// 44 px targets instead of 12 px traffic lights. Swiping down anywhere on the
-/// header minimizes the app, matching the gesture people already use on their
-/// phones.
+/// It keeps the graphite chrome and the app's artwork, but uses 44 px targets
+/// instead of 12 px traffic lights. Swiping down on the header goes back to
+/// the home screen (minimize), matching the gesture people use on phones.
 class _MobileTitleBar extends StatelessWidget {
   const _MobileTitleBar({
     required this.window,
@@ -172,7 +230,7 @@ class _MobileTitleBar extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: focused
-                ? const [Color(0xFF333338), Color(0xFF26262A)]
+                ? const [Color(0xFF34343A), Color(0xFF27272C)]
                 : const [Color(0xFF2C2C31), Color(0xFF222226)],
           ),
           border: Border(
@@ -185,17 +243,17 @@ class _MobileTitleBar extends StatelessWidget {
         child: Row(
           children: [
             _MobileAction(
-              icon: Icons.close_rounded,
-              color: Sequoia.closeLight,
-              tooltip: 'Close',
-              onTap: _close,
+              icon: Icons.chevron_left_rounded,
+              color: Colors.white,
+              tooltip: 'Home',
+              onTap: _minimize,
             ),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  MacAppIcon(app: window.app, size: 16),
-                  const SizedBox(width: 7),
+                  MacAppIcon(app: window.app, size: 18),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       window.title,
@@ -203,7 +261,7 @@ class _MobileTitleBar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: focused ? MicroColors.text : MicroColors.subtle,
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.1,
                       ),
@@ -213,10 +271,10 @@ class _MobileTitleBar extends StatelessWidget {
               ),
             ),
             _MobileAction(
-              icon: Icons.keyboard_arrow_down_rounded,
-              color: Colors.white70,
-              tooltip: 'Minimize',
-              onTap: _minimize,
+              icon: Icons.close_rounded,
+              color: Sequoia.closeLight,
+              tooltip: 'Close',
+              onTap: _close,
             ),
           ],
         ),
@@ -243,19 +301,19 @@ class _MobileAction extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkResponse(
-        radius: 21,
+        radius: 22,
         onTap: onTap,
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Icon(icon, size: 20, color: color),
+          child: Icon(icon, size: 22, color: color),
         ),
       ),
     );
   }
 }
 
-class _TitleBar extends StatelessWidget {
+class _TitleBar extends StatefulWidget {
   const _TitleBar({
     required this.window,
     required this.desktop,
@@ -269,51 +327,115 @@ class _TitleBar extends StatelessWidget {
   final bool focused;
 
   @override
+  State<_TitleBar> createState() => _TitleBarState();
+}
+
+class _TitleBarState extends State<_TitleBar> {
+  static const double _edge = 6;
+
+  SnapZone? _zoneFor(Offset global) {
+    final screen = widget.screen;
+    if (global.dy <= widget.desktop.topReserve + 2) return SnapZone.maximize;
+    if (global.dx <= _edge) return SnapZone.left;
+    if (global.dx >= screen.width - _edge) return SnapZone.right;
+    return null;
+  }
+
+  void _onPanStart(DragStartDetails details) {
+    final desktop = widget.desktop;
+    desktop.beginInteraction(widget.window.id);
+    if (widget.window.maximized) {
+      // Dragging a zoomed window out of its zoom, like macOS.
+      desktop.toggleMaximize(widget.window.id, widget.screen);
+      desktop.beginInteraction(widget.window.id);
+    } else {
+      desktop.unsnap(widget.window.id, details.globalPosition);
+    }
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    final desktop = widget.desktop;
+    desktop.move(widget.window.id, details.delta, widget.screen);
+    desktop.setSnapZone(_zoneFor(details.globalPosition));
+  }
+
+  void _onPanEnd() {
+    final desktop = widget.desktop;
+    final zone = desktop.snapZone;
+    desktop.endInteraction();
+    if (zone != null) {
+      desktop.snap(widget.window.id, zone, widget.screen);
+    } else {
+      desktop.setSnapZone(null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final window = widget.window;
+    final desktop = widget.desktop;
+    final focused = widget.focused;
     return MouseRegion(
-      cursor: window.maximized
-          ? SystemMouseCursors.basic
-          : SystemMouseCursors.move,
+      cursor: SystemMouseCursors.basic,
       child: GestureDetector(
-        onDoubleTap: () => desktop.toggleMaximize(window.id, screen),
-        onPanUpdate: window.maximized
-            ? null
-            : (d) => desktop.move(window.id, d.delta, screen),
+        onDoubleTap: () => desktop.toggleMaximize(window.id, widget.screen),
+        onPanStart: _onPanStart,
+        onPanUpdate: _onPanUpdate,
+        onPanEnd: (_) => _onPanEnd(),
+        onPanCancel: _onPanEnd,
         child: Container(
           height: Sequoia.titleBarHeight,
           decoration: BoxDecoration(
-            color: focused
-                ? MicroColors.windowHeader
-                : Sequoia.toolbarTint.withValues(alpha: 0.92),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: focused
+                  ? const [Color(0xFF36363B), Color(0xFF2B2B2F)]
+                  : [
+                      Sequoia.toolbarTint.withValues(alpha: 0.96),
+                      Sequoia.toolbarTint.withValues(alpha: 0.92),
+                    ],
+            ),
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withValues(alpha: focused ? 0.05 : 0.03),
+                color: Colors.black.withValues(alpha: focused ? 0.45 : 0.3),
                 width: 0.8,
               ),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
           child: Row(
             children: [
               _TrafficLights(
                 focused: focused,
                 onClose: () => desktop.close(window.id),
                 onMinimize: () => desktop.minimize(window.id),
-                onZoom: () => desktop.toggleMaximize(window.id, screen),
+                onZoom: () => desktop.toggleMaximize(window.id, widget.screen),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  window.title,
-                  style: TextStyle(
-                    color: focused ? MicroColors.text : MicroColors.subtle,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    MacAppIcon(app: window.app, size: 16),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        window.title,
+                        style: TextStyle(
+                          color: focused ? MicroColors.text : MicroColors.subtle,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              MacAppIcon(app: window.app, size: 18),
+              // Balances the traffic lights so the title stays centred.
+              const SizedBox(width: 62),
             ],
           ),
         ),
@@ -322,7 +444,7 @@ class _TitleBar extends StatelessWidget {
   }
 }
 
-class _TrafficLights extends StatelessWidget {
+class _TrafficLights extends StatefulWidget {
   const _TrafficLights({
     required this.focused,
     required this.onClose,
@@ -336,86 +458,77 @@ class _TrafficLights extends StatelessWidget {
   final VoidCallback onZoom;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _Light(
-          color: focused ? Sequoia.closeLight : MicroColors.inactiveLight,
-          onTap: onClose,
-        ),
-        const SizedBox(width: Sequoia.trafficLightGap),
-        _Light(
-          color: focused ? Sequoia.miniLight : MicroColors.inactiveLight,
-          onTap: onMinimize,
-        ),
-        const SizedBox(width: Sequoia.trafficLightGap),
-        _Light(
-          color: focused ? Sequoia.zoomLight : MicroColors.inactiveLight,
-          onTap: onZoom,
-        ),
-      ],
-    );
-  }
+  State<_TrafficLights> createState() => _TrafficLightsState();
 }
 
-class _Light extends StatelessWidget {
-  const _Light({required this.color, required this.onTap});
-
-  final Color color;
-  final VoidCallback onTap;
+class _TrafficLightsState extends State<_TrafficLights> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Container(
-        width: Sequoia.trafficLightSize,
-        height: Sequoia.trafficLightSize,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: Colors.black.withValues(alpha: 0.15),
-            width: 0.5,
+    final active = widget.focused || _hover;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Light(
+            color: active ? Sequoia.closeLight : MicroColors.inactiveLight,
+            glyph: _hover ? Icons.close_rounded : null,
+            onTap: widget.onClose,
           ),
-        ),
+          const SizedBox(width: Sequoia.trafficLightGap),
+          _Light(
+            color: active ? Sequoia.miniLight : MicroColors.inactiveLight,
+            glyph: _hover ? Icons.remove_rounded : null,
+            onTap: widget.onMinimize,
+          ),
+          const SizedBox(width: Sequoia.trafficLightGap),
+          _Light(
+            color: active ? Sequoia.zoomLight : MicroColors.inactiveLight,
+            glyph: _hover ? Icons.unfold_more_rounded : null,
+            onTap: widget.onZoom,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A small, discoverable corner grip. The 24 px target is comfortable on a
-/// phone in Desktop mode and gives a physical-mouse user the familiar resize
-/// cursor on a tablet.
-class _ResizeGrip extends StatelessWidget {
-  const _ResizeGrip({
-    required this.cursor,
-    required this.onDelta,
-    this.flip = false,
-  });
+class _Light extends StatelessWidget {
+  const _Light({required this.color, required this.onTap, this.glyph});
 
-  final MouseCursor cursor;
-  final ValueChanged<Offset> onDelta;
-  final bool flip;
+  final Color color;
+  final IconData? glyph;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: cursor,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (details) => onDelta(details.delta),
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: Transform.flip(
-            flipX: flip,
-            child: CustomPaint(painter: const _ResizeGripPainter()),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      // A finger-sized hit area around the 12 px light.
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Container(
+          width: Sequoia.trafficLightSize,
+          height: Sequoia.trafficLightSize,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.black.withValues(alpha: 0.18),
+              width: 0.5,
+            ),
           ),
+          child: glyph == null
+              ? null
+              : Icon(glyph, size: 9, color: Colors.black.withValues(alpha: 0.6)),
         ),
       ),
     );
@@ -428,7 +541,7 @@ class _ResizeGripPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.30)
+      ..color = Colors.white.withValues(alpha: 0.28)
       ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
     final path = Path()
