@@ -9,6 +9,7 @@ import 'package:flutter_pty/flutter_pty.dart';
 
 import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
+import '../glass.dart';
 import '../mac_icons.dart';
 
 /// Finder-style browser for the real Linux guest filesystem and Android bind mounts.
@@ -422,6 +423,73 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
 
   @override
   Widget build(BuildContext context) {
+    // Wide windows get the macOS layout: a translucent sidebar of favourite
+    // locations beside the file browser. Narrow ones keep location chips.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 620;
+        if (!wide) return _browser(wide: false);
+        return Row(
+          children: [
+            SizedBox(width: 190, child: _sidebar()),
+            Container(width: 0.6, color: Colors.black.withValues(alpha: 0.45)),
+            Expanded(child: _browser(wide: true)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _sidebar() {
+    return Glass(
+      tint: const Color(0xC21E1E22),
+      rim: false,
+      sheen: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(8, 0, 8, 6),
+            child: Text(
+              'Favorites',
+              style: TextStyle(color: Color(0x99FFFFFF), fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final location in _locations)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Material(
+                color: _path == location.path ? Colors.white.withValues(alpha: 0.12) : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(7),
+                  onTap: () => _navigate(location.path),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    child: Row(
+                      children: [
+                        FinderItemIcon(kind: location.kind, size: 18),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            location.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: MicroColors.text, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _browser({required bool wide}) {
     return Column(
       children: [
         Container(
@@ -491,6 +559,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
             ),
           ),
         ),
+        if (!wide)
         SizedBox(
           height: 42,
           child: ListView(
