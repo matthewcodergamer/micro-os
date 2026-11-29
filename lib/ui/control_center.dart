@@ -602,7 +602,10 @@ class _SoundCardState extends State<_SoundCard> {
             child: Icon(icon, size: 19, color: Colors.white),
           ),
           Expanded(
-            child: SliderTheme(
+            // Slider needs a Material ancestor; the panel is glass.
+            child: Material(
+              type: MaterialType.transparency,
+              child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 6,
                 activeTrackColor: Colors.white,
@@ -616,6 +619,7 @@ class _SoundCardState extends State<_SoundCard> {
                 onChanged: _set,
                 semanticFormatterCallback: (v) => 'Sound ${(v * 100).round()}%',
               ),
+            ),
             ),
           ),
         ],

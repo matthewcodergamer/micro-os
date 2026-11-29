@@ -76,7 +76,9 @@ class _SpotlightOverlayState extends State<SpotlightOverlay> {
     final q = _query.trim().toLowerCase();
     final all = <_LauncherEntry>[
       for (final app in AppId.values) _LauncherEntry.native(app),
-      for (final app in kLinuxApps) _LauncherEntry.linux(app),
+      // Chrome is already here as the Browser; list it once.
+      for (final app in kLinuxApps)
+        if (app.id != 'chrome') _LauncherEntry.linux(app),
     ];
     if (q.isEmpty) return all;
     return all
@@ -289,7 +291,9 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
     final query = _search.text.trim().toLowerCase();
     final apps = <_LauncherEntry>[
       for (final app in AppId.values) _LauncherEntry.native(app),
-      for (final app in kLinuxApps) _LauncherEntry.linux(app),
+      // Chrome is already here as the Browser; list it once.
+      for (final app in kLinuxApps)
+        if (app.id != 'chrome') _LauncherEntry.linux(app),
     ]
         .where(
           (entry) =>
