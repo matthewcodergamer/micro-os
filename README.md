@@ -400,9 +400,17 @@ time from Control Center, the cloud (Misty) menu, or System Settings → Desktop
 
 | | Desktop | Mobile |
 |---|---|---|
-| Windows | Floating, movable, resizable; drag to the top edge to zoom, to the left/right edge to tile | Full screen with a thumb-sized header; swipe the header down or tap ‹ to go home |
+| Look | macOS: glass menu bar and Dock, desktop widgets, folders | iPhone: status bar, home screen with widgets, app grid, glass Dock |
+| Windows | Floating, movable, resizable; drag to the top edge to zoom, to the left/right edge to tile | Full screen with an iOS-style header; tap ‹ Home, swipe the header down, or swipe up on the home indicator to go home |
 | Input | An on-screen mouse cursor driven like a laptop trackpad | Direct touch |
-| Home | Widgets plus Home / Projects / Downloads / Phone folders | App grid with the Dock always visible |
+| Home | Widgets plus Home / Projects / Downloads / Phone folders | Misty apps on page one, Linux apps on page two, Search pill above the Dock |
+
+**Look and feel:** the menu bar, Dock, widgets, Launchpad, Spotlight, Control
+Center and lock screen are frosted glass. The glass is painted from a
+pre-blurred copy of the wallpaper (`assets/wallpapers/blur/`) instead of a live
+blur, so it is free on 4 GB phones and never blanks the Linux display.
+Misty's own apps use simple flat icons (`tool/design/`); Chrome, GIMP, VLC and
+the other Linux apps keep their real icons.
 
 **Trackpad gestures (Desktop):** one finger moves the pointer · tap = click ·
 double tap = double-click · tap, then touch again and move = drag · touch and
