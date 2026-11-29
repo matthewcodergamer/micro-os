@@ -10,6 +10,7 @@ class LinuxApp {
     required this.subtitle,
     required this.command,
     required this.iconAsset,
+    this.shortName,
   });
 
   /// Stable identifier used by settings and desktop shortcuts.
@@ -22,6 +23,11 @@ class LinuxApp {
 
   /// Bundled 256px PNG artwork extracted from the application's real icon.
   final String iconAsset;
+
+  /// Name for tight grids (Launchpad, home screen) when [title] is long.
+  final String? shortName;
+
+  String get shortTitle => shortName ?? title;
 }
 
 const List<LinuxApp> kLinuxApps = <LinuxApp>[
@@ -77,6 +83,7 @@ const List<LinuxApp> kLinuxApps = <LinuxApp>[
   LinuxApp(
     id: 'writer',
     title: 'LibreOffice Writer',
+    shortName: 'Writer',
     subtitle: 'Documents',
     command: 'libreoffice --writer',
     iconAsset: 'assets/icons/linux/writer.png',
@@ -84,6 +91,7 @@ const List<LinuxApp> kLinuxApps = <LinuxApp>[
   LinuxApp(
     id: 'calc',
     title: 'LibreOffice Calc',
+    shortName: 'Calc',
     subtitle: 'Spreadsheets',
     command: 'libreoffice --calc',
     iconAsset: 'assets/icons/linux/calc.png',

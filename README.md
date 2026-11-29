@@ -393,6 +393,39 @@ The UI and the Linux guest are deliberately separated: `lib/` is pure Flutter,
 
 ---
 
+## Using Misty OS
+
+On first unlock Misty asks how you want to use it. You can switch at any
+time from Control Center, the cloud (Misty) menu, or System Settings → Desktop.
+
+| | Desktop | Mobile |
+|---|---|---|
+| Windows | Floating, movable, resizable; drag to the top edge to zoom, to the left/right edge to tile | Full screen with a thumb-sized header; swipe the header down or tap ‹ to go home |
+| Input | An on-screen mouse cursor driven like a laptop trackpad | Direct touch |
+| Home | Widgets plus Home / Projects / Downloads / Phone folders | App grid with the Dock always visible |
+
+**Trackpad gestures (Desktop):** one finger moves the pointer · tap = click ·
+double tap = double-click · tap, then touch again and move = drag · touch and
+hold then lift = right-click (hold then move = drag) · two-finger tap =
+right-click · two-finger drag = scroll · three-finger tap = keyboard. The same
+cursor drives the Linux desktop and Chromium. A Bluetooth/USB mouse and
+keyboard work as usual.
+
+**Linux desktop and browser:** the X11 screen is resized live to the shape of
+its window (rotation, split screen, Desktop vs Mobile), so Chromium is never a
+letterboxed 1280×720 strip. Text size: System Settings → Desktop → Linux
+display.
+
+**AI Hub:** one-tap install, update and run for OpenCode, Claude Code, Codex
+CLI and Gemini CLI. Every run is its own session tab, started in the project
+folder picked in the toolbar.
+
+**Screenshots:** the `UI preview` workflow renders the shell at phone,
+landscape and tablet sizes on every branch push and publishes the PNGs to the
+`ci/ui-screenshots` branch (`flutter test test_screens/` locally).
+
+---
+
 ## Alpha status and Known Limitations
 
 Misty OS is an early alpha, not a finished or production-ready operating

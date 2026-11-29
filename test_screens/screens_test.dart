@@ -16,6 +16,8 @@ void main() {
   late Directory rootfs;
 
   setUpAll(() async {
+    // test_screens/ is a test directory the analyzer does not recognise.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await loadAppFonts();
     rootfs = createPreviewRootfs();

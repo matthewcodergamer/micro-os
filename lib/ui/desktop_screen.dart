@@ -11,7 +11,6 @@ import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
 import '../services/settings_store.dart';
-import '../state/desktop_state.dart';
 import 'apps/ai_hub_app.dart';
 import 'apps/calculator_app.dart';
 import 'apps/desktop_session_app.dart';
@@ -29,6 +28,10 @@ import 'spotlight.dart';
 import 'status_bar.dart';
 import 'wallpaper.dart';
 import 'window_frame.dart';
+
+/// Height of the strip that holds the home-indicator pill when the Dock
+/// is tucked away.
+const double _kIndicatorBand = 16;
 
 /// The desktop: wallpaper, home layer (widgets, folders or the mobile home
 /// screen), window layer, menu bar, Dock, Spotlight, Launchpad, Control
@@ -219,9 +222,14 @@ class _DesktopScreenState extends State<DesktopScreen>
         final dockBottom = math.max(insets.bottom, gestureBottom);
         final dockMetrics = DockMetrics.of(size);
         final mobile = resolveMobileShell(settings.shellMode, size);
+        // A landscape phone is ~400dp tall: in Automatic mode the Desktop
+        // experience cannot spare ~80dp for a reserved Dock there, so it
+        // tucks away over windows and slides up on demand instead.
         final dockAutoHides = settings.dockVisibilityMode.shouldAutoHide(
-          desktopMode: !mobile,
-        );
+              desktopMode: !mobile,
+            ) ||
+            (settings.dockVisibilityMode == DockVisibilityMode.automatic &&
+                size.height < 480);
         final focusedWindow = desktop.focused;
         final onHome = focusedWindow == null;
         final fullScreenApp =
@@ -238,7 +246,11 @@ class _DesktopScreenState extends State<DesktopScreen>
         // A visible desktop Dock reserves space so windows never sit
         // underneath it. Full-screen and mobile apps own the whole screen.
         final reserveForDock = !mobile && !fullScreenApp && !dockAutoHides;
-        final bottomReserve = reserveForDock ? dockMetrics.reserved : 0.0;
+        // Without a reserved Dock, the slim home-indicator pill gets a band
+        // of its own above the gesture strip, so it never sits on an app's
+        // bottom controls (the terminal key row, Calculator's 0 key).
+        final bottomReserve =
+            reserveForDock ? dockMetrics.reserved : _kIndicatorBand;
         final bottom = math.max(0.0, dockBottom + bottomReserve);
 
         // Sync geometry
@@ -271,13 +283,23 @@ class _DesktopScreenState extends State<DesktopScreen>
         return Stack(
           fit: StackFit.expand,
           children: [
+            // Every layer of this Stack carries a key. Without them, opening
+            // an app inserted a window and the home-indicator pill, Flutter
+            // matched the unkeyed layers by position, and the menu bar and
+            // Dock were torn down and rebuilt (losing the Dock's animation
+            // state) on every focus change.
+            //
             // Wallpaper always edge-to-edge
-            RepaintBoundary(child: Wallpaper(asset: settings.wallpaperAsset)),
+            RepaintBoundary(
+              key: const ValueKey<String>('wallpaper'),
+              child: Wallpaper(asset: settings.wallpaperAsset),
+            ),
 
             // Home layer: desktop widgets and folders, or the mobile home
             // screen. Right-click / long-press opens the desktop menu.
             if (unlocked)
               Positioned.fill(
+                key: const ValueKey<String>('home'),
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onSecondaryTapUp: (d) => _desktopMenu(d.globalPosition, settings),
@@ -302,6 +324,7 @@ class _DesktopScreenState extends State<DesktopScreen>
             // Edge-snap preview while a window is dragged to a screen edge.
             if (snapZone != null)
               Positioned.fromRect(
+                key: const ValueKey<String>('snap-preview'),
                 rect: desktop.snapRect(snapZone, area).deflate(6),
                 child: IgnorePointer(
                   child: Container(
@@ -343,6 +366,7 @@ class _DesktopScreenState extends State<DesktopScreen>
             if (unlocked) ...[
               // Menu bar
               Positioned(
+                key: const ValueKey<String>('menu-bar'),
                 top: 0,
                 left: 0,
                 right: 0,
@@ -368,6 +392,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                 ),
               ),
               Positioned(
+                key: const ValueKey<String>('dock'),
                 left: 0,
                 right: 0,
                 bottom: dockBottom,
@@ -380,10 +405,13 @@ class _DesktopScreenState extends State<DesktopScreen>
               ),
               if (hideDock)
                 Positioned(
+                  key: const ValueKey<String>('dock-pill'),
                   left: size.width * 0.25,
                   right: size.width * 0.25,
-                  bottom: dockBottom,
-                  height: 26,
+                  // The target spans the pill's band and the gesture strip
+                  // below it (taps there still reach the app).
+                  bottom: 0,
+                  height: dockBottom + _kIndicatorBand,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _revealDock,
@@ -393,11 +421,11 @@ class _DesktopScreenState extends State<DesktopScreen>
                     },
                     // A slim pill instead of a bar across the content.
                     child: Align(
-                      alignment: Alignment.bottomCenter,
+                      alignment: Alignment.topCenter,
                       child: Container(
                         width: 54,
                         height: 4,
-                        margin: const EdgeInsets.only(bottom: 5),
+                        margin: const EdgeInsets.only(top: (_kIndicatorBand - 4) / 2),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.42),
                           borderRadius: BorderRadius.circular(3),
@@ -408,6 +436,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                 ),
               if (_spotlight)
                 _animateOverlay(
+                  'spotlight',
                   SpotlightOverlay(
                     topPadding: top,
                     onClose: () => setState(() => _spotlight = false),
@@ -420,6 +449,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                 ),
               if (_launchpad)
                 _animateOverlay(
+                  'launchpad',
                   LaunchpadOverlay(
                     topPadding: top,
                     onClose: () => setState(() => _launchpad = false),
@@ -432,6 +462,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                 ),
               if (_control)
                 _animateOverlay(
+                  'control-center',
                   ControlCenterOverlay(
                     topPadding: top,
                     onClose: () => setState(() => _control = false),
@@ -449,6 +480,7 @@ class _DesktopScreenState extends State<DesktopScreen>
               // First run: Desktop or Mobile?
               if (!settings.experienceChosen)
                 Positioned.fill(
+                  key: const ValueKey<String>('experience-chooser'),
                   child: ExperienceChooser(
                     onChoose: (experience) => settings.applyExperience(experience),
                   ),
@@ -457,6 +489,7 @@ class _DesktopScreenState extends State<DesktopScreen>
             // The installer fades away as soon as the rootfs is ready. The
             // login screen or desktop is already mounted underneath it.
             Positioned.fill(
+              key: const ValueKey<String>('installer-layer'),
               child: IgnorePointer(
                 ignoring: unlocked,
                 child: AnimatedSwitcher(
@@ -550,8 +583,9 @@ class _DesktopScreenState extends State<DesktopScreen>
     );
   }
 
-  Widget _animateOverlay(Widget child) {
+  Widget _animateOverlay(String id, Widget child) {
     return TweenAnimationBuilder<double>(
+      key: ValueKey<String>(id),
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,

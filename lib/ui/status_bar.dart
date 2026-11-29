@@ -98,90 +98,109 @@ class _StatusBarState extends State<StatusBar> {
         ),
         child: Row(
           children: [
-            _MenuButton(
-              tooltip: 'Misty menu',
-              child: const Icon(Icons.cloud_rounded, size: 17, color: Colors.white),
-              items: () => [
-                _item('About Misty OS', () => widget.onOpenApp?.call(AppId.settings)),
-                _item('System Settings…', () => widget.onOpenApp?.call(AppId.settings)),
-                const PopupMenuDivider(),
-                _header('Experience'),
-                for (final experience in Experience.values)
-                  CheckedPopupMenuItem<void>(
-                    checked: settings.experience == experience,
-                    onTap: () => settings.applyExperience(experience),
-                    child: Text('${experience.title}  ·  ${experience.tagline}'),
+            // The menus shrink (the app name ellipsizes) before the status
+            // items do, so a 360dp phone never overflows the bar.
+            Expanded(
+              child: Row(
+                children: [
+                  _MenuButton(
+                    tooltip: 'Misty menu',
+                    child: const Icon(Icons.cloud_rounded, size: 17, color: Colors.white),
+                    items: () => [
+                      _item('About Misty OS', () => widget.onOpenApp?.call(AppId.settings)),
+                      _item('System Settings…', () => widget.onOpenApp?.call(AppId.settings)),
+                      const PopupMenuDivider(),
+                      _header('Experience'),
+                      for (final experience in Experience.values)
+                        CheckedPopupMenuItem<void>(
+                          checked: settings.experience == experience,
+                          onTap: () => settings.applyExperience(experience),
+                          child: Text('${experience.title}  ·  ${experience.tagline}'),
+                        ),
+                      CheckedPopupMenuItem<void>(
+                        checked: settings.cursorMode,
+                        onTap: () => settings.setCursorMode(!settings.cursorMode),
+                        child: const Text('Trackpad cursor'),
+                      ),
+                      const PopupMenuDivider(),
+                      _item('Launchpad', widget.onLaunchpad),
+                      _item('Lock Screen', widget.onLock),
+                    ],
                   ),
-                CheckedPopupMenuItem<void>(
-                  checked: settings.cursorMode,
-                  onTap: () => settings.setCursorMode(!settings.cursorMode),
-                  child: const Text('Trackpad cursor'),
-                ),
-                const PopupMenuDivider(),
-                _item('Launchpad', widget.onLaunchpad),
-                _item('Lock Screen', widget.onLock),
-              ],
-            ),
-            _MenuButton(
-              tooltip: '$appName menu',
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 180 : 140),
-                child: Text(
-                  appName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-              ),
-              items: () => [
-                _item('About $appName', () => widget.onOpenApp?.call(AppId.settings)),
-                const PopupMenuDivider(),
-                _item(
-                  'Hide $appName',
-                  focused == null ? null : () => desktop.minimize(focused.id),
-                ),
-                _item(
-                  'Quit $appName',
-                  focused == null
-                      ? null
-                      : () {
-                          for (final w in [...desktop.windows]) {
-                            if (w.app == focused.app) desktop.close(w.id);
-                          }
-                        },
-                ),
-              ],
-            ),
-            if (wide) ...[
-              _MenuButton(
-                tooltip: 'File',
-                child: const _MenuLabel('File'),
-                items: () => [
-                  _item(
-                    'New Window',
-                    () => desktop.open(focused?.app ?? AppId.files, newWindow: true),
+                  Flexible(
+                    child: _MenuButton(
+                      tooltip: '$appName menu',
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: wide ? 180 : 140),
+                        child: Text(
+                          appName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      items: () => [
+                        _item('About $appName', () => widget.onOpenApp?.call(AppId.settings)),
+                        const PopupMenuDivider(),
+                        _item(
+                          'Hide $appName',
+                          focused == null ? null : () => desktop.minimize(focused.id),
+                        ),
+                        _item(
+                          'Quit $appName',
+                          focused == null
+                              ? null
+                              : () {
+                                  for (final w in [...desktop.windows]) {
+                                    if (w.app == focused.app) desktop.close(w.id);
+                                  }
+                                },
+                        ),
+                      ],
+                    ),
                   ),
-                  _item('New Terminal Window', () => desktop.open(AppId.terminal, newWindow: true)),
-                  _item('New Note', () => desktop.open(AppId.notes)),
-                  const PopupMenuDivider(),
-                  _item('Close Window', focused == null ? null : () => desktop.close(focused.id)),
+                  if (wide) ...[
+                    _MenuButton(
+                      tooltip: 'File',
+                      child: const _MenuLabel('File'),
+                      items: () => [
+                        _item(
+                          'New Window',
+                          () => desktop.open(focused?.app ?? AppId.files, newWindow: true),
+                        ),
+                        _item('New Terminal Window', () => desktop.open(AppId.terminal, newWindow: true)),
+                        _item('New Note', () => desktop.open(AppId.notes)),
+                        const PopupMenuDivider(),
+                        _item('Close Window', focused == null ? null : () => desktop.close(focused.id)),
+                      ],
+                    ),
+                    _MenuButton(
+                      tooltip: 'Window',
+                      child: const _MenuLabel('Window'),
+                      items: () => _windowMenu(desktop, focused, screen),
+                    ),
+                  ],
                 ],
               ),
-              _MenuButton(
-                tooltip: 'Window',
-                child: const _MenuLabel('Window'),
-                items: () => _windowMenu(desktop, focused, screen),
-              ),
-            ],
-            const Spacer(),
-            _NetworkAndBattery(stats: scope.stats),
+            ),
+            _NetworkAndBattery(stats: scope.stats, showPercent: screen.width >= 380),
             _StatusIcon(icon: Icons.search_rounded, tooltip: 'Spotlight', onTap: widget.onSpotlight),
-            _StatusIcon(icon: Icons.apps_rounded, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
+            // Launchpad also lives in the Dock; phones keep the bar uncluttered.
+            if (screen.width >= 560)
+              _StatusIcon(icon: Icons.apps_rounded, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
             _StatusIcon(icon: Icons.tune_rounded, tooltip: 'Control Center', onTap: widget.onControlCenter),
             const SizedBox(width: 6),
             Text(
-              menuBarDate(_now, compact: !wide),
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+              // Phones show the time like iOS; wider screens add the day/date.
+              screen.width < 520 ? lockTime(_now) : menuBarDate(_now, compact: !wide),
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ],
         ),
@@ -295,9 +314,10 @@ class _StatusIcon extends StatelessWidget {
 
 /// Wi-Fi and battery, like the right side of the macOS menu bar.
 class _NetworkAndBattery extends StatelessWidget {
-  const _NetworkAndBattery({required this.stats});
+  const _NetworkAndBattery({required this.stats, this.showPercent = true});
 
   final SystemStats stats;
+  final bool showPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -317,11 +337,14 @@ class _NetworkAndBattery extends StatelessWidget {
                 color: online ? Colors.white : Colors.white54,
               ),
               if (level > 0) ...[
-                const SizedBox(width: 8),
-                Text(
-                  '$level%',
-                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
-                ),
+                if (showPercent) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '$level%',
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
+                  ),
+                ] else
+                  const SizedBox(width: 6),
                 const SizedBox(width: 3),
                 _BatteryGlyph(level: level, charging: stats.charging),
               ],

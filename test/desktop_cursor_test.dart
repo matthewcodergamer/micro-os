@@ -83,7 +83,13 @@ void main() {
       ..moveTo(const Offset(150, 150));
     engine = TouchpadEngine(
       cursor: cursor,
-      dispatch: tester.binding.handlePointerEvent,
+      // Events handed straight to handlePointerEvent count as "device" input,
+      // which the test binding drops; synthetic pointer events must be
+      // tagged as test input to reach the widgets.
+      dispatch: (event) => tester.binding.handlePointerEventForSource(
+        event,
+        source: TestBindingEventSource.test,
+      ),
     );
   }
 

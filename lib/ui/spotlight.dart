@@ -27,6 +27,9 @@ class _LauncherEntry {
   String get label =>
       native != null && !isAppAvailable(native!) ? '$title · soon' : title;
 
+  /// Shorter names for the Launchpad grid ("Settings", "Writer").
+  String get gridLabel => native?.shortTitle ?? linux!.shortTitle;
+
   Widget icon(double size) {
     final linuxApp = linux;
     if (linuxApp != null) {
@@ -431,7 +434,7 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
                                         ),
                                         const SizedBox(height: 9),
                                         Text(
-                                          entry.label,
+                                          entry.gridLabel,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           textAlign: TextAlign.center,

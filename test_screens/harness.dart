@@ -12,7 +12,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -363,7 +362,13 @@ Future<void> recordingErrors(
   final errors = <String>[];
   final original = FlutterError.onError;
   FlutterError.onError = (details) {
-    errors.add(details.exceptionAsString().split('\n').first);
+    final summary = details.exceptionAsString().split('\n').first;
+    // Point at the widget that caused it ("lib/ui/status_bar.dart:104:15")
+    // so a report is actionable without re-running locally.
+    final location = RegExp(r'file:///\S*?/((?:lib|test_screens)/[^\s:]+:\d+:\d+)')
+        .firstMatch(details.toString())
+        ?.group(1);
+    errors.add(location == null ? summary : '$summary  ($location)');
   };
   try {
     await body();

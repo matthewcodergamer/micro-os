@@ -14,7 +14,8 @@ class MicroColors {
   static const accent = Color(0xFF0A84FF);
   static const panel = Color(0xCC1C1C1E);
   static const panelSolid = Color(0xFF1E1E21);
-  static const windowBody = Color(0xF21E1E21);
+  // Opaque: a 5% see-through body let the home screen ghost through apps.
+  static const windowBody = Color(0xFF1E1E21);
   static const windowHeader = Color(0xFF2B2B2F);
   static const sidebar = Color(0xFF28282C);
   static const border = Color(0x33FFFFFF);

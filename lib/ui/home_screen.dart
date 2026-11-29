@@ -548,20 +548,28 @@ class _MobileHome extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 700 ? 6 : (width >= 520 ? 5 : 4);
         final landscape = constraints.maxWidth > constraints.maxHeight;
-        final iconSize = math.min(64.0, (width - 32) / columns * 0.62);
+        // Landscape phones are short: every Misty app fits on one row of
+        // compact cells, and the Linux shelf follows right below it instead
+        // of hiding behind the Dock.
+        final columns = landscape
+            ? math.max(5, math.min(10, width ~/ 112))
+            : width >= 700
+                ? 6
+                : (width >= 520 ? 5 : 4);
+        final iconSize =
+            math.min(landscape ? 54.0 : 64.0, (width - 32) / columns * 0.62);
         final linuxApps = kLinuxApps.take(columns * 2 - 1).toList();
         Widget grid(List<Widget> children) => GridView.count(
               crossAxisCount: columns,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.86,
+              mainAxisSpacing: landscape ? 4 : 10,
+              childAspectRatio: landscape ? 1.08 : 0.86,
               children: children,
             );
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+          padding: EdgeInsets.fromLTRB(16, landscape ? 10 : 18, 16, 16),
           children: [
             if (!landscape) ...[
               const _ClockWidget(large: true),
@@ -583,7 +591,7 @@ class _MobileHome extends StatelessWidget {
               child: grid([
                 for (final app in linuxApps)
                   _HomeIcon(
-                    label: app.title,
+                    label: app.shortTitle,
                     icon: LinuxAppIcon(app: app, size: iconSize * 0.86),
                     onTap: () => onOpenLinux(app),
                   ),
