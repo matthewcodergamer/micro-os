@@ -55,6 +55,7 @@ class TerminalTabsApp extends StatefulWidget {
     this.emptyBuilder,
     this.tabTitle = 'bash',
     this.hideSingleTab = false,
+    this.keysOnlyWithKeyboard = false,
   });
 
   final LinuxRuntime runtime;
@@ -77,6 +78,11 @@ class TerminalTabsApp extends StatefulWidget {
   /// Hide the tab bar while only one tab is open, like Terminal.app. A
   /// "New Tab" key in the accessory row still opens more.
   final bool hideSingleTab;
+
+  /// Desktop experience: show the accessory key row only while the on-screen
+  /// keyboard is up, so the window is plain Terminal.app otherwise. Right-
+  /// click still offers New Tab, Copy and Paste.
+  final bool keysOnlyWithKeyboard;
 
   @override
   State<TerminalTabsApp> createState() => _TerminalTabsAppState();
@@ -238,9 +244,13 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     _selectionMenuTimer?.cancel();
   }
 
-  Future<void> _showTerminalSelectionMenu(Offset globalPosition, _Tab tab) async {
+  Future<void> _showTerminalSelectionMenu(
+    Offset globalPosition,
+    _Tab tab, {
+    bool contextMenu = false,
+  }) async {
     final selection = tab.controller.selection;
-    if (selection == null || !mounted) return;
+    if ((selection == null && !contextMenu) || !mounted) return;
 
     final screen = MediaQuery.sizeOf(context);
     final action = await showMenu<_TerminalMenuAction>(
@@ -252,6 +262,17 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         screen.height - globalPosition.dy,
       ),
       items: [
+        if (contextMenu)
+          const PopupMenuItem(
+            value: _TerminalMenuAction.newTab,
+            child: Row(
+              children: [
+                Icon(Icons.add_rounded, size: 18),
+                SizedBox(width: 10),
+                Text('New Tab'),
+              ],
+            ),
+          ),
         const PopupMenuItem(
           value: _TerminalMenuAction.copy,
           child: Row(
@@ -276,7 +297,9 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     );
 
     if (!mounted || action == null) return;
-    if (action == _TerminalMenuAction.copy) {
+    if (action == _TerminalMenuAction.newTab) {
+      _addTab();
+    } else if (action == _TerminalMenuAction.copy) {
       await _copyTab(tab);
     } else if (action == _TerminalMenuAction.paste) {
       await _pasteTab(tab);
@@ -654,6 +677,14 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               focusNode: tab.focusNode,
                               scrollController: tab.scrollController,
                               theme: profile.toXterm(),
+                              // Right-click (mouse, trackpad two-finger tap
+                              // or the desktop cursor) opens the context menu.
+                              onSecondaryTapUp: (details, _) =>
+                                  _showTerminalSelectionMenu(
+                                    details.globalPosition,
+                                    tab,
+                                    contextMenu: true,
+                                  ),
                               cursorType: TerminalCursorType.block,
                               alwaysShowCursor: true,
                               textStyle: TerminalStyle(
@@ -671,6 +702,8 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                 ),
               ),
             ),
+            if (!widget.keysOnlyWithKeyboard ||
+                MediaQuery.viewInsetsOf(context).bottom > 0)
             _TerminalKeyBar(
               light: light,
               onNewTab: showTabs ? null : _addTab,
@@ -688,7 +721,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   }
 }
 
-enum _TerminalMenuAction { copy, paste }
+enum _TerminalMenuAction { newTab, copy, paste }
 
 /// Always-visible accessory row. xterm's gestures handle long-press and drag
 /// selection, but on a phone the copy affordance and scrollback must be

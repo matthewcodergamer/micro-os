@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/macos_design.dart';
 import '../core/shell_mode.dart';
+import '../services/desktop_audio.dart';
 import '../services/linux_runtime.dart';
 import '../services/settings_store.dart';
 import '../services/system_stats.dart';
@@ -126,6 +127,10 @@ class ControlCenterOverlay extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 15),
+                const _SectionLabel('Sound'),
+                const SizedBox(height: 7),
+                const _SoundCard(),
                 if (settings != null) ...[
                   const SizedBox(height: 15),
                   const _SectionLabel('Experience'),
@@ -549,6 +554,70 @@ class _QuickTile extends StatelessWidget {
                 decoration: TextDecoration.none,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// macOS-style Sound slider for everything the Linux side plays (YouTube in
+/// the browser, VLC, music). The phone's volume keys still set the overall
+/// level; this is the Linux output's own level on top of it.
+class _SoundCard extends StatefulWidget {
+  const _SoundCard();
+
+  @override
+  State<_SoundCard> createState() => _SoundCardState();
+}
+
+class _SoundCardState extends State<_SoundCard> {
+  double _value = DesktopAudio.volume;
+
+  void _set(double value) {
+    setState(() => _value = value);
+    DesktopAudio.setVolume(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = _value <= 0.001
+        ? Icons.volume_off_rounded
+        : _value < 0.5
+            ? Icons.volume_down_rounded
+            : Icons.volume_up_rounded;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.075),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _set(_value <= 0.001 ? 1 : 0),
+            child: Icon(icon, size: 19, color: Colors.white),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 6,
+                activeTrackColor: Colors.white,
+                inactiveTrackColor: Colors.white.withValues(alpha: 0.18),
+                thumbColor: Colors.white,
+                overlayShape: SliderComponentShape.noOverlay,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+              ),
+              child: Slider(
+                value: _value,
+                onChanged: _set,
+                semanticFormatterCallback: (v) => 'Sound ${(v * 100).round()}%',
+              ),
+            ),
+          ),
         ],
       ),
     );

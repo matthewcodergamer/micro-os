@@ -409,7 +409,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                   screen: size,
                   mobile: mobile,
                   light: _lightWindow(window, settings),
-                  child: _contentFor(window, scope),
+                  child: _contentFor(window, scope, mobile: mobile),
                 ),
 
             if (unlocked) ...[
@@ -696,7 +696,7 @@ class _DesktopScreenState extends State<DesktopScreen>
     );
   }
 
-  Widget _contentFor(ManagedWindow window, AppScope scope) {
+  Widget _contentFor(ManagedWindow window, AppScope scope, {required bool mobile}) {
     switch (window.app) {
       case AppId.terminal:
       case AppId.opencode:
@@ -712,6 +712,7 @@ class _DesktopScreenState extends State<DesktopScreen>
           // Like Terminal.app: no tab bar until a second tab is opened, and a
           // login shell titled "-bash".
           hideSingleTab: true,
+          keysOnlyWithKeyboard: !mobile,
           tabTitle: agent?.command ?? '-bash',
           onTitle: (t) => scope.desktop.setTitle(window.id, t),
         );
