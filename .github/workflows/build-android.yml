@@ -136,6 +136,8 @@ jobs:
           grep -qxE '(\./)?usr/local/bin/microos-browse' /tmp/rootfs-archive.list
           grep -qxE '(\./)?usr/local/bin/microos-jar' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/.opencode/bin/opencode' /tmp/rootfs-archive.list
+          grep -qxE '(\./)?(root/\.local/bin|usr/bin|usr/local/bin)/claude' /tmp/rootfs-archive.list
+          grep -qxE '(\./)?usr/local/share/microos/extensions/github/manifest\.json' /tmp/rootfs-archive.list
           grep -q 'home/microos-browser' /tmp/rootfs-archive.list
           grep -qxE '(\./)?usr/bin/qbittorrent-nox' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/.microos/start-torrent.sh' /tmp/rootfs-archive.list
@@ -152,6 +154,66 @@ jobs:
             assets/rootfs/rootfs.tar.size
           if-no-files-found: error
           retention-days: 2
+
+  smoke:
+    # Starts real apps from the image just built (OpenCode, Claude Code,
+    # Chromium with the GitHub extension, YouTube, Blender) on a native ARM64
+    # runner and keeps screenshots. Same binaries as the APK's Linux; not a
+    # phone test. Runs beside the APK build and never blocks it.
+    name: Screenshots from the Linux image
+    runs-on: ${{ vars.MICROOS_ARM_RUNNER || 'ubuntu-24.04-arm' }}
+    needs: rootfs
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the ARM64 rootfs
+        uses: actions/download-artifact@v4
+        with:
+          name: MistyOS-rootfs-arm64
+          path: assets/rootfs
+
+      - name: Import the rootfs as a container image
+        run: |
+          sudo apt-get install -y -qq zstd >/dev/null
+          zstd -dc assets/rootfs/rootfs.tar.zst | docker import - misty-rootfs:smoke
+          rm -f assets/rootfs/rootfs.tar.zst
+
+      - name: Run apps and take screenshots
+        run: |
+          mkdir -p smoke
+          docker run --rm --platform linux/arm64 --shm-size=1g \
+            -v "$PWD/tool/smoke_screenshots.sh:/smoke.sh:ro" \
+            -v "$PWD/smoke:/out" \
+            misty-rootfs:smoke /bin/bash /smoke.sh
+          ls -la smoke
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MistyOS-linux-screenshots
+          path: smoke/
+          retention-days: 30
+
+      - name: Publish screenshots
+        if: always() && github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/linux-screenshots"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          sudo cp -r smoke/. "$OUT/" && sudo chown -R "$(id -u)" "$OUT"
+          echo "source_sha=$GITHUB_SHA run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$OUT/SOURCE.txt"
+          cd "$OUT"
+          git init -q
+          git checkout -q -b ci/linux-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Linux image screenshots for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/linux-screenshots
 
   apk:
     # Flutter's Android SDK build runs on x64; output remains arm64-v8a.
@@ -205,6 +267,8 @@ jobs:
           grep -qxE '(\./)?usr/local/bin/microos-browse' /tmp/rootfs-archive.list
           grep -qxE '(\./)?usr/local/bin/microos-jar' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/.opencode/bin/opencode' /tmp/rootfs-archive.list
+          grep -qxE '(\./)?(root/\.local/bin|usr/bin|usr/local/bin)/claude' /tmp/rootfs-archive.list
+          grep -qxE '(\./)?usr/local/share/microos/extensions/github/manifest\.json' /tmp/rootfs-archive.list
           grep -q 'home/microos-browser' /tmp/rootfs-archive.list
           ls -lh assets/rootfs/rootfs.tar.zst
           sha256sum assets/rootfs/rootfs.tar.zst

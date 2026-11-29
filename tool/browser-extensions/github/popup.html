@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GitHub</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/32.png" alt="" width="22" height="22">
+    <h1>GitHub</h1>
+  </header>
+
+  <form id="search" autocomplete="off">
+    <input id="query" type="search" placeholder="Search GitHub" aria-label="Search GitHub" autofocus>
+    <select id="scope" aria-label="Search in">
+      <option value="repositories">Repos</option>
+      <option value="code">Code</option>
+      <option value="issues">Issues</option>
+      <option value="users">People</option>
+    </select>
+  </form>
+
+  <section id="repo" hidden>
+    <div class="repo-title">
+      <span class="label">This repository</span>
+      <strong id="repo-name"></strong>
+    </div>
+    <button id="clone" class="primary" type="button">Copy clone command</button>
+    <p id="clone-hint" class="hint">Paste it into Terminal to download the repository.</p>
+    <nav class="chips">
+      <a data-repo-path="">Code</a>
+      <a data-repo-path="/issues">Issues</a>
+      <a data-repo-path="/pulls">Pull requests</a>
+      <a data-repo-path="/actions">Actions</a>
+      <a data-repo-path="/releases">Releases</a>
+      <a id="dev" data-dev>github.dev</a>
+    </nav>
+  </section>
+
+  <nav class="list">
+    <a data-url="https://github.com/">Home</a>
+    <a data-url="https://github.com/notifications">Notifications</a>
+    <a data-url="https://github.com/pulls">Pull requests</a>
+    <a data-url="https://github.com/issues">Issues</a>
+    <a data-url="https://github.com/stars">Stars</a>
+    <a data-url="https://github.com/new">New repository</a>
+    <a data-url="https://github.com/matthewcodergamer/micro-os">Misty OS on GitHub</a>
+  </nav>
+
+  <script src="popup.js"></script>
+</body>
+</html>

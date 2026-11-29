@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  --text: #1f2328;
+  --muted: #59636e;
+  --line: #d1d9e0;
+  --fill: #f6f8fa;
+  --accent: #0969da;
+  --green: #1f883d;
+}
+* { box-sizing: border-box; }
+body {
+  width: 340px;
+  margin: 0;
+  padding: 14px;
+  font: 13px/1.4 -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: #fff;
+}
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+h1 { margin: 0; font-size: 16px; font-weight: 600; }
+form { display: flex; gap: 6px; margin-bottom: 12px; }
+input, select {
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--fill);
+  height: 32px;
+}
+input { flex: 1; padding: 0 10px; min-width: 0; }
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: #fff; }
+select { padding: 0 6px; }
+#repo {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+.repo-title { display: flex; flex-direction: column; margin-bottom: 8px; }
+.label { color: var(--muted); font-size: 12px; }
+#repo-name { font-size: 14px; word-break: break-all; }
+button.primary {
+  width: 100%;
+  height: 32px;
+  border: 1px solid rgba(31, 35, 40, 0.15);
+  border-radius: 6px;
+  background: var(--green);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary:hover { filter: brightness(1.06); }
+.hint { margin: 6px 0 8px; color: var(--muted); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips a {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  font-size: 12px;
+}
+.chips a:hover { background: var(--fill); }
+.list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.list a {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.list a:hover { background: var(--fill); }
+.list a:last-child { border-bottom: 0; }

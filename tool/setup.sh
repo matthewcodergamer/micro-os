@@ -283,6 +283,20 @@ if download.get("default_directory") != "/mnt/android/Download":
 if download.get("prompt_for_download", True):
     download["prompt_for_download"] = False
     changed = True
+# Pin Misty's GitHub extension to the toolbar once. The marker file keeps a
+# later unpin by the user from being undone on the next launch.
+GITHUB_EXTENSION_ID = "iogkkjipmobamlkpickilakgeniaofcj"
+pin_marker = os.path.join(os.path.dirname(os.path.dirname(path)), ".microos-github-pinned")
+if os.path.isfile("/usr/local/share/microos/extensions/github/manifest.json") and not os.path.exists(pin_marker):
+    extensions = preferences.setdefault("extensions", {})
+    pinned = extensions.get("pinned_extensions")
+    if not isinstance(pinned, list):
+        pinned = []
+    if GITHUB_EXTENSION_ID not in pinned:
+        pinned.append(GITHUB_EXTENSION_ID)
+    extensions["pinned_extensions"] = pinned
+    changed = True
+    open(pin_marker, "w").close()
 if changed or not os.path.exists(path):
     temporary = path + ".microos-tmp"
     with open(temporary, "w", encoding="utf-8") as target:
@@ -290,6 +304,7 @@ if changed or not os.path.exists(path):
     os.replace(temporary, path)
 CHROMIUM_PREFS
 chown microos-browser:microos-browser "$CHROMIUM_PREFS"
+chown microos-browser:microos-browser "$BROWSER_HOME/.config/chromium/.microos-github-pinned" 2>/dev/null || true
 
 # Seed a useful native Chromium bookmarks bar once. Never replace a user's
 # existing Bookmarks database after their first browser launch.
@@ -338,6 +353,12 @@ if [ "${MICROOS_ENABLE_GPU:-0}" = "1" ] && [ "${MICROOS_DISABLE_GPU:-0}" != "1" 
 else
   # Software compositing. This does not disable the software rasterizer.
   CHROMIUM_EXTRA_ARGS+=(--disable-gpu --disable-gpu-compositing)
+fi
+# Misty's GitHub extension (toolbar button: search, notifications, pull
+# requests, and a clone command for the repository in the current tab).
+MICROOS_GITHUB_EXTENSION=/usr/local/share/microos/extensions/github
+if [ -f "$MICROOS_GITHUB_EXTENSION/manifest.json" ]; then
+  CHROMIUM_EXTRA_ARGS+=(--load-extension="$MICROOS_GITHUB_EXTENSION")
 fi
 if [ "${MICROOS_HARDWARE_GPU_ONLY:-0}" = "1" ]; then
   # Opt-in only: disabling SwiftShader/software fallback can blank rendering on
@@ -563,6 +584,15 @@ write_shortcut gitcola 'Git Cola' 'git-cola' "$(icon_for gitcola git-cola)"
 # The runtime can re-supply the PNGs on the next setup run.
 rm -rf /root/.microos/icons
 
+# Browser extensions staged by the image build (tool/browser-extensions).
+if [ -d /root/.microos/extensions/github ]; then
+  rm -rf /usr/local/share/microos/extensions/github
+  install -d -m 755 /usr/local/share/microos/extensions
+  cp -r /root/.microos/extensions/github /usr/local/share/microos/extensions/github
+  chmod -R a+rX /usr/local/share/microos/extensions
+  rm -rf /root/.microos/extensions
+fi
+
 # Small automation-friendly Chromium launcher shared by OpenCode, Playwright
 # and Puppeteer. It always runs headless-safe flags; callers may add their own
 # --headless flag. The desktop still uses start-browser.sh directly.
@@ -693,6 +723,38 @@ elif [ -x /root/.opencode/bin/opencode ]; then
   /root/.opencode/bin/opencode --version 2>&1 | head -n 1 || true
 else
   warn "OpenCode verification failed: executable not found; Linux setup will continue without it"
+fi
+
+# Claude Code, pre-installed next to OpenCode. Anthropic's native installer
+# puts the binary in /root/.local/bin/claude (already on PATH).
+if ! command -v claude >/dev/null 2>&1 && [ ! -x /root/.local/bin/claude ]; then
+  for attempt in 1 2 3; do
+    log "Claude Code installer download attempt $attempt/3"
+    rm -f /tmp/claude-install.sh
+    if curl --silent --show-error --fail --location \
+        --connect-timeout 15 --max-time 90 --retry 2 --retry-delay 3 \
+        --retry-all-errors \
+        https://claude.ai/install.sh --output /tmp/claude-install.sh \
+        && [ -s /tmp/claude-install.sh ]; then
+      if timeout 300 bash /tmp/claude-install.sh; then
+        if command -v claude >/dev/null 2>&1 || [ -x /root/.local/bin/claude ]; then
+          break
+        fi
+        warn "Claude Code installer finished but no claude executable was found"
+      else
+        warn "Claude Code installer failed or timed out on attempt $attempt"
+      fi
+    else
+      warn "Claude Code installer download failed or timed out on attempt $attempt"
+    fi
+    sleep $((attempt * 5))
+  done
+fi
+rm -f /tmp/claude-install.sh
+if command -v claude >/dev/null 2>&1 || [ -x /root/.local/bin/claude ]; then
+  log "Claude Code verified: $(command -v claude || echo /root/.local/bin/claude)"
+else
+  warn "Claude Code not installed; opening it from Launchpad installs it later"
 fi
 
 # Give OpenCode a ready-to-use headless browser. The Playwright MCP server is

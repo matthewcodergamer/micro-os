@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub for Misty OS",
+  "short_name": "GitHub",
+  "version": "1.0.0",
+  "description": "Search GitHub, jump to your notifications, pull requests and issues, and copy a clone command for the repository you are viewing.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo9ibkLl6o66dIHCXG+CrE2yijuT9IRArxb5rtnHOdWwodKBaxKr3i8qrVPUe41LnFOi1nj8XCbFz+Mzo01ArGScIa2ZHSebEwvBd4R3Uc2XQAmB3gGB4NH9Go1rKCax4ug75Nk8LdsUOgOGTGlWZpx0q19KR/OAINdL0HdTysFqaqQP8oXakropCMtjRPQEhge/dFP37Dg5HmeG/Wr/vsw3Y+an9+giHaRQtthKRljdi03LG/KuDyw//Swuj1OE837IyweQsHSDPbXCaO9xjNLLRLhXrsFHlRs3V56IXwI5FnYcRi/eorHI3UAmW18FI/4NQZXgiidKgac6Nf7/hGwIDAQAB",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "GitHub",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      },
+      "description": "Open the GitHub panel"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "clipboardWrite"
+  ]
+}
