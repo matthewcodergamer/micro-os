@@ -417,7 +417,11 @@ PYBRIDGE
     rm -f /root/.microos/setup.sh /root/.microos/x11_bridge.c /root/.microos/audio_bridge.c
     apt-get clean
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
-    printf "17\n" > /root/.microos/image-version
+    # The smoke tests above ran Chromium; never ship their profile lock (it
+    # names this build container, and Chromium would refuse to start on the
+    # phone with "profile in use on another computer").
+    rm -f /home/microos-browser/.config/chromium/Singleton*
+    printf "18\n" > /root/.microos/image-version
     touch /root/.microos/ready
     echo "==> Pre-baked guest ready"
   '

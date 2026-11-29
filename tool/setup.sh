@@ -254,6 +254,20 @@ CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
 if [ -z "$CHROMIUM_BIN" ]; then echo "[microos] Chromium .deb is not installed" >&2; exit 127; fi
 install -d -o microos-browser -g microos-browser -m 700 "$BROWSER_HOME" "$BROWSER_HOME/.config/chromium" "$BROWSER_HOME/.config/chromium/Default" "$BROWSER_HOME/.cache"
 CHROMIUM_PREFS="$BROWSER_HOME/.config/chromium/Default/Preferences"
+# Chromium refuses to start when its profile lock names another computer
+# ("The profile appears to be in use by another Chromium process on another
+# computer"). A lock left by the image build, or by a browser that was killed
+# before the device hostname changed, would block the browser for good, so
+# drop a lock whose host is not this one. Same-host locks are left to
+# Chromium, which already recovers them when their process is gone.
+CHROMIUM_LOCK="$BROWSER_HOME/.config/chromium/SingletonLock"
+if [ -L "$CHROMIUM_LOCK" ]; then
+  LOCK_TARGET="$(readlink "$CHROMIUM_LOCK" 2>/dev/null || true)"
+  if [ "${LOCK_TARGET%-*}" != "$(uname -n)" ]; then
+    rm -f "$CHROMIUM_LOCK" "$BROWSER_HOME/.config/chromium/SingletonCookie" \
+      "$BROWSER_HOME/.config/chromium/SingletonSocket"
+  fi
+fi
 python3 - "$CHROMIUM_PREFS" <<'CHROMIUM_PREFS'
 import json
 import os
