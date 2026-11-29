@@ -258,24 +258,25 @@ class Glass extends StatelessWidget {
                   alignment: glass!.wallpaper.focus,
                 ),
         ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tint,
-              gradient: sheen
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.10),
-                        Colors.white.withValues(alpha: 0.0),
-                      ],
-                      stops: const [0.0, 0.6],
-                    )
-                  : null,
+        // Tint and sheen are separate layers: a BoxDecoration ignores its
+        // colour once it has a gradient, which would drop the tint.
+        Positioned.fill(child: ColoredBox(color: tint)),
+        if (sheen)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.10),
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.0, 0.6],
+                ),
+              ),
             ),
           ),
-        ),
         if (child != null)
           Padding(padding: padding ?? EdgeInsets.zero, child: child)
         else

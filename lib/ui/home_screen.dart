@@ -460,25 +460,17 @@ class _RingPainter extends CustomPainter {
 
 // ================================================================ Mobile home
 
-/// Apps on the first home page, in iPhone order: the everyday tools first.
-const _homeApps = <AppId>[
-  AppId.terminal,
-  AppId.aiHub,
-  AppId.notes,
-  AppId.calculator,
-  AppId.desktop,
-  AppId.settings,
-  AppId.files,
-  AppId.browser,
-];
-
-/// The Dock under every home page.
+/// The Dock under every home page: the apps Misty is built around.
 const _mobileDockApps = <AppId>[
   AppId.files,
   AppId.browser,
   AppId.terminal,
   AppId.aiHub,
 ];
+
+/// The rest of Misty's apps on the first page. Like iOS, apps in the Dock
+/// are not repeated in the grid.
+const _homeApps = <AppId>[AppId.notes, AppId.calculator, AppId.settings, AppId.desktop];
 
 /// iPhone-style home screen for the Mobile experience.
 class MobileHome extends StatefulWidget {
