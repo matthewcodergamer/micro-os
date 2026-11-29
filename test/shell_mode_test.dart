@@ -34,10 +34,12 @@ void main() {
   });
 
   group('DesktopState presentation', () {
-    test('a phone opens apps edge to edge', () {
+    test('a phone opens apps edge to edge above the home indicator', () {
       final desktop = DesktopState(LinuxRuntime());
+      // The shell reserves only the home-indicator strip on Mobile.
       desktop.syncToScreen(
         const Size(390, 844),
+        bottomReserve: 16,
         shellMode: ShellMode.automatic,
       );
 
@@ -45,7 +47,7 @@ void main() {
 
       expect(window.maximized, isTrue);
       expect(window.pinned, isTrue);
-      expect(window.rect, const Rect.fromLTWH(0, 28, 390, 816));
+      expect(window.rect, const Rect.fromLTWH(0, 28, 390, 800));
 
       desktop.dispose();
     });
@@ -82,11 +84,12 @@ void main() {
 
       desktop.syncToScreen(
         const Size(390, 844),
+        bottomReserve: 16,
         shellMode: ShellMode.mobile,
       );
       expect(window.maximized, isTrue);
       expect(window.pinned, isTrue);
-      expect(window.rect, const Rect.fromLTWH(0, 28, 390, 816));
+      expect(window.rect, const Rect.fromLTWH(0, 28, 390, 800));
 
       desktop.syncToScreen(
         const Size(1200, 800),
