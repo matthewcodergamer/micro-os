@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -604,6 +605,51 @@ class _MobileHomeState extends State<MobileHome> {
     widget.onOpenLinux(app);
   }
 
+  /// Opens the Linux folder the way iOS opens a folder: the home screen blurs
+  /// and the folder grows into a panel with every Linux app.
+  Future<void> _openLinuxFolder(double iconSize) {
+    HapticFeedback.selectionClick();
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close the Linux folder',
+      barrierColor: Colors.black.withValues(alpha: 0.18),
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (context, animation, secondaryAnimation) => _LinuxFolderSheet(
+        iconSize: iconSize,
+        onOpen: (app) {
+          Navigator.of(context).pop();
+          _openLinux(app);
+        },
+        onAllApps: () {
+          Navigator.of(context).pop();
+          widget.onLaunchpad();
+        },
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return AnimatedBuilder(
+          animation: curved,
+          builder: (context, child) => BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 14 * curved.value, sigmaY: 14 * curved.value),
+            child: child,
+          ),
+          child: FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.82, end: 1).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _goToPage(int page) {
     _pages.animateToPage(page, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
   }
@@ -651,7 +697,7 @@ class _MobileHomeState extends State<MobileHome> {
                     stats: widget.stats,
                     runtime: widget.runtime,
                     onOpenApp: _openApp,
-                    onOpenLinuxFolder: () => _goToPage(1),
+                    onOpenLinuxFolder: () => _openLinuxFolder(iconSize),
                     apps: [
                       for (final app in _homeApps)
                         if (!hidden.contains(app.name)) app,
@@ -852,6 +898,103 @@ class _HomePage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The open Linux folder: its name above a frosted panel of app icons.
+class _LinuxFolderSheet extends StatelessWidget {
+  const _LinuxFolderSheet({
+    required this.iconSize,
+    required this.onOpen,
+    required this.onAllApps,
+  });
+
+  final double iconSize;
+  final ValueChanged<LinuxApp> onOpen;
+  final VoidCallback onAllApps;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final panelWidth = math.min(size.width - 48, 420.0);
+    final columns = panelWidth >= 380 ? 4 : 3;
+    final icon = math.min(iconSize, (panelWidth - 40) / columns * 0.66);
+    return SafeArea(
+      child: Center(
+        child: SizedBox(
+          width: panelWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Linux',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
+                          decoration: TextDecoration.none,
+                          shadows: _labelShadow,
+                        ),
+                      ),
+                    ),
+                    _Pressable(
+                      onTap: onAllApps,
+                      semanticsLabel: 'All apps',
+                      child: Glass(
+                        borderRadius: BorderRadius.circular(16),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: const Text(
+                          'All Apps',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: size.height * 0.62),
+                child: Glass(
+                  borderRadius: BorderRadius.circular(38),
+                  tint: GlassTint.light,
+                  padding: const EdgeInsets.fromLTRB(14, 22, 14, 6),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: _IconGrid(
+                        columns: columns,
+                        iconSize: icon,
+                        children: [
+                          for (final app in kLinuxApps)
+                            _HomeIcon(
+                              label: app.shortTitle,
+                              size: icon,
+                              onTap: () => onOpen(app),
+                              child: LinuxAppIcon(app: app, size: icon),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

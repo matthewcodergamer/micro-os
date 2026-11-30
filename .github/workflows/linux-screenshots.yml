@@ -48,8 +48,7 @@ jobs:
       - name: Import the rootfs as a container image
         run: |
           sudo apt-get install -y -qq zstd >/dev/null
-          zstd -dc assets/rootfs/rootfs.tar.zst | docker import - misty-rootfs:smoke
-          rm -f assets/rootfs/rootfs.tar.zst
+          bash tool/import_rootfs.sh assets/rootfs misty-rootfs:smoke
 
       - name: Run apps and take screenshots
         run: |

@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:zstd_dart/zstd_dart.dart';
 
 import '../core/browser_navigation.dart';
 import '../core/linux_apps.dart';
 import 'background_session.dart';
+import 'rootfs_extractor.dart';
 
 enum RuntimeStatus { checking, missing, installing, ready, failed }
 
@@ -82,9 +82,11 @@ class RuntimeLog extends ChangeNotifier {
 /// never has to know whether it is talking to a local proot guest or (later) a
 /// remote host.
 class LinuxRuntime extends ChangeNotifier {
-  static const String _rootfsAsset = 'flutter_assets/assets/rootfs/rootfs.tar.zst';
+  // The image ships as several zstd parts (see tool/split_rootfs.py) listed in
+  // rootfs.parts; older builds had one rootfs.tar.zst with rootfs.tar.size.
+  static const String _rootfsAssetDir = 'flutter_assets/assets/rootfs';
+  static const String _rootfsPartsAsset = 'assets/rootfs/rootfs.parts';
   static const String _rootfsSizeAsset = 'assets/rootfs/rootfs.tar.size';
-  static const int _rootfsChunkBytes = 8 * 1024 * 1024;
   static const MethodChannel _rootfsChannel = MethodChannel('microos/rootfs');
   static const String _setupAsset = 'tool/setup.sh';
   static const String _readyMarker = 'root/.microos/ready';
@@ -236,12 +238,51 @@ class LinuxRuntime extends ChangeNotifier {
   String get audioSocketPath => p.join(base.path, 'tmp', 'microos-audio.sock');
   String get _readyPath => p.join(rootfsPath, _readyMarker);
 
+  /// Written outside the rootfs only after every part has unpacked and the
+  /// new tree has been moved into place. The image's own ready marker is not
+  /// enough: it is just a file in the archive, and an interrupted unpack could
+  /// leave it behind without the rest of the system.
+  String get _completePath => p.join(base.path, 'rootfs.complete');
+
+  /// Files from across the image, checked for installs made before
+  /// [_completePath] existed.
+  static const List<String> _legacyProbe = <String>[
+    'etc/os-release',
+    'usr/bin/bash',
+    'usr/local/bin/chrome',
+    'usr/lib/chromium/chromium',
+    'usr/bin/blender',
+    'opt/firefox/firefox',
+    'root/.opencode/bin/opencode',
+  ];
+
   bool get _hasCurrentImage {
-    final versionFile = File(p.join(rootfsPath, _imageVersionPath));
-    return File(_readyPath).existsSync() &&
-        versionFile.existsSync() &&
-        versionFile.readAsStringSync().trim() == _rootfsVersion;
+    try {
+      final versionFile = File(p.join(rootfsPath, _imageVersionPath));
+      if (!versionFile.existsSync() ||
+          versionFile.readAsStringSync().trim() != _rootfsVersion) {
+        return false;
+      }
+      final complete = File(_completePath);
+      if (complete.existsSync()) {
+        return complete.readAsStringSync().trim() == _rootfsVersion;
+      }
+      final legacyComplete = File(_readyPath).existsSync() &&
+          _legacyProbe.every((path) =>
+              FileSystemEntity.typeSync(p.join(rootfsPath, path), followLinks: false) !=
+              FileSystemEntityType.notFound);
+      if (legacyComplete) complete.writeAsStringSync(_rootfsVersion);
+      return legacyComplete;
+    } catch (_) {
+      return false;
+    }
   }
+
+  /// Whether proot can start a guest process right now.
+  bool get _canLaunch =>
+      _base != null &&
+      Directory(rootfsPath).existsSync() &&
+      File(prootPath).existsSync();
 
   /// Environment handed to every proot invocation.
   Map<String, String> get _prootEnv => <String, String>{
@@ -297,40 +338,122 @@ class LinuxRuntime extends ChangeNotifier {
           ? 'Pre-baked Linux ready'
           : 'Pre-baked workstation needs unpacking';
       progress = status == RuntimeStatus.ready ? 1 : 0;
-      if (status == RuntimeStatus.ready) {
-        await _refreshGuestDns();
-        await ensureTorrentService();
-      }
     } catch (e) {
       status = RuntimeStatus.failed;
       error = '$e';
     }
+    // Tell the UI straight away; nothing below may hold the desktop back.
     _notify();
-  }
-
-  Future<void> _refreshGuestDns() async {
-    try {
-      final result = await Process.run(
-        prootPath,
-        _prootArgs(<String>[
-          '/bin/bash',
-          '-lc',
-          "printf 'nameserver 8.8.8.8\\nnameserver 1.1.1.1\\n' > /etc/resolv.conf",
-        ]),
-        environment: _prootEnv,
-      );
-      if (result.exitCode != 0) {
-        _appendLog('[microos] DNS refresh failed: ${result.stderr}');
-      } else {
-        _appendLog('[microos] guest DNS refreshed (8.8.8.8, 1.1.1.1)');
-      }
-    } catch (e) {
-      _appendLog('[microos] DNS refresh could not run: $e');
+    if (_base == null) return;
+    unawaited(_removeLeftovers());
+    if (status == RuntimeStatus.ready) {
+      unawaited(_afterReady());
+    } else if (status == RuntimeStatus.missing) {
+      // First launch: start unpacking without waiting for a tap.
+      unawaited(install());
     }
   }
 
+  /// Work that follows "ready" but must never delay it: DNS, Misty's guest
+  /// commands and the background services.
+  Future<void> _afterReady() async {
+    await _writeGuestDns();
+    await _installGuestHelpers();
+    try {
+      await ensureTorrentService().timeout(const Duration(seconds: 30));
+    } catch (_) {
+      // Logged by ensureTorrentService; the desktop does not depend on it.
+    }
+    // Warm up the Linux display in the background so the first tap on Chrome
+    // or Blender shows the app in a couple of seconds instead of waiting for
+    // Xvfb, Openbox and the X11 bridge to boot first.
+    await Future<void>.delayed(const Duration(seconds: 6));
+    if (isReady && !_displayRequested) {
+      try {
+        await ensureDisplay();
+      } catch (e) {
+        _appendLog('[microos] display warm-up failed: $e');
+      }
+    }
+  }
+
+  /// Points the guest at public DNS by writing its resolv.conf directly,
+  /// which is instant, instead of starting a proot shell for it.
+  Future<void> _writeGuestDns() async {
+    try {
+      final path = p.join(rootfsPath, 'etc', 'resolv.conf');
+      final type = FileSystemEntity.typeSync(path, followLinks: false);
+      // Ubuntu ships resolv.conf as a symlink into /run; replace it with a
+      // plain file so nothing is written outside the rootfs.
+      if (type == FileSystemEntityType.link) await Link(path).delete();
+      await File(path).writeAsString('nameserver 8.8.8.8\nnameserver 1.1.1.1\n');
+      await _chmod(path, '644');
+      _appendLog('[microos] guest DNS set (8.8.8.8, 1.1.1.1)');
+    } catch (e) {
+      _appendLog('[microos] could not set guest DNS: $e');
+    }
+  }
+
+  /// Guest commands that ship with the app rather than the image, so they
+  /// update with every APK: misty-show (images in the Terminal), misty-shot
+  /// (web page screenshots) and an imgcat that uses misty-show.
+  static const List<String> _guestHelpers = <String>['misty-show', 'misty-shot', 'imgcat'];
+
+  Future<void> _installGuestHelpers() async {
+    for (final name in _guestHelpers) {
+      try {
+        final target = File(p.join(rootfsPath, 'usr', 'local', 'bin', name));
+        final script = await rootBundle.loadString('assets/guest-bin/$name');
+        if (await target.exists()) {
+          final current = await target.readAsString();
+          if (current == script) continue;
+          // Never replace a real imgcat the user installed.
+          if (name == 'imgcat' && !current.contains('misty-show')) continue;
+        }
+        await target.parent.create(recursive: true);
+        await target.writeAsString(script);
+        await _chmod(target.path, '755');
+      } catch (e) {
+        _appendLog('[microos] could not install $name: $e');
+      }
+    }
+  }
+
+  /// Deletes replaced images that a background delete did not finish.
+  Future<void> _removeLeftovers() async {
+    try {
+      await for (final entry in base.list(followLinks: false)) {
+        final name = p.basename(entry.path);
+        // rootfs.partial is left to install(), which resumes it.
+        if (name.startsWith('rootfs.trash-')) _deleteInBackground(entry.path);
+      }
+    } catch (_) {
+      // Best effort.
+    }
+  }
+
+  void _deleteInBackground(String path) {
+    unawaited(
+      Process.run('/system/bin/sh', <String>[
+        '-c',
+        r'chmod -R u+rwx "$1" 2>/dev/null; rm -rf "$1"',
+        'sh',
+        path,
+      ]).then((_) {}, onError: (Object _) {}),
+    );
+  }
+
+  /// Moves [dir] out of the way at once (a rename) and deletes it in the
+  /// background, so replacing a multi-gigabyte tree never blocks.
+  Future<void> _discard(Directory dir) async {
+    if (!dir.existsSync()) return;
+    final trash = '${p.join(base.path, 'rootfs.trash-')}${DateTime.now().microsecondsSinceEpoch}';
+    await dir.rename(trash);
+    _deleteInBackground(trash);
+  }
+
   Future<void> install() async {
-    if (isBusy || !Platform.isAndroid) return;
+    if (isBusy || !Platform.isAndroid || _base == null) return;
 
     status = RuntimeStatus.installing;
     _provisioningFinished = false;
@@ -339,64 +462,60 @@ class LinuxRuntime extends ChangeNotifier {
     progress = 0.0;
     stage = 'Preparing storage';
     _notify();
+    // The foreground service keeps Android from stopping the app while it
+    // unpacks in the background.
+    unawaited(_ensureBackgroundSession());
 
     try {
       await _extractProot();
-
-      progress = 0.0;
-      stage = 'Unpacking pre-baked Ubuntu workstation';
-      _notify();
       await _extractRootfs();
 
       if (_hasCurrentImage) {
-        // The APK already contains Firefox, OpenCode and the complete toolchain.
-        // Do not run apt or download packages on the phone during first launch.
-        progress = 1.0;
-        stage = 'Finishing up…';
-        _notify();
-        await _refreshGuestDns();
+        // The APK already contains the complete toolchain; nothing is
+        // downloaded on the phone. Hand over to the desktop immediately.
         status = RuntimeStatus.ready;
         progress = 1;
         stage = 'Pre-baked Linux ready';
-        await ensureTorrentService();
-      } else {
-        // Compatibility path for an older development image without a
-        // recognised pre-bake marker.
-        progress = 0.55;
-        stage = 'Completing legacy Linux setup';
         _notify();
-        await _installSetupScript();
-        await _runProvisioning();
-        if (File(_readyPath).existsSync()) {
-          status = RuntimeStatus.ready;
-          progress = 1;
-          stage = 'Linux ready';
-        } else {
-          status = RuntimeStatus.failed;
-          error = 'Linux setup stopped before it finished. Check the log below.';
-        }
+        unawaited(_afterReady());
+        return;
+      }
+      // Compatibility path for an older development image without a
+      // recognised pre-bake marker.
+      progress = 0.55;
+      stage = 'Completing legacy Linux setup';
+      _notify();
+      await _installSetupScript();
+      await _runProvisioning();
+      if (File(_readyPath).existsSync()) {
+        status = RuntimeStatus.ready;
+        progress = 1;
+        stage = 'Linux ready';
+      } else {
+        status = RuntimeStatus.failed;
+        error = 'Linux setup stopped before it finished. Check the log below.';
       }
     } catch (e, stack) {
       status = RuntimeStatus.failed;
-      error = '$e';
+      error = _friendlyInstallError('$e');
       _appendLog('install failed: $e\n$stack');
     }
 
     _notify();
   }
 
-  Future<void> reinstall() async {
-    if (isBusy) return;
-    try {
-      final dir = Directory(rootfsPath);
-      if (dir.existsSync()) await dir.delete(recursive: true);
-    } catch (e) {
-      _appendLog('could not remove old rootfs: $e');
+  static String _friendlyInstallError(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('no space left') || lower.contains('enospc')) {
+      return 'Not enough free storage. Misty OS needs about 6 GB free to unpack '
+          'Linux. Free up space, then tap Retry.';
     }
-    status = RuntimeStatus.missing;
-    _notify();
-    await install();
+    return raw;
   }
+
+  /// Unpacks a fresh copy of the image. The current one keeps working until
+  /// the new one is complete and swapped in.
+  Future<void> reinstall() => install();
 
   // ---------------------------------------------------------------- extraction
 
@@ -420,114 +539,156 @@ class LinuxRuntime extends ChangeNotifier {
   }
 
   Future<void> _extractRootfs() async {
-    final target = Directory(rootfsPath);
-    if (target.existsSync()) await target.delete(recursive: true);
-    await target.create(recursive: true);
-
-    final archive = File(p.join(base.path, 'rootfs.tar.zst'));
-    if (archive.existsSync()) await archive.delete();
-    if (!archive.existsSync() || archive.lengthSync() < 1024 * 1024) {
-      // AssetManager copies the compressed asset on a native worker thread.
-      // Never materialize the multi-hundred-megabyte asset in the Dart heap.
-      await _rootfsChannel.invokeMethod<int>('copyAssetToFile', <String, Object>{
-        'assetPath': _rootfsAsset,
-        'destinationPath': archive.path,
-      });
+    final parts = await _rootfsParts();
+    // Unpack into a staging folder and move it into place only when every
+    // part has finished, so a half-unpacked tree is never mistaken for a
+    // working system (and an existing one keeps working meanwhile). If the
+    // app was stopped part-way, parts that already finished are kept.
+    final staging = Directory(p.join(base.path, 'rootfs.partial'));
+    final state = File(p.join(base.path, 'rootfs.partial.state'));
+    final fingerprint = '$_rootfsVersion ${parts.map((e) => '${e.$1}:${e.$2}').join(',')}';
+    final finished = <String>{};
+    if (staging.existsSync() && state.existsSync()) {
+      final lines = await state.readAsLines();
+      if (lines.isNotEmpty && lines.first == fingerprint) finished.addAll(lines.skip(1));
     }
+    if (finished.isEmpty) {
+      await _discard(staging);
+      await staging.create(recursive: true);
+      await state.writeAsString('$fingerprint\n', flush: true);
+    }
+    final todo = [for (final part in parts) if (!finished.contains(part.$1)) part];
+    final doneBytes = parts
+        .where((part) => finished.contains(part.$1))
+        .fold<int>(0, (sum, part) => sum + part.$2);
+    final totalBytes = parts.fold<int>(0, (sum, part) => sum + part.$2);
 
-    final totalExtractBytes = int.parse(
-      (await rootBundle.loadString(_rootfsSizeAsset)).trim(),
-    );
-    await _extractZstdWithSystemTar(
-      archive.path,
-      target.path,
-      totalBytes: totalExtractBytes,
-      onProgress: (extractedBytes) {
-        final fraction = totalExtractBytes == 0
-            ? 0.0
-            : (extractedBytes / totalExtractBytes).clamp(0.0, 1.0).toDouble();
-        progress = fraction;
-        stage = 'Unpacking Linux workstation · ${(fraction * 100).round()}%';
-        _notify();
-      },
-    );
-    if (!File(p.join(rootfsPath, 'etc/os-release')).existsSync()) {
+    stage = 'Unpacking Linux workstation';
+    _notify();
+    final slices = <ArchiveSlice>[
+      for (final (name, expanded) in todo) await _sliceFor(name, expanded),
+    ];
+    _appendLog('[microos] unpacking ${slices.length} of ${parts.length} part(s): '
+        '${slices.map((s) => '${s.name}${p.isWithin(base.path, s.path) ? ' (copied)' : ' (in place)'}').join(', ')}');
+    var lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
+    try {
+      await RootfsExtractor.extractAll(
+        slices,
+        staging.path,
+        onPartDone: (index) {
+          try {
+            state.writeAsStringSync('${slices[index].name}\n', mode: FileMode.append, flush: true);
+          } catch (_) {
+            // Resuming is an optimisation only.
+          }
+        },
+        onProgress: (done, total) {
+          final all = doneBytes + done;
+          final fraction = totalBytes == 0 ? 0.0 : (all / totalBytes).clamp(0.0, 1.0).toDouble();
+          // The last percent is the swap below.
+          progress = fraction * 0.99;
+          stage = 'Unpacking Linux workstation · ${(fraction * 100).floor()}%';
+          final now = DateTime.now();
+          if (now.difference(lastNotify) >= const Duration(milliseconds: 150)) {
+            lastNotify = now;
+            _notify();
+          }
+        },
+      );
+    } finally {
+      for (final slice in slices) {
+        if (!p.isWithin(base.path, slice.path)) continue;
+        try {
+          await File(slice.path).delete();
+        } catch (_) {
+          // Not fatal.
+        }
+      }
+    }
+    if (!File(p.join(staging.path, 'etc/os-release')).existsSync()) {
       throw StateError('rootfs extraction produced no /etc/os-release');
     }
 
+    stage = 'Finishing up';
+    progress = 0.99;
+    _notify();
     try {
-      await archive.delete();
+      await File(_completePath).delete();
     } catch (_) {
-      // Not fatal; the next install can reuse or replace this cached archive.
+      // Not there yet.
+    }
+    await _discard(Directory(rootfsPath));
+    await staging.rename(rootfsPath);
+    await File(_completePath).writeAsString(_rootfsVersion, flush: true);
+    try {
+      await state.delete();
+    } catch (_) {
+      // Not fatal.
     }
   }
 
-  /// Decompress zstd in bounded 8 MiB chunks and pipe tar directly into
-  /// Android tar. Neither the compressed asset nor the expanded tar is loaded
-  /// wholesale into memory or written as a second giant temporary file.
-  Future<void> _extractZstdWithSystemTar(
-    String archivePath,
-    String destination, {
-    required int totalBytes,
-    required ValueChanged<int> onProgress,
-  }) async {
-    final tar = await Process.start(
-      '/system/bin/tar',
-      <String>['-x', '-f', '-', '-C', destination],
-    );
-    final stderrText = StringBuffer();
-    final stderrSubscription =
-        tar.stderr.transform(utf8.decoder).listen(stderrText.write);
-    final stdoutSubscription = tar.stdout.listen((_) {});
-    final decoder = ZstdStreamDecoder(
-      maxDecompressedMessageSize: 128 * 1024 * 1024,
-    );
-    RandomAccessFile? input;
-    var extractedBytes = 0;
-
+  /// The parts of the image and their uncompressed sizes.
+  Future<List<(String, int)>> _rootfsParts() async {
+    final parts = <(String, int)>[];
     try {
-      input = await File(archivePath).open();
-      final buffer = Uint8List(_rootfsChunkBytes);
-      while (true) {
-        final count = await input.readInto(buffer);
-        if (count == 0) break;
-
-        final decoded = decoder.feed(Uint8List.sublistView(buffer, 0, count));
-        if (decoded.isNotEmpty) {
-          tar.stdin.add(decoded);
-          // Flush each chunk to apply back-pressure to the decoder. Progress
-          // counts uncompressed tar bytes actually handed to the extractor.
-          await tar.stdin.flush();
-          extractedBytes += decoded.length;
-          onProgress(extractedBytes.clamp(0, totalBytes).toInt());
-        }
-      }
-
-      decoder.finish();
-      if (!decoder.isFrameComplete) {
-        throw StateError('The zstd rootfs archive ended before its frame completed');
-      }
-      onProgress(totalBytes);
-
-      await tar.stdin.close();
-      final exitCode = await tar.exitCode;
-      if (exitCode != 0) {
-        throw StateError(
-          'Android tar exited with code $exitCode: ${stderrText.toString()}',
-        );
+      final manifest = await rootBundle.loadString(_rootfsPartsAsset);
+      for (final line in const LineSplitter().convert(manifest)) {
+        final fields = line.trim().split(RegExp(r'\s+'));
+        if (fields.length == 2) parts.add((fields[0], int.parse(fields[1])));
       }
     } catch (_) {
-      try {
-        await tar.stdin.close();
-      } catch (_) {}
-      tar.kill();
-      rethrow;
-    } finally {
-      await input?.close();
-      decoder.dispose();
-      await stderrSubscription.cancel();
-      await stdoutSubscription.cancel();
+      // Built before the image was split.
     }
+    if (parts.isEmpty) {
+      final size = int.parse((await rootBundle.loadString(_rootfsSizeAsset)).trim());
+      parts.add(('rootfs.tar.zst', size));
+    }
+    return parts;
+  }
+
+  /// Where one part lives. Parts stored uncompressed in the APK are read in
+  /// place (no copy, no extra storage); the old copy-out path remains for
+  /// builds where the APK compressed them.
+  Future<ArchiveSlice> _sliceFor(String name, int expanded) async {
+    final asset = '$_rootfsAssetDir/$name';
+    Map<String, Object?>? range;
+    try {
+      range = await _rootfsChannel.invokeMapMethod<String, Object?>(
+        'assetRange',
+        <String, Object>{'assetPath': asset},
+      );
+    } catch (_) {
+      range = null;
+    }
+    final path = range?['path'];
+    final offset = range?['offset'];
+    final length = range?['length'];
+    if (path is String && offset is num && length is num && File(path).existsSync()) {
+      return ArchiveSlice(
+        path: path,
+        offset: offset.toInt(),
+        length: length.toInt(),
+        expandedBytes: expanded,
+        name: name,
+      );
+    }
+    stage = 'Preparing the Linux image';
+    _notify();
+    final copy = File(p.join(base.path, name));
+    if (copy.existsSync()) await copy.delete();
+    // AssetManager copies on a native worker thread; never load the asset
+    // into the Dart heap.
+    await _rootfsChannel.invokeMethod<int>('copyAssetToFile', <String, Object>{
+      'assetPath': asset,
+      'destinationPath': copy.path,
+    });
+    return ArchiveSlice(
+      path: copy.path,
+      offset: 0,
+      length: await copy.length(),
+      expandedBytes: expanded,
+      name: name,
+    );
   }
 
   Future<void> _chmod(String path, String mode) async {
@@ -654,6 +815,7 @@ class LinuxRuntime extends ChangeNotifier {
     List<String>? argv,
     Map<String, String> extraEnv = const <String, String>{},
   }) {
+    if (!_canLaunch) return _notReadyPty();
     unawaited(_ensureBackgroundSession());
     final pty = Pty.start(
       prootPath,
@@ -662,6 +824,27 @@ class LinuxRuntime extends ChangeNotifier {
     );
     _trackPty(pty);
     return pty;
+  }
+
+  /// Stands in for a guest process when the Linux system is not unpacked (yet):
+  /// a short message instead of proot's "can't sanitize binding" error. If
+  /// the files went missing behind a "ready" status, unpack them again.
+  Pty _notReadyPty({bool quiet = false}) {
+    if (status == RuntimeStatus.ready) {
+      status = RuntimeStatus.missing;
+      stage = 'Linux needs to be unpacked again';
+      _notify();
+      unawaited(install());
+    }
+    return Pty.start(
+      '/system/bin/sh',
+      arguments: <String>[
+        '-c',
+        quiet
+            ? 'exit 0'
+            : r'printf "\033[1mLinux is still being set up.\033[0m\r\nThis window will work as soon as unpacking finishes.\r\n"; sleep 600',
+      ],
+    );
   }
 
   /// Stops every PTY owned by this runtime and removes the foreground-service
@@ -687,6 +870,7 @@ class LinuxRuntime extends ChangeNotifier {
 
   /// Fire-and-forget process inside the guest (window manager, browser...).
   Pty runDetached(List<String> argv, {Map<String, String> extraEnv = const {}}) {
+    if (!_canLaunch) return _notReadyPty(quiet: true);
     unawaited(_ensureBackgroundSession());
     final pty = Pty.start(
       prootPath,

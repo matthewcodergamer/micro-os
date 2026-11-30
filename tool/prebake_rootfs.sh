@@ -4,12 +4,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/assets/rootfs/rootfs.tar.zst"
+OUT_DIR="$ROOT/assets/rootfs"
+# The image ships in this many parts, unpacked in parallel on the phone.
+PARTS="${MICROOS_ROOTFS_PARTS:-4}"
 TMP="$(mktemp -d)"
 NAME="microos-rootfs-prebake-$GITHUB_RUN_ID"
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
 
-mkdir -p "$(dirname "$OUT")"
+mkdir -p "$OUT_DIR"
+rm -f "$OUT_DIR"/rootfs.tar.zst "$OUT_DIR"/rootfs.part*.tar.zst "$OUT_DIR"/rootfs.parts
 command -v zstd >/dev/null 2>&1 || {
   echo "zstd is required on the ARM64 build runner" >&2
   exit 1
@@ -452,17 +455,28 @@ for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
             os.symlink(relative, path)
 PY
 
-# Keep ownership metadata and ordinary files instead of hard-link records.
-# Stream the tar directly into zstd so no second uncompressed archive is written.
-tar --hard-dereference --numeric-owner --owner=0 --group=0 \
-  -cf - -C "$TMP/rootfs" . | zstd -T0 -10 -f -o "$OUT"
+# Every directory must stay writable and searchable by its owner: on the phone
+# the parts unpack in parallel, so one part may need to create files inside a
+# directory whose own entry (with its final mode) came from another part. In
+# PRoot the guest's "root" is the app's user, so 0555 directories only got in
+# the way anyway.
+find "$TMP/rootfs" -type d ! -perm -u=rwx -exec chmod u+rwx {} +
 
-zstd -t "$OUT"
-# Store the exact uncompressed tar-stream size so the Android installer can
-# report bytes actually extracted, not compressed-input estimates.
-zstd -dc "$OUT" | wc -c | tr -d '[:space:]' > "$ROOT/assets/rootfs/rootfs.tar.size"
-test "$(cat "$ROOT/assets/rootfs/rootfs.tar.size")" -gt 0
-zstd -dc "$OUT" | tar -tf - > "$TMP/rootfs-archive.list"
+# Split into balanced, self-contained parts (tool/split_rootfs.py): ordinary
+# files instead of hard-link records, numeric root ownership, zstd -10.
+python3 "$ROOT/tool/split_rootfs.py" "$TMP/rootfs" "$OUT_DIR" "$PARTS"
+
+TOTAL=0
+: > "$TMP/rootfs-archive.list"
+while read -r part size; do
+  zstd -t "$OUT_DIR/$part"
+  test "$(zstd -dc "$OUT_DIR/$part" | wc -c | tr -d '[:space:]')" = "$size"
+  zstd -dc "$OUT_DIR/$part" | tar -tf - >> "$TMP/rootfs-archive.list"
+  TOTAL=$((TOTAL + size))
+done < "$OUT_DIR/rootfs.parts"
+# Total uncompressed size, kept for older readers and the size checks.
+echo "$TOTAL" > "$OUT_DIR/rootfs.tar.size"
+test "$(cat "$OUT_DIR/rootfs.tar.size")" -gt 0
 require_archive_path() {
   local expected="$1"
   if ! grep -qE "^(\\./)?${expected}(/)?$" "$TMP/rootfs-archive.list"; then
@@ -511,4 +525,5 @@ require_archive_path 'home/microos-browser'
 require_archive_path 'usr/bin/qbittorrent-nox'
 require_archive_path 'root/.microos/start-torrent.sh'
 echo "==> All required rootfs paths verified"
-echo "==> Pre-baked ARM64 rootfs (zstd): $(du -h "$OUT" | cut -f1)"
+echo "==> Pre-baked ARM64 rootfs (zstd, $PARTS parts): $(du -ch "$OUT_DIR"/rootfs.part*.tar.zst | tail -n1 | cut -f1)"
+cat "$OUT_DIR/rootfs.parts"

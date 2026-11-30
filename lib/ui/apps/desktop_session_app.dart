@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../core/desktop_input.dart';
+import '../../core/linux_apps.dart';
 import '../../core/theme.dart';
+import '../../models/window_state.dart';
 import '../../services/desktop_audio.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/settings_store.dart';
 import '../desktop_controls_overlay.dart';
 import '../desktop_key_bar.dart';
+import '../mac_icons.dart';
 import '../native_x11_view.dart';
 
 /// Shows the guest's real X11 desktop on Misty OS's own native surface.
@@ -26,9 +30,14 @@ class DesktopSessionApp extends StatefulWidget {
     this.launchBrowser = false,
     this.url,
     this.singleProcess = false,
+    this.app,
   });
 
   final LinuxRuntime runtime;
+
+  /// The Linux program this window was opened for (Blender, GIMP...). Its icon
+  /// and name are all the user sees while it starts.
+  final LinuxApp? app;
   final bool launchBrowser;
   final String? url;
   final bool singleProcess;
@@ -69,6 +78,23 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   final GlobalKey<DesktopKeyBarState> _keyBarKey =
       GlobalKey<DesktopKeyBarState>();
   final GlobalKey<NativeX11ViewState> _x11Key = GlobalKey<NativeX11ViewState>();
+
+  /// The launch screen stays over the X11 surface until the program has had
+  /// time to map its window, so the user sees the app itself appear, not an
+  /// empty Linux desktop first.
+  bool _revealed = false;
+  Timer? _revealTimer;
+  bool _showDetails = false;
+
+  String get _appTitle =>
+      widget.app?.title ?? (widget.launchBrowser ? 'Chrome' : 'Linux Desktop');
+
+  void _scheduleReveal(Duration delay) {
+    _revealTimer?.cancel();
+    _revealTimer = Timer(delay, () {
+      if (mounted && !_revealed) setState(() => _revealed = true);
+    });
+  }
 
   @override
   void initState() {
@@ -142,6 +168,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
 
   @override
   void dispose() {
+    _revealTimer?.cancel();
     _watchdog?.cancel();
     _settingsStore?.removeListener(_syncDesktopSettings);
     unawaited(DesktopAudio.stop());
@@ -166,7 +193,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         _failed = false;
         _displayReady = false;
         _connected = false;
-        _status = 'Starting Xvfb and Openbox…';
+        _status = 'Starting the Linux display (Xvfb, Openbox)';
+        _revealed = false;
       });
 
       var up = false;
@@ -190,8 +218,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       if (!up) {
         setState(() {
           _failed = true;
-          _status = 'The native X11 bridge did not start. Open Settings → '
-              'Runtime log to see why (usually the guest is still installing).';
+          _status = 'The Linux display did not start. Settings → Linux → '
+              'Runtime log shows why.';
         });
         return;
       }
@@ -246,6 +274,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       if (status.connected) {
         _failed = false;
         _reconnectAttempts = 0;
+        if (!_revealed && (_revealTimer == null || !_revealTimer!.isActive)) {
+          // A plain desktop has nothing to wait for; a program needs a moment
+          // to open its window.
+          final waitForApp = widget.app != null || widget.launchBrowser;
+          _scheduleReveal(Duration(milliseconds: waitForApp ? 2200 : 300));
+        }
         _status = _frameSize == null
             ? 'Connected to the X11 desktop'
             : 'Connected · ${_frameSize!.width.round()}×${_frameSize!.height.round()}';
@@ -470,10 +504,14 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     // of overflowing the row.
     final compact = MediaQuery.sizeOf(context).width < 420;
 
+    // On a phone the window is the app, edge to edge: no toolbar. On a
+    // desktop a slim toolbar appears once the app is up.
+    final showToolbar = !compact && _displayReady && _revealed;
     return Container(
       color: const Color(0xFF0B0E14),
       child: Column(
         children: [
+          if (showToolbar)
           Container(
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -502,16 +540,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                   ),
                   const SizedBox(width: 6),
                 ],
-                if (!compact)
-                  Expanded(
-                    child: Text(
-                      _status,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: MicroColors.subtle, fontSize: 11),
-                    ),
-                  )
-                else
-                  const Spacer(),
+                const Spacer(),
                 if (_displayReady) ...[
                   IconButton(
                     tooltip: _audioMuted ? 'Unmute desktop audio' : 'Mute desktop audio',
@@ -574,64 +603,132 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   }
 
   Widget _surface(String? socketPath, bool showKeyBar) {
-    return !_displayReady || socketPath == null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!_failed)
-                            const SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          if (_failed)
-                            const Icon(Icons.error_outline,
-                                color: MicroColors.red, size: 28),
-                          const SizedBox(height: 16),
-                          Text(
-                            _status,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: MicroColors.subtle,
-                              fontSize: 12,
-                              height: 1.4,
-                            ),
-                          ),
-                          if (_failed) ...[
-                            const SizedBox(height: 16),
-                            FilledButton.tonal(
-                              onPressed: _boot,
-                              child: const Text('Try again'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  )
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      NativeX11View(
-                        key: ValueKey<int>(_sessionGeneration),
-                        socketPath: socketPath,
-                        pointerMode: _pointerMode,
-                        cursorSpeed: _cursorSpeed,
-                        externalPointer: _cursorMode,
-                        desktopScale: _displayScale,
-                        onStatus: _onNativeStatus,
-                        onThreeFingerTap: _onThreeFingerTap,
-                      ),
-                      DesktopControlsOverlay(
-                        pointerMode: _cursorMode ? DesktopPointerMode.trackpad : _pointerMode,
-                        keyBarVisible: showKeyBar,
-                        onKeyboard: _showRemoteKeyboard,
-                        onCyclePointerMode: _cyclePointerMode,
-                        onToggleKeyBar: _toggleKeyBar,
-                      ),
-                    ],
-                  );
+    final ready = _displayReady && socketPath != null;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (ready)
+          NativeX11View(
+            key: ValueKey<int>(_sessionGeneration),
+            socketPath: socketPath,
+            pointerMode: _pointerMode,
+            cursorSpeed: _cursorSpeed,
+            externalPointer: _cursorMode,
+            desktopScale: _displayScale,
+            onStatus: _onNativeStatus,
+            onThreeFingerTap: _onThreeFingerTap,
+          ),
+        if (ready && _revealed)
+          DesktopControlsOverlay(
+            pointerMode: _cursorMode ? DesktopPointerMode.trackpad : _pointerMode,
+            keyBarVisible: showKeyBar,
+            onKeyboard: _showRemoteKeyboard,
+            onCyclePointerMode: _cyclePointerMode,
+            onToggleKeyBar: _toggleKeyBar,
+          ),
+        // The app's own launch screen: its icon and name, nothing technical.
+        IgnorePointer(
+          ignoring: ready && _revealed && !_failed,
+          child: AnimatedOpacity(
+            opacity: ready && _revealed && !_failed ? 0 : 1,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOut,
+            child: _launchScreen(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _launchScreen() {
+    final app = widget.app;
+    final Widget icon = app != null
+        ? LinuxAppIcon(app: app, size: 96)
+        : MacAppIcon(app: widget.launchBrowser ? AppId.browser : AppId.desktop, size: 96);
+    return ColoredBox(
+      color: const Color(0xFF0B0E14),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _failed ? icon : _Breathing(child: icon),
+              const SizedBox(height: 18),
+              Text(
+                _failed ? "$_appTitle couldn't open" : _appTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (!_failed)
+                const CupertinoActivityIndicator(color: Colors.white70, radius: 9)
+              else ...[
+                FilledButton(
+                  onPressed: () {
+                    setState(() => _showDetails = false);
+                    _attempts = 1;
+                    unawaited(_boot());
+                  },
+                  child: const Text('Try again'),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => setState(() => _showDetails = !_showDetails),
+                  child: Text(
+                    _showDetails ? 'Hide details' : 'Details',
+                    style: const TextStyle(color: MicroColors.subtle, fontSize: 12),
+                  ),
+                ),
+                if (_showDetails)
+                  Text(
+                    _status,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.4),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A slow, gentle pulse for the icon on a launch screen.
+class _Breathing extends StatefulWidget {
+  const _Breathing({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Breathing> createState() => _BreathingState();
+}
+
+class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: Tween<double>(begin: 0.96, end: 1.0).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      ),
+      child: widget.child,
+    );
   }
 }

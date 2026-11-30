@@ -65,6 +65,36 @@ class MainActivity : FlutterActivity() {
         audio = MicroOSAudio(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "microos/rootfs")
             .setMethodCallHandler { call, result ->
+                if (call.method == "assetRange") {
+                    // Where an uncompressed asset sits inside the APK, so Dart
+                    // can stream the Linux image in place instead of copying
+                    // gigabytes first. Compressed assets have no file range:
+                    // answer null and Dart falls back to copyAssetToFile.
+                    val path = call.argument<String>("assetPath")
+                    if (path.isNullOrBlank()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        assets.openFd(path).use { fd ->
+                            val apk = try {
+                                android.system.Os.readlink("/proc/self/fd/" + fd.parcelFileDescriptor.fd)
+                            } catch (e: Exception) {
+                                applicationInfo.sourceDir
+                            }
+                            result.success(
+                                mapOf(
+                                    "path" to apk,
+                                    "offset" to fd.startOffset,
+                                    "length" to fd.length,
+                                ),
+                            )
+                        }
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "copyAssetToFile") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -423,6 +453,14 @@ android {
 }
 '''
 
+
+# Store the zstd parts of the Linux image uncompressed in the APK: they are
+# already compressed, and stored entries can be read in place through
+# AssetManager.openFd (see "assetRange" above) instead of being copied out.
+if target.endswith(".kts"):
+    g += '\nandroid { androidResources { noCompress += listOf("zst") } }\n'
+else:
+    g += "\nandroid { androidResources { noCompress 'zst' } }\n"
 
 # targetSdk 28 is required by the current proot execution model. Suppress only
 # the Play-Store target-SDK lint rule so sideload release APKs can be built;

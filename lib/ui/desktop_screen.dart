@@ -182,7 +182,11 @@ class _DesktopScreenState extends State<DesktopScreen>
   /// up first; the process then maps its own X11 window on the shared display.
   void _launchLinux(LinuxApp app) {
     final scope = AppScope.of(context);
-    _openApp(AppId.desktop);
+    // The window is the app: titled with its name and showing its icon while
+    // it starts (DesktopSessionApp reads the app from these args).
+    _openApp(AppId.desktop, args: <String>['linux-app', app.id]);
+    final window = scope.desktop.windowFor(AppId.desktop);
+    if (window != null) scope.desktop.setTitle(window.id, app.title);
     unawaited(
       scope.runtime.launchLinuxApp(app).catchError((Object error) {
         if (!mounted) return;
@@ -715,10 +719,19 @@ class _DesktopScreenState extends State<DesktopScreen>
           hideSingleTab: true,
           keysOnlyWithKeyboard: !mobile,
           tabTitle: agent?.command ?? '-bash',
-          onTitle: (t) => scope.desktop.setTitle(window.id, t),
+          // A coding agent's window is that app ("Claude Code"), not a
+          // Terminal session title ("root — claude — 46×20").
+          onTitle: (t) => scope.desktop.setTitle(window.id, agent?.name ?? t),
         );
       case AppId.desktop:
-        return DesktopSessionApp(runtime: scope.runtime);
+        final args = window.args;
+        LinuxApp? linuxApp;
+        if (args != null && args.length >= 2 && args.first == 'linux-app') {
+          for (final candidate in kLinuxApps) {
+            if (candidate.id == args[1]) linuxApp = candidate;
+          }
+        }
+        return DesktopSessionApp(runtime: scope.runtime, app: linuxApp);
       case AppId.browser:
         return DesktopSessionApp(
           runtime: scope.runtime,
