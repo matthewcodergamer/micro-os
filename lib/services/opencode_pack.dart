@@ -15,11 +15,12 @@ import 'linux_runtime.dart';
 ///   /remember;
 /// - a plugin (`plugins/`) that shows Playwright screenshots in the Misty
 ///   Terminal and keeps the user's asks through context compaction;
-/// - `misty-smart-mode.json`, which makes DeepSeek V4.1 Flash and V4 Pro think
-///   at reasoning effort "max" by default (like Claude Code's max effort);
+/// - MCP tools in `misty-smart-mode.json`: misty-think (step-by-step thinking,
+///   a local Node server in `mcp/`) and Context7 (current library docs);
 /// and `/etc/profile.d/misty-smart-mode.sh`, which loads that file, raises
 /// the output-token cap so long reasoning is not cut off, and turns on
-/// OpenCode's websearch tool. Removing deletes exactly those files and the marked
+/// OpenCode's websearch tool. The reasoning effort itself stays the user's
+/// choice (Ctrl+T in OpenCode). Removing deletes exactly those files and the marked
 /// section, leaving the user's own skills, agents and rules alone. Files are
 /// written straight into the rootfs; no guest process runs.
 class OpenCodePack {
@@ -27,6 +28,7 @@ class OpenCodePack {
 
   static const List<String> skills = <String>[
     'misty-think',
+    'misty-deep-think',
     'misty-plan-first',
     'misty-research',
     'misty-verify-loop',
@@ -57,6 +59,9 @@ class OpenCodePack {
 
   static const List<String> plugins = <String>['misty-smart-mode.js'];
 
+  /// Local MCP servers (Node, no dependencies) under `mcp/`.
+  static const List<String> mcpServers = <String>['misty-think.mjs'];
+
   static const String _configDir = '/root/.config/opencode';
   static const String _profileGuest = '/etc/profile.d/misty-smart-mode.sh';
   static const String _begin = '<!-- misty-smart-mode:begin -->';
@@ -81,6 +86,8 @@ class OpenCodePack {
           ('assets/opencode-pack/commands/$command.md', '$_configDir/commands/$command.md'),
         for (final plugin in plugins)
           ('assets/opencode-pack/plugins/$plugin', '$_configDir/plugins/$plugin'),
+        for (final server in mcpServers)
+          ('assets/opencode-pack/mcp/$server', '$_configDir/mcp/$server'),
         ('assets/opencode-pack/smart-mode.json', '$_configDir/misty-smart-mode.json'),
         ('assets/opencode-pack/profile.sh', _profileGuest),
       ];

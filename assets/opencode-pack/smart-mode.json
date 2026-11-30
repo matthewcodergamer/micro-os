@@ -1,16 +1,17 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "deepseek": {
-      "models": {
-        "deepseek-flash": { "options": { "reasoningEffort": "max" } },
-        "deepseek-v4-pro": { "options": { "reasoningEffort": "max" } }
-      }
+  "mcp": {
+    "misty-think": {
+      "type": "local",
+      "command": ["node", "/root/.config/opencode/mcp/misty-think.mjs"],
+      "enabled": true
     },
-    "opencode": {
-      "models": {
-        "deepseek-v4.1-flash-free": { "options": { "reasoningEffort": "max" } }
-      }
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp",
+      "oauth": false,
+      "timeout": 10000,
+      "enabled": true
     }
   }
 }

@@ -46,7 +46,9 @@ flutter:
     - assets/opencode-pack/agents/
     - assets/opencode-pack/commands/
     - assets/opencode-pack/plugins/
+    - assets/opencode-pack/mcp/
     - assets/opencode-pack/skills/misty-think/
+    - assets/opencode-pack/skills/misty-deep-think/
     - assets/opencode-pack/skills/misty-plan-first/
     - assets/opencode-pack/skills/misty-research/
     - assets/opencode-pack/skills/misty-verify-loop/
