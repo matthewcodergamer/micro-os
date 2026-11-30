@@ -3973,7 +3973,7 @@ class _SmartModeSwitchState extends State<_SmartModeSwitch> {
       contentPadding: EdgeInsets.zero,
       value: on,
       onChanged: !ready || _busy ? null : _set,
-      title: const Text('Smart Mode for OpenCode', style: TextStyle(color: MicroColors.text)),
+      title: const Text('Smart Mode for OpenCode', style: TextStyle(color: Sequoia.label)),
       subtitle: Text(
         !ready
             ? 'Install Linux first.'
@@ -3982,7 +3982,7 @@ class _SmartModeSwitchState extends State<_SmartModeSwitch> {
                     'debug, self-review, research, save context, Git and GitHub, big changes, '
                     'Misty OS tips.'
                 : 'Off. OpenCode runs with its default instructions.',
-        style: const TextStyle(color: MicroColors.subtle, fontSize: 12),
+        style: const TextStyle(color: Sequoia.labelSecondary, fontSize: 12),
       ),
     );
   }
