@@ -20,4 +20,6 @@ license: MIT
 - Stale state: rebuild, clear caches, restart the dev server.
 - Wrong environment: check `which`, versions (`node -v`, `python3 -V`), PATH, working directory.
 - Hidden output: rerun with verbose flags (`-v`, `--verbose`, `DEBUG=1`).
-- After two failed attempts at the same idea, step back and question your assumption instead of trying variations.
+- Misleading messages: wrappers often print a generic hint ("select a Development Team", "something went wrong", "exit code 1") that hides the real error. Run the underlying tool directly (xcodebuild, gradle, tsc, pytest -x) and read its own first error.
+- Error in a log of thousands of lines: `grep -nE "error|Error|FAILED|fatal|panic|Traceback" log | head` and read around the first hit.
+- After two failed attempts at the same idea, stop and load `misty-unstick` instead of trying variations.

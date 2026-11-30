@@ -24,6 +24,11 @@ license: MIT
 - Never write "this works", "fixed" or "tests pass" without output that shows it.
 - If you cannot run a check (no network, missing toolchain, needs a device), say so plainly and say what the user should run.
 - Distinguish "builds" from "works": compiling is not running.
+- Visual changes are verified by looking: take a screenshot, look at it, show it with `misty-show` (`misty-screenshots`).
+
+## Last step of every task
+
+- Re-read the user's message and check off every ask. Anything not done or not verified goes in your report, in plain words.
 
 ## On a phone (Misty OS)
 

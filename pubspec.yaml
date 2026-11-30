@@ -43,15 +43,27 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/icons/agents/
     - assets/opencode-pack/
+    - assets/opencode-pack/agents/
+    - assets/opencode-pack/commands/
+    - assets/opencode-pack/plugins/
+    - assets/opencode-pack/skills/misty-think/
     - assets/opencode-pack/skills/misty-plan-first/
-    - assets/opencode-pack/skills/misty-verify-loop/
-    - assets/opencode-pack/skills/misty-debugging/
-    - assets/opencode-pack/skills/misty-code-review/
     - assets/opencode-pack/skills/misty-research/
-    - assets/opencode-pack/skills/misty-context-economy/
+    - assets/opencode-pack/skills/misty-verify-loop/
+    - assets/opencode-pack/skills/misty-tdd/
+    - assets/opencode-pack/skills/misty-debugging/
+    - assets/opencode-pack/skills/misty-unstick/
+    - assets/opencode-pack/skills/misty-screenshots/
+    - assets/opencode-pack/skills/misty-ui-polish/
+    - assets/opencode-pack/skills/misty-code-review/
+    - assets/opencode-pack/skills/misty-subagents/
     - assets/opencode-pack/skills/misty-git-github/
+    - assets/opencode-pack/skills/misty-memory/
+    - assets/opencode-pack/skills/misty-context-economy/
     - assets/opencode-pack/skills/misty-big-changes/
     - assets/opencode-pack/skills/misty-environment/
+    # Guest commands Misty writes into /usr/local/bin (misty-show, misty-shot).
+    - assets/guest-bin/
     - assets/icons/apps/
     - assets/icons/folders/
     - assets/icons/linux/
