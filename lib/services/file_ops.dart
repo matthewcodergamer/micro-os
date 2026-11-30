@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -99,7 +100,9 @@ mkdir -p /root/.local/share/Trash/files /root/.local/share/Trash/info
   static bool trashHasItems(LinuxRuntime runtime) {
     if (!runtime.isReady) return false;
     try {
-      final dir = Directory(runtime.hostPathForGuest(trashFiles));
+      final host = runtime.hostPathForGuest(trashFiles);
+      if (host == null) return false;
+      final dir = Directory(host);
       if (!dir.existsSync()) return false;
       return dir.listSync(followLinks: false).isNotEmpty;
     } catch (_) {

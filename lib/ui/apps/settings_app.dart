@@ -10,6 +10,7 @@ import '../../core/shell_mode.dart';
 import '../../core/terminal_profiles.dart';
 import '../../services/github_auth.dart';
 import '../../services/linux_runtime.dart';
+import '../../services/opencode_pack.dart';
 import '../../services/performance_monitor.dart';
 import '../../services/settings_store.dart';
 import '../experience_chooser.dart';
@@ -118,7 +119,7 @@ class _SettingsAppState extends State<SettingsApp> {
           _Page.desktop => _DesktopPage(settings: settings),
           _Page.performance => const _PerformancePage(),
           _Page.linux => _LinuxPage(runtime: runtime),
-          _Page.terminal => _TerminalPage(settings: settings),
+          _Page.terminal => _TerminalPage(settings: settings, runtime: runtime),
           _Page.browser => _BrowserPage(settings: settings),
           _Page.github => _GitHubPage(auth: auth, runtime: runtime),
           _Page.huggingface => _HuggingFacePage(auth: auth, runtime: runtime),
@@ -751,9 +752,10 @@ class _PreviewStage extends StatelessWidget {
 }
 
 class _TerminalPage extends StatelessWidget {
-  const _TerminalPage({required this.settings});
+  const _TerminalPage({required this.settings, required this.runtime});
 
   final SettingsStore settings;
+  final LinuxRuntime runtime;
 
   @override
   Widget build(BuildContext context) {
@@ -825,6 +827,15 @@ class _TerminalPage extends StatelessWidget {
               profile: profile,
             ),
           ],
+        ),
+        _Section(
+          title: 'Smart Mode',
+          caption:
+              'Skills and working rules that make OpenCode plan, test, debug '
+              'and review its own work like the strongest coding agents, '
+              'with any model (DeepSeek V4.1 Flash included). They also keep '
+              'requests lean to save credits. Takes effect in new sessions.',
+          children: [_SmartModeSwitch(runtime: runtime)],
         ),
       ],
     );
@@ -3916,6 +3927,62 @@ class _CompactPageTab extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Turns OpenCode Smart Mode (the misty-* skills + rules) on or off.
+class _SmartModeSwitch extends StatefulWidget {
+  const _SmartModeSwitch({required this.runtime});
+
+  final LinuxRuntime runtime;
+
+  @override
+  State<_SmartModeSwitch> createState() => _SmartModeSwitchState();
+}
+
+class _SmartModeSwitchState extends State<_SmartModeSwitch> {
+  bool _busy = false;
+
+  Future<void> _set(bool on) async {
+    setState(() => _busy = true);
+    try {
+      if (on) {
+        await OpenCodePack.install(widget.runtime);
+      } else {
+        await OpenCodePack.remove(widget.runtime);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Smart Mode: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = widget.runtime.isReady;
+    final on = ready && OpenCodePack.isInstalled(widget.runtime);
+    return SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      value: on,
+      onChanged: !ready || _busy ? null : _set,
+      title: const Text('Smart Mode for OpenCode', style: TextStyle(color: MicroColors.text)),
+      subtitle: Text(
+        !ready
+            ? 'Install Linux first.'
+            : on
+                ? '${OpenCodePack.skills.length} skills on: plan first, verify every step, '
+                    'debug, self-review, research, save context, Git and GitHub, big changes, '
+                    'Misty OS tips.'
+                : 'Off. OpenCode runs with its default instructions.',
+        style: const TextStyle(color: MicroColors.subtle, fontSize: 12),
       ),
     );
   }
