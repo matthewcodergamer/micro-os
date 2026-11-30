@@ -120,11 +120,16 @@ class ControlCenterOverlay extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _CCToggleRow(
-                              icon: online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                              icon: switch (stats.connection) {
+                                'mobile' => Icons.signal_cellular_alt_rounded,
+                                'ethernet' => Icons.settings_ethernet_rounded,
+                                'offline' => Icons.wifi_off_rounded,
+                                _ => Icons.wifi_rounded,
+                              },
                               accent: Sequoia.blue,
                               active: online,
-                              title: 'Wi-Fi',
-                              subtitle: _connectionLabel(stats.connection),
+                              title: _networkTitle(stats.connection),
+                              subtitle: online ? 'Connected' : 'Not connected',
                             ),
                             const SizedBox(height: 8),
                             _CCToggleRow(
@@ -333,13 +338,12 @@ class ControlCenterOverlay extends StatelessWidget {
     );
   }
 
-  String _connectionLabel(String connection) {
+  String _networkTitle(String connection) {
     return switch (connection) {
-      'wifi' => 'Wi-Fi',
-      'mobile' => 'Mobile',
+      'mobile' => 'Mobile Data',
       'ethernet' => 'Ethernet',
-      'unknown' => 'Unknown',
-      _ => 'Offline',
+      'wifi' || 'offline' => 'Wi-Fi',
+      _ => 'Network',
     };
   }
 
@@ -401,7 +405,13 @@ class _SoundCardState extends State<_SoundCard> {
                       inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
                       thumbColor: Colors.white,
                       overlayShape: SliderComponentShape.noOverlay,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 12, elevation: 2),
+                      // The knob is the round end of the white fill, as in
+                      // Control Center; no shadow ring around it.
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 11,
+                        elevation: 0,
+                        pressedElevation: 0,
+                      ),
                       trackShape: const RoundedRectSliderTrackShape(),
                     ),
                     child: Slider(

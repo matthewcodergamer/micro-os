@@ -150,6 +150,17 @@ class MainActivity : FlutterActivity() {
                     "stop" -> {
                         result.success(stopService(Intent(this, MicroOSSessionService::class.java)))
                     }
+                    "scanMedia" -> {
+                        // A picture saved into shared storage (Save to Phone in
+                        // the screenshot viewer) shows up in Photos right away.
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success(false)
+                        } else {
+                            android.media.MediaScannerConnection.scanFile(this, arrayOf(path), null, null)
+                            result.success(true)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

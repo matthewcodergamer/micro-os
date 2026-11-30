@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,8 +12,11 @@ import '../../core/terminal_profiles.dart';
 import '../../core/terminal_paste.dart';
 import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
+import '../../services/misty_show.dart';
 import '../../services/settings_store.dart';
 import '../drag_payload.dart';
+import 'terminal_images.dart';
+import 'terminal_touch.dart';
 
 /// Opens tabs in a [TerminalTabsApp] from outside (a command with its own
 /// title).
@@ -57,6 +61,7 @@ class TerminalTabsApp extends StatefulWidget {
     this.tabTitle = 'bash',
     this.hideSingleTab = false,
     this.keysOnlyWithKeyboard = false,
+    this.openCodeCanvas = false,
   });
 
   final LinuxRuntime runtime;
@@ -85,6 +90,11 @@ class TerminalTabsApp extends StatefulWidget {
   /// click still offers New Tab, Copy and Paste.
   final bool keysOnlyWithKeyboard;
 
+  /// OpenCode's own window: the canvas around the TUI takes the OpenCode
+  /// theme's background (and reports it to OpenCode), so the app fills the
+  /// window edge to edge instead of sitting in a differently coloured frame.
+  final bool openCodeCanvas;
+
   @override
   State<TerminalTabsApp> createState() => _TerminalTabsAppState();
 }
@@ -94,10 +104,15 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   int _active = 0;
   final Set<int> _activePointers = <int>{};
   Timer? _selectionMenuTimer;
+  late final MistyShowService _show = MistyShowService.forRuntime(widget.runtime);
+  StreamSubscription<ShownImages>? _showSub;
+  static int _serial = 0;
 
   @override
   void initState() {
     super.initState();
+    _show.attach();
+    _showSub = _show.batches.listen(_onShown);
     widget.controller?.addListener(_openRequestedTabs);
     if (widget.keepOneTab) _addTab();
     _openRequestedTabs();
@@ -121,13 +136,15 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   }
 
   void _addTab({List<String>? argv, String? title}) {
-    final terminal = Terminal(maxLines: 1000);
+    final terminal = Terminal(maxLines: 3000);
     final controller = TerminalController();
     final profile = profileById(widget.settings.terminalProfile);
     final openCode = resolveOpenCodeTheme(
       widget.settings.openCodeTheme,
       profile,
     );
+    final id = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${++_serial}';
+    final tuiConfig = _writeOpenCodeTuiConfig(openCode.name);
     Pty? pty;
     late final _Tab tab;
 
@@ -136,9 +153,13 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         pty = widget.runtime.startShell(
           argv: argv ?? widget.argv,
           extraEnv: <String, String>{
-            // OpenCode reads this inline CLI config on every launch. The user
-            // can choose White/Graphite/Ocean/Forest/... independently of the
-            // shell, or follow the selected macOS Terminal profile.
+            // misty-show (and OpenCode's screenshot plugin) tag pictures with
+            // this, so they appear under the tab that asked for them.
+            'MISTY_TERM_ID': id,
+            // OpenCode 1.19 reads its theme and scrolling from tui.json; this
+            // file overrides the global one with the theme chosen in Settings.
+            if (tuiConfig != null) 'OPENCODE_TUI_CONFIG': tuiConfig,
+            // Older OpenCode builds read this inline config instead.
             'OPENCODE_CLI_CONFIG_CONTENT': jsonEncode(<String, Object>{
               'theme': <String, String>{
                 'name': openCode.name,
@@ -166,11 +187,19 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     }
 
     tab = _Tab(
+      id: id,
       terminal: terminal,
       controller: controller,
       pty: pty,
       title: title ?? widget.tabTitle,
     );
+    // TUIs ask the terminal for its colours (OSC 10/11) to pick their light
+    // or dark palette; answer with what this window really shows.
+    terminal.onPrivateOSC = (code, args) => _answerColorQuery(tab, code, args);
+    tab.focusNode.addListener(() {
+      if (tab.focusNode.hasFocus) _show.focusedTerminalId = tab.id;
+    });
+    _show.focusedTerminalId = id;
     setState(() {
       _tabs.add(tab);
       _active = _tabs.length - 1;
@@ -202,6 +231,145 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         'root \u2014 ${tab.title} \u2014 ${tab.columns}\u00d7${tab.rows}',
       );
     });
+  }
+
+  /// OpenCode 1.19 reads TUI settings from tui.json files; the one named by
+  /// OPENCODE_TUI_CONFIG is applied over the global one. Returns its Linux
+  /// path, or null when it couldn't be written.
+  String? _writeOpenCodeTuiConfig(String theme) {
+    const guest = '/root/.config/opencode/misty-tui.json';
+    try {
+      final host = widget.runtime.hostPathForGuest(guest);
+      if (host == null) return null;
+      final content = const JsonEncoder.withIndent('  ').convert(<String, Object>{
+        r'$schema': 'https://opencode.ai/tui.json',
+        if (theme.isNotEmpty) 'theme': theme,
+        // One line per wheel report, so a swipe moves the conversation
+        // with the finger instead of three lines at a time.
+        'scroll_speed': 1,
+        'scroll_acceleration': <String, bool>{'enabled': false},
+      });
+      final file = File(host);
+      if (!file.existsSync() || file.readAsStringSync() != content) {
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(content, flush: true);
+      }
+      return guest;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The colours behind the text. OpenCode's own window takes the OpenCode
+  /// theme's background so the TUI fills it edge to edge.
+  ({Color background, Color foreground}) _canvas(TerminalProfile profile) {
+    if (widget.openCodeCanvas) {
+      final choice = openCodeThemeChoice(widget.settings.openCodeTheme);
+      if (!choice.followsTerminal) {
+        return (background: choice.background, foreground: choice.foreground);
+      }
+    }
+    return (background: profile.background, foreground: profile.foreground);
+  }
+
+  TerminalTheme _themeFor(
+    TerminalProfile profile,
+    ({Color background, Color foreground}) canvas,
+  ) {
+    final base = profile.toXterm();
+    if (canvas.background == profile.background) return base;
+    return TerminalTheme(
+      cursor: canvas.foreground.withValues(alpha: 0.8),
+      selection: base.selection,
+      foreground: canvas.foreground,
+      background: canvas.background,
+      black: base.black,
+      red: base.red,
+      green: base.green,
+      yellow: base.yellow,
+      blue: base.blue,
+      magenta: base.magenta,
+      cyan: base.cyan,
+      white: base.white,
+      brightBlack: base.brightBlack,
+      brightRed: base.brightRed,
+      brightGreen: base.brightGreen,
+      brightYellow: base.brightYellow,
+      brightBlue: base.brightBlue,
+      brightMagenta: base.brightMagenta,
+      brightCyan: base.brightCyan,
+      brightWhite: base.brightWhite,
+      searchHitBackground: base.searchHitBackground,
+      searchHitBackgroundCurrent: base.searchHitBackgroundCurrent,
+      searchHitForeground: base.searchHitForeground,
+    );
+  }
+
+  /// Answers OSC 10/11/12 colour queries (`ESC ] 11 ; ? ST`), which OpenCode,
+  /// Neovim and others use to choose a light or dark palette.
+  void _answerColorQuery(_Tab tab, String code, List<String> args) {
+    if (args.isEmpty || args.first != '?') return;
+    final profile = profileById(widget.settings.terminalProfile);
+    final canvas = _canvas(profile);
+    final Color color;
+    switch (code) {
+      case '10':
+        color = canvas.foreground;
+      case '11':
+        color = canvas.background;
+      case '12':
+        color = _themeFor(profile, canvas).cursor;
+      default:
+        return;
+    }
+    _sendTerminalInput(tab, '\x1b]$code;${_xColor(color)}\x1b\\');
+  }
+
+  static String _xColor(Color color) {
+    final argb = color.toARGB32();
+    String channel(int shift) =>
+        (((argb >> shift) & 0xFF) * 257).toRadixString(16).padLeft(4, '0');
+    return 'rgb:${channel(16)}/${channel(8)}/${channel(0)}';
+  }
+
+  /// A `misty-show` request arrived: put it under the tab that asked.
+  void _onShown(ShownImages batch) {
+    if (!mounted) return;
+    _Tab? target;
+    for (final tab in _tabs) {
+      if (tab.id == batch.terminalId) target = tab;
+    }
+    if (target == null && batch.terminalId.isEmpty) {
+      final focused = _show.focusedTerminalId;
+      for (final tab in _tabs) {
+        if (tab.id == focused) target = tab;
+      }
+    }
+    final tab = target;
+    if (tab == null) return;
+    setState(() {
+      tab.shown.add(batch);
+      // The tray stays light; every picture is kept in ~/Pictures/Screenshots.
+      while (tab.shown.length > 30) {
+        tab.shown.removeAt(0);
+      }
+    });
+    HapticFeedback.lightImpact();
+  }
+
+  void _openShots(_Tab tab, ShownImages batch) {
+    final images = <ShownImage>[for (final b in tab.shown) ...b.images];
+    var start = 0;
+    for (final b in tab.shown) {
+      if (identical(b, batch)) break;
+      start += b.images.length;
+    }
+    unawaited(showScreenshotViewer(
+      context,
+      images: images,
+      service: _show,
+      initialIndex: start,
+    ));
   }
 
   void _closeTab(int index) {
@@ -404,18 +572,9 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     if (tab == null || lines == 0) return;
 
     if (tab.terminal.isUsingAltBuffer) {
-      final up = lines < 0;
-      final button = up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown;
-      for (var i = 0; i < lines.abs().clamp(1, 6); i++) {
-        final handled = tab.terminal.mouseInput(
-          button,
-          TerminalMouseButtonState.down,
-          const CellOffset(0, 0),
-        );
-        if (!handled) {
-          tab.terminal.keyInput(up ? TerminalKey.arrowUp : TerminalKey.arrowDown);
-        }
-      }
+      // Full-screen apps have their own paging: OpenCode, vim, less and man
+      // all scroll a page with the Page Up / Page Down keys.
+      tab.terminal.keyInput(lines < 0 ? TerminalKey.pageUp : TerminalKey.pageDown);
       return;
     }
 
@@ -492,6 +651,8 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   @override
   void dispose() {
     widget.controller?.removeListener(_openRequestedTabs);
+    _showSub?.cancel();
+    _show.detach();
     _selectionMenuTimer?.cancel();
     for (final t in _tabs) {
       t.dispose();
@@ -517,7 +678,10 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         final empty = widget.emptyBuilder;
         if (_tabs.isEmpty && empty != null) return empty(context);
 
-        final light = profile.isLight;
+        final canvas = _canvas(profile);
+        final theme = _themeFor(profile, canvas);
+        final light = canvas.background.computeLuminance() > 0.5;
+        final activeTab = _activeTab;
         final showTabs = !widget.hideSingleTab || _tabs.length > 1;
         // Tab colours: Terminal.app's light tab bar (grey bar, the selected
         // tab one step lighter) or the graphite bar for dark profiles.
@@ -591,7 +755,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                                   )
                                 : BoxDecoration(
                                     color: selected
-                                        ? profile.background
+                                        ? canvas.background
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(7),
                                     border: Border.all(
@@ -695,7 +859,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                 onWillAcceptWithDetails: (details) => details.data is FileDrag,
                 onAcceptWithDetails: (details) => _dropFiles(details.data as FileDrag),
                 builder: (context, candidates, _) => ColoredBox(
-                color: profile.background,
+                color: canvas.background,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(9, 7, 9, 5),
                   // A blue ring while files hover over the terminal.
@@ -716,12 +880,18 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                             onPointerDown: _onTerminalPointerDown,
                             onPointerUp: _onTerminalPointerUp,
                             onPointerCancel: _onTerminalPointerUp,
-                            child: TerminalView(
+                            child: TerminalTouchScroll(
+                              terminal: tab.terminal,
+                              scrollController: tab.scrollController,
+                              viewKey: tab.viewKey,
+                              onScrollStart: () => _selectionMenuTimer?.cancel(),
+                              child: TerminalView(
                               tab.terminal,
+                              key: tab.viewKey,
                               controller: tab.controller,
                               focusNode: tab.focusNode,
                               scrollController: tab.scrollController,
-                              theme: profile.toXterm(),
+                              theme: theme,
                               // Right-click (mouse, trackpad two-finger tap
                               // or the desktop cursor) opens the context menu.
                               onSecondaryTapUp: (details, _) =>
@@ -740,6 +910,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               // tab must not compete for the phone keyboard.
                               autofocus: i == 0,
                             ),
+                            ),
                           );
                         }),
                     ],
@@ -748,6 +919,15 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
               ),
               ),
             ),
+            // Pictures shown by this tab (screenshots from OpenCode, misty-show,
+            // imgcat): a stack per request; tap to look through them.
+            if (activeTab != null && activeTab.shown.isNotEmpty)
+              ScreenshotTray(
+                batches: List<ShownImages>.unmodifiable(activeTab.shown),
+                light: light,
+                onOpen: (batch) => _openShots(activeTab, batch),
+                onClear: () => setState(activeTab.shown.clear),
+              ),
             if (!widget.keysOnlyWithKeyboard ||
                 MediaQuery.viewInsetsOf(context).bottom > 0)
             _TerminalKeyBar(
@@ -917,13 +1097,20 @@ class _KeyDivider extends StatelessWidget {
 
 class _Tab {
   _Tab({
+    required this.id,
     required this.terminal,
     required this.controller,
     this.pty,
     required this.title,
   });
 
+  /// MISTY_TERM_ID of this tab's shell.
+  final String id;
   final Terminal terminal;
+  final GlobalKey<TerminalViewState> viewKey = GlobalKey<TerminalViewState>();
+
+  /// Picture requests (misty-show) from this tab, oldest first.
+  final List<ShownImages> shown = <ShownImages>[];
   final TerminalController controller;
   final Pty? pty;
   final ScrollController scrollController = ScrollController();

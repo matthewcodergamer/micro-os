@@ -8,6 +8,7 @@ import '../app_scope.dart';
 import '../core/ai_agents.dart';
 import '../core/desktop_input.dart';
 import '../core/linux_apps.dart';
+import '../core/opencode_themes.dart';
 import '../core/shell_mode.dart';
 import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
@@ -166,10 +167,15 @@ class _DesktopScreenState extends State<DesktopScreen>
 
   /// The Terminal and the agents use light window chrome around the white
   /// macOS Basic profile.
-  bool _lightWindow(ManagedWindow? window, SettingsStore settings) =>
-      window != null &&
-      window.app.isTerminal &&
-      profileById(settings.terminalProfile).isLight;
+  bool _lightWindow(ManagedWindow? window, SettingsStore settings) {
+    if (window == null || !window.app.isTerminal) return false;
+    // OpenCode's window takes the OpenCode theme's colours (White, Graphite...).
+    if (window.app == AppId.opencode) {
+      final choice = openCodeThemeChoice(settings.openCodeTheme);
+      if (!choice.followsTerminal) return choice.background.computeLuminance() > 0.5;
+    }
+    return profileById(settings.terminalProfile).isLight;
+  }
 
   void _openFolder(String path) {
     _openApp(AppId.files, args: <String>[path], newWindow: true);
@@ -722,7 +728,10 @@ class _DesktopScreenState extends State<DesktopScreen>
           // Like Terminal.app: no tab bar until a second tab is opened, and a
           // login shell titled "-bash".
           hideSingleTab: true,
-          keysOnlyWithKeyboard: !mobile,
+          // A coding agent's window is just the app; its accessory keys
+          // (Esc, Tab, arrows) come up with the keyboard.
+          keysOnlyWithKeyboard: !mobile || window.app.isAgent,
+          openCodeCanvas: window.app == AppId.opencode,
           tabTitle: agent?.command ?? '-bash',
           // A coding agent's window is that app ("Claude Code"), not a
           // Terminal session title ("root — claude — 46×20").
