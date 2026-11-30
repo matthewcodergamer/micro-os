@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import 'calendar_sheet.dart';
 
 /// iPhone-style status bar for the Mobile experience: the time on the left,
 /// network and battery on the right. Tapping it, or pulling down from it,
@@ -83,14 +84,24 @@ class _MobileStatusBarState extends State<MobileStatusBar> {
         ),
         child: Row(
           children: [
-            Text(
-              lockTime(now),
-              style: TextStyle(
-                color: ink,
-                fontSize: 15.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.2,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            // Tapping the clock opens the clock and calendar; the rest of the
+            // bar opens Control Center.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showCalendarSheet(context),
+              child: Padding(
+                // Wider target without making the bar any taller.
+                padding: const EdgeInsets.only(right: 14),
+                child: Text(
+                  lockTime(now),
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ),
             const Spacer(),

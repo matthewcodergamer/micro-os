@@ -368,6 +368,11 @@ class _DesktopScreenState extends State<DesktopScreen>
                         _launchpad = false;
                         _control = false;
                       }),
+                      onControlCenter: () => setState(() {
+                        _control = true;
+                        _spotlight = false;
+                        _launchpad = false;
+                      }),
                     ),
                   ),
                 ),

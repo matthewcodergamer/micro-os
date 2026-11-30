@@ -12,6 +12,7 @@ import '../models/window_state.dart';
 import '../services/file_ops.dart';
 import '../services/linux_runtime.dart';
 import '../services/system_stats.dart';
+import 'calendar_sheet.dart';
 import 'drag_payload.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
@@ -35,6 +36,7 @@ class HomeLayer extends StatelessWidget {
     required this.onOpenApp,
     required this.onOpenLinux,
     required this.onOpenFolder,
+    this.onControlCenter,
     required this.onLaunchpad,
     required this.onSpotlight,
   });
@@ -48,6 +50,9 @@ class HomeLayer extends StatelessWidget {
   final ValueChanged<AppId> onOpenApp;
   final ValueChanged<LinuxApp> onOpenLinux;
   final ValueChanged<String> onOpenFolder;
+
+  /// Opens Control Center (the expanded system widget).
+  final VoidCallback? onControlCenter;
   final VoidCallback onLaunchpad;
   final VoidCallback onSpotlight;
 
@@ -64,12 +69,14 @@ class HomeLayer extends StatelessWidget {
               onLaunchpad: onLaunchpad,
               onSpotlight: onSpotlight,
               onOpenFolder: onOpenFolder,
+              onControlCenter: onControlCenter,
             )
           : _DesktopHome(
               cursorMode: cursorMode,
               stats: stats,
               runtime: runtime,
               onOpenFolder: onOpenFolder,
+              onControlCenter: onControlCenter,
             ),
     );
   }
@@ -133,12 +140,14 @@ class _DesktopHome extends StatelessWidget {
     required this.stats,
     required this.runtime,
     required this.onOpenFolder,
+    this.onControlCenter,
   });
 
   final bool cursorMode;
   final SystemStats stats;
   final LinuxRuntime runtime;
   final ValueChanged<String> onOpenFolder;
+  final VoidCallback? onControlCenter;
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +170,7 @@ class _DesktopHome extends StatelessWidget {
                     const SizedBox(height: 16),
                     SizedBox.square(
                       dimension: widgetSize,
-                      child: SystemWidget(stats: stats, runtime: runtime),
+                      child: SystemWidget(stats: stats, runtime: runtime, onTap: onControlCenter),
                     ),
                   ],
                 ),
@@ -308,47 +317,51 @@ class CalendarWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
-      borderRadius: BorderRadius.circular(22),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: _Ticker(
-        builder: (context, now) => LayoutBuilder(
-          builder: (context, constraints) {
-            final big = math.min(64.0, constraints.maxHeight * 0.46);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  weekdayLong(now).toUpperCase(),
-                  style: const TextStyle(
-                    color: Color(0xFFFF6961),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
+    return _Pressable(
+      onTap: () => showCalendarSheet(context),
+      semanticsLabel: 'Calendar',
+      child: Glass(
+        borderRadius: BorderRadius.circular(22),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: _Ticker(
+          builder: (context, now) => LayoutBuilder(
+            builder: (context, constraints) {
+              final big = math.min(64.0, constraints.maxHeight * 0.46);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    weekdayLong(now).toUpperCase(),
+                    style: const TextStyle(
+                      color: Color(0xFFFF6961),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
                   ),
-                ),
-                Text(
-                  '${now.day}',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: big,
-                    fontWeight: FontWeight.w300,
-                    height: 1.05,
-                    letterSpacing: -1,
+                  Text(
+                    '${now.day}',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: big,
+                      fontWeight: FontWeight.w300,
+                      height: 1.05,
+                      letterSpacing: -1,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                Text(
-                  monthLong(now),
-                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '${lockTime(now)} ${meridiem(now)}',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
-                ),
-              ],
-            );
-          },
+                  const Spacer(),
+                  Text(
+                    monthLong(now),
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${lockTime(now)} ${meridiem(now)}',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -357,14 +370,17 @@ class CalendarWidget extends StatelessWidget {
 
 /// Battery, memory and Linux status at a glance.
 class SystemWidget extends StatelessWidget {
-  const SystemWidget({super.key, required this.stats, required this.runtime});
+  const SystemWidget({super.key, required this.stats, required this.runtime, this.onTap});
 
   final SystemStats stats;
   final LinuxRuntime runtime;
 
+  /// Expands the widget (opens Control Center with battery, memory, Linux).
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    return Glass(
+    final widget = Glass(
       borderRadius: BorderRadius.circular(22),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       child: ListenableBuilder(
@@ -432,6 +448,8 @@ class SystemWidget extends StatelessWidget {
         },
       ),
     );
+    if (onTap == null) return widget;
+    return _Pressable(onTap: onTap!, semanticsLabel: 'System status', child: widget);
   }
 }
 
@@ -528,6 +546,7 @@ class MobileHome extends StatefulWidget {
     required this.onLaunchpad,
     required this.onSpotlight,
     this.onOpenFolder,
+    this.onControlCenter,
   });
 
   final SystemStats stats;
@@ -539,6 +558,9 @@ class MobileHome extends StatefulWidget {
 
   /// Opens Finder at a folder (the Trash on the home grid).
   final ValueChanged<String>? onOpenFolder;
+
+  /// Opens Control Center from the system widget.
+  final VoidCallback? onControlCenter;
 
   @override
   State<MobileHome> createState() => _MobileHomeState();
@@ -698,6 +720,7 @@ class _MobileHomeState extends State<MobileHome> {
                     runtime: widget.runtime,
                     onOpenApp: _openApp,
                     onOpenLinuxFolder: () => _openLinuxFolder(iconSize),
+                    onControlCenter: widget.onControlCenter,
                     apps: [
                       for (final app in _homeApps)
                         if (!hidden.contains(app.name)) app,
@@ -817,6 +840,7 @@ class _HomePage extends StatelessWidget {
     required this.apps,
     required this.wrapApp,
     this.onOpenTrash,
+    this.onControlCenter,
   });
 
   final int columns;
@@ -835,6 +859,9 @@ class _HomePage extends StatelessWidget {
 
   /// Opens the Trash in Finder (the Trash icon on the home grid).
   final VoidCallback? onOpenTrash;
+
+  /// Opens Control Center from the system widget.
+  final VoidCallback? onControlCenter;
 
   @override
   Widget build(BuildContext context) {
@@ -887,7 +914,7 @@ class _HomePage extends StatelessWidget {
                     SizedBox(width: gap),
                     SizedBox.square(
                       dimension: widgetSide,
-                      child: SystemWidget(stats: stats, runtime: runtime),
+                      child: SystemWidget(stats: stats, runtime: runtime, onTap: onControlCenter),
                     ),
                   ],
                 ),
