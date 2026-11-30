@@ -479,12 +479,13 @@ class _CCModule extends StatelessWidget {
 
 /// A circular toggle: white with a coloured glyph when on, frosted when off.
 class _CCCircle extends StatelessWidget {
-  const _CCCircle({required this.icon, required this.active, required this.accent, this.size = 34});
+  const _CCCircle({required this.icon, required this.active, required this.accent});
+
+  static const double size = 34;
 
   final IconData icon;
   final bool active;
   final Color accent;
-  final double size;
 
   @override
   Widget build(BuildContext context) {

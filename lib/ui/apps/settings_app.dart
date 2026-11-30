@@ -3949,6 +3949,7 @@ class _SmartModeSwitchState extends State<_SmartModeSwitch> {
   Future<void> _set(bool on) async {
     setState(() => _busy = true);
     try {
+      await AppScope.of(context).settings.setOpenCodeSmartMode(on);
       if (on) {
         await OpenCodePack.install(widget.runtime);
       } else {

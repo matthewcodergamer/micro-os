@@ -98,6 +98,21 @@ class OpenCodePack {
     return marker != null && File(marker).existsSync();
   }
 
+  static bool _refreshed = false;
+
+  /// Installs Smart Mode, or refreshes it with this app version's files,
+  /// once per app launch after Linux is ready. Errors are left to the next
+  /// launch: Smart Mode is an extra, never a reason to block the desktop.
+  static Future<void> refresh(LinuxRuntime runtime) async {
+    if (_refreshed || !runtime.isReady) return;
+    _refreshed = true;
+    try {
+      await install(runtime);
+    } catch (_) {
+      _refreshed = false;
+    }
+  }
+
   static Future<void> install(LinuxRuntime runtime) async {
     final config = _host(runtime, _configDir);
     if (config == null) throw StateError('Install Linux first.');

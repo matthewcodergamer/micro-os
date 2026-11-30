@@ -67,6 +67,9 @@ class _FilesAppState extends State<FilesApp> {
   List<_FileEntry> _entries = const [];
   bool _loading = true;
   bool _listView = false;
+
+  /// Dotfiles stay out of sight, as in Finder (Cmd-Shift-. shows them).
+  bool _showHidden = false;
   final TextEditingController _searchController = TextEditingController();
   String _search = '';
   String? _error;
@@ -198,13 +201,6 @@ class _FilesAppState extends State<FilesApp> {
       _search = '';
     });
     _load();
-  }
-
-  String get _parentPath {
-    if (_path == '/') return '/';
-    final normalized = _path.endsWith('/') ? _path.substring(0, _path.length - 1) : _path;
-    final slash = normalized.lastIndexOf('/');
-    return slash <= 0 ? '/' : normalized.substring(0, slash);
   }
 
   // --------------------------------------------------------------- loading
@@ -365,12 +361,15 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   List<_FileEntry> get _visibleEntries {
     final query = _search.trim().toLowerCase();
-    if (query.isEmpty) return _entries;
-    return _entries.where((entry) => entry.name.toLowerCase().contains(query)).toList(growable: false);
+    final hidden = _showHidden || query.startsWith('.');
+    return _entries
+        .where((entry) => hidden || !entry.name.startsWith('.'))
+        .where((entry) => query.isEmpty || entry.name.toLowerCase().contains(query))
+        .toList(growable: false);
   }
 
   String get _statusText {
-    final total = _entries.length;
+    final total = _showHidden ? _entries.length : _entries.where((e) => !e.name.startsWith('.')).length;
     final shown = _visibleEntries.length;
     String items(int n) => n == 1 ? '1 item' : '$n items';
     if (_search.trim().isNotEmpty) return '$shown of ${items(total)}';
@@ -969,6 +968,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
             ),
           ),
+          _ToolButton(
+            icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            tooltip: _showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
+            iconSize: 17,
+            onTap: () => setState(() => _showHidden = !_showHidden),
+          ),
+          const SizedBox(width: 2),
           _ViewSwitch(list: _listView, onChanged: (list) => setState(() => _listView = list)),
           const SizedBox(width: 4),
           if (_inTrash)
@@ -1079,6 +1085,14 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             borderRadius: BorderRadius.circular(compact ? 8 : 11),
             borderSide: BorderSide.none,
           ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(compact ? 8 : 11),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(compact ? 8 : 11),
+            borderSide: const BorderSide(color: _accent, width: 1.2),
+          ),
         ),
       ),
     );
@@ -1138,6 +1152,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                     iconSize: 22,
                     onTap: _loading ? null : _createFolder,
                   ),
+                _ToolButton(
+                  icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  tooltip: _showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
+                  color: _accent,
+                  iconSize: 21,
+                  onTap: () => setState(() => _showHidden = !_showHidden),
+                ),
                 _ToolButton(
                   icon: _listView ? Icons.grid_view_rounded : Icons.format_list_bulleted_rounded,
                   tooltip: _listView ? 'Show as Icons' : 'Show as List',
@@ -1246,7 +1267,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _grid(List<_FileEntry> entries, {required bool wide, required double width}) {
-    final iconSize = wide ? 58.0 : 62.0;
+    const iconSize = 58.0;
     final delegate = wide
         ? const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 112,
@@ -1256,7 +1277,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           )
         : SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: width < 360 ? 3 : 4,
-            childAspectRatio: 0.78,
+            childAspectRatio: 0.84,
             crossAxisSpacing: 4,
             mainAxisSpacing: 10,
           );

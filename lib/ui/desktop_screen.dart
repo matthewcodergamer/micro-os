@@ -14,6 +14,7 @@ import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
+import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
 import 'app_switcher.dart';
 import 'apps/calculator_app.dart';
@@ -250,6 +251,11 @@ class _DesktopScreenState extends State<DesktopScreen>
     return ListenableBuilder(
       listenable: Listenable.merge([desktop, runtime, settings]),
       builder: (context, _) {
+        // Smart Mode is on by default: install or refresh it once per launch
+        // as soon as Linux is ready (it runs once; later builds skip it).
+        if (runtime.isReady && settings.openCodeSmartMode) {
+          unawaited(OpenCodePack.refresh(runtime));
+        }
         final insets = _insets(context);
         final media = MediaQuery.of(context);
         final size = media.size;
