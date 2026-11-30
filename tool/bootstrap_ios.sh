@@ -19,10 +19,14 @@ flutter create \
   --description "MicroOS - native mobile Linux workstation" \
   . >/dev/null
 
+# flutter create drops a template test that refers to a MyApp class this
+# project does not have; `flutter analyze` then fails the whole build.
+rm -f test/widget_test.dart
+
 PLIST="ios/Runner/Info.plist"
 
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName MicroOS" "$PLIST" 2>/dev/null \
-  || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string MicroOS" "$PLIST"
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Misty OS" "$PLIST" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Misty OS" "$PLIST"
 
 # The noVNC client talks to 127.0.0.1 over plain HTTP when a local helper is
 # available, and to a LAN host in the remote-backend mode.

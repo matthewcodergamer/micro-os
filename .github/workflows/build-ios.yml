@@ -41,27 +41,60 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build (no codesign)
-        run: flutter build ios --release --no-codesign
+        run: |
+          if flutter build ios --release --no-codesign; then
+            exit 0
+          fi
+          # Flutter only prints a generic "select a Development Team" hint
+          # when an unsigned device build fails. Re-run xcodebuild on its own
+          # so the log shows the real compiler or linker error.
+          echo "::group::xcodebuild errors"
+          cd ios
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../xcodebuild.log \
+            | grep -E "error:|fatal error|Undefined symbol|ld: |\*\* BUILD" -A4 | head -200 || true
+          echo "::endgroup::"
+          exit 1
 
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          rm -rf Payload MicroOS.ipa
+          rm -rf Payload MistyOS.ipa
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          # Zip the raw .app bundle: AltStore/SideStore re-sign it on device, and
-          # Xcode's Devices window accepts Runner.app directly for a free-account
-          # signing run.
-          zip -qry MicroOS.ipa Payload
+          # Zip the raw .app bundle: AltStore/SideStore/Sideloadly re-sign it
+          # on device, and Xcode's Devices window accepts Runner.app directly
+          # for a free-account signing run.
+          zip -qry MistyOS.ipa Payload
           cp -R build/ios/iphoneos/Runner.app ./Runner.app
-          ls -lh MicroOS.ipa
+          ls -lh MistyOS.ipa
 
       - name: Upload IPA and .app
         uses: actions/upload-artifact@v4
         with:
-          name: MicroOS-ios
+          name: MistyOS-ios
           path: |
-            MicroOS.ipa
+            MistyOS.ipa
             Runner.app
           if-no-files-found: error
           retention-days: 30
+
+      # Like the APK: each main build is a release with the IPA attached, so it
+      # can be downloaded on a phone and sideloaded without opening Actions.
+      - name: Publish unsigned IPA release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ipa-${{ github.run_number }}
+          name: Misty OS iPhone build ${{ github.run_number }} (unsigned)
+          prerelease: true
+          make_latest: false
+          body: |
+            Unsigned iPhone build. Sign and install it with AltStore, SideStore
+            or Sideloadly (a free Apple ID needs re-signing every 7 days), or
+            open the project in Xcode on a Mac. The Linux side of Misty OS does
+            not run on iOS yet; this is the interface only.
+          files: MistyOS.ipa
