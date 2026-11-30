@@ -18,7 +18,7 @@ const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i
 // and bare absolute paths such as "/tmp/out/page.png".
 const LINKED = /\]\(([^)\s]+)\)/g
 const ABSOLUTE = /(?:^|[\s"'`(])(\/[^\s"'`<>()|\]]+\.(?:png|jpe?g|webp|gif))/gim
-const SHOT_DIR = "/tmp/misty-show/shots"
+const SHOT_DIR = join(process.env.MISTY_SHOW_DIR || "/tmp/misty-show", "shots")
 
 const COMPACTION_NOTE = [
   "Misty Smart Mode: in the summary, keep these sections so work can continue",
@@ -48,19 +48,35 @@ function screenshotFiles(text, directory) {
   return files
 }
 
-/** Writes data: URL image attachments to disk and returns their paths. */
-function attachmentFiles(attachments, callID) {
-  if (!Array.isArray(attachments)) return []
+/** Text and images in a tool result, whatever shape the tool returned. */
+function resultParts(result) {
+  const texts = []
+  const images = []
+  if (typeof result?.output === "string") texts.push(result.output)
+  // MCP tools (Playwright) return the raw MCP content array.
+  for (const part of Array.isArray(result?.content) ? result.content : []) {
+    if (part?.type === "text" && typeof part.text === "string") texts.push(part.text)
+    if (part?.type === "image" && typeof part.data === "string") {
+      images.push({ mime: String(part.mimeType || "image/png"), data: part.data })
+    }
+  }
+  // Built-in tools attach images as data: URLs.
+  for (const part of Array.isArray(result?.attachments) ? result.attachments : []) {
+    const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(typeof part?.url === "string" ? part.url : "")
+    if (match) images.push({ mime: match[1], data: match[2] })
+  }
+  return { text: texts.join("\n"), images }
+}
+
+/** Writes base64 images to disk and returns their paths. */
+function writeImages(images, callID) {
   const files = []
-  attachments.forEach((part, index) => {
-    const url = typeof part?.url === "string" ? part.url : ""
-    const match = /^data:image\/(png|jpe?g|webp|gif);base64,(.+)$/s.exec(url)
-    if (!match) return
+  images.forEach((image, index) => {
+    const ext = /jpe?g/i.test(image.mime) ? "jpg" : /webp/i.test(image.mime) ? "webp" : /gif/i.test(image.mime) ? "gif" : "png"
     mkdirSync(SHOT_DIR, { recursive: true })
-    const ext = match[1] === "jpeg" ? "jpg" : match[1]
     const name = `shot-${Date.now()}-${String(callID || "call").replace(/[^\w-]/g, "")}-${index}.${ext}`
     const file = join(SHOT_DIR, name)
-    writeFileSync(file, Buffer.from(match[2], "base64"))
+    writeFileSync(file, Buffer.from(image.data, "base64"))
     files.push(file)
   })
   return files
@@ -79,8 +95,9 @@ export const MistySmartMode = async (input) => {
     "tool.execute.after": async (call, result) => {
       try {
         if (!/screenshot/i.test(String(call?.tool ?? ""))) return
-        let files = screenshotFiles(result?.output, directory)
-        if (files.length === 0) files = attachmentFiles(result?.attachments, call?.callID)
+        const { text, images } = resultParts(result)
+        let files = screenshotFiles(text, directory)
+        if (files.length === 0) files = writeImages(images, call?.callID)
         files = files.filter((file) => !shown.has(file))
         if (files.length === 0) return
         for (const file of files) shown.add(file)

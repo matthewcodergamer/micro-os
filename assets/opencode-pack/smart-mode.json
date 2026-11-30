@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "deepseek": {
+      "models": {
+        "deepseek-flash": { "options": { "reasoningEffort": "max" } },
+        "deepseek-v4-pro": { "options": { "reasoningEffort": "max" } }
+      }
+    },
+    "opencode": {
+      "models": {
+        "deepseek-v4.1-flash-free": { "options": { "reasoningEffort": "max" } }
+      }
+    }
+  }
+}

@@ -15,8 +15,11 @@ import 'linux_runtime.dart';
 ///   /remember;
 /// - a plugin (`plugins/`) that shows Playwright screenshots in the Misty
 ///   Terminal and keeps the user's asks through context compaction;
-/// and `/etc/profile.d/misty-smart-mode.sh`, which turns on OpenCode's
-/// websearch tool. Removing deletes exactly those files and the marked
+/// - `misty-smart-mode.json`, which makes DeepSeek V4.1 Flash and V4 Pro think
+///   at reasoning effort "max" by default (like Claude Code's max effort);
+/// and `/etc/profile.d/misty-smart-mode.sh`, which loads that file, raises
+/// the output-token cap so long reasoning is not cut off, and turns on
+/// OpenCode's websearch tool. Removing deletes exactly those files and the marked
 /// section, leaving the user's own skills, agents and rules alone. Files are
 /// written straight into the rootfs; no guest process runs.
 class OpenCodePack {
@@ -78,6 +81,7 @@ class OpenCodePack {
           ('assets/opencode-pack/commands/$command.md', '$_configDir/commands/$command.md'),
         for (final plugin in plugins)
           ('assets/opencode-pack/plugins/$plugin', '$_configDir/plugins/$plugin'),
+        ('assets/opencode-pack/smart-mode.json', '$_configDir/misty-smart-mode.json'),
         ('assets/opencode-pack/profile.sh', _profileGuest),
       ];
 
