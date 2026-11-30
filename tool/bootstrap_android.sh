@@ -368,8 +368,60 @@ if "ndkVersion" not in g:
     g = re.sub(r"(compileSdkVersion\s+flutter\.compileSdkVersion)",
                r"\1\n    ndkVersion \"28.2.13676358\"", g, count=1)
 
-# Release builds already use the debug signing key in the Flutter template,
-# which is exactly what a sideload-only APK needs.
+# Release signing. With MICROOS_KEYSTORE_PATH (and the passwords) in the
+# environment, release APKs are signed with that permanent key, so each new
+# build installs over the previous one and the app can be registered for
+# Android developer verification / Play. Without it the Flutter template's
+# debug key is used, which differs on every CI machine: Android then refuses
+# to update an installed copy ("App not installed").
+if target.endswith(".kts"):
+    g += '''
+android {
+    signingConfigs {
+        create("misty") {
+            val ks = System.getenv("MICROOS_KEYSTORE_PATH")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("MICROOS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MICROOS_KEY_ALIAS")
+                keyPassword = System.getenv("MICROOS_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            val ks = System.getenv("MICROOS_KEYSTORE_PATH")
+            if (ks != null && file(ks).exists()) {
+                signingConfig = signingConfigs.getByName("misty")
+            }
+        }
+    }
+}
+'''
+else:
+    g += '''
+android {
+    signingConfigs {
+        misty {
+            def ks = System.getenv("MICROOS_KEYSTORE_PATH")
+            if (ks != null && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("MICROOS_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MICROOS_KEY_ALIAS")
+                keyPassword System.getenv("MICROOS_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            def ks = System.getenv("MICROOS_KEYSTORE_PATH")
+            if (ks != null && file(ks).exists()) {
+                signingConfig signingConfigs.misty
+            }
+        }
+    }
+}
+'''
 
 
 # targetSdk 28 is required by the current proot execution model. Suppress only
