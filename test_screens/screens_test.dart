@@ -37,6 +37,7 @@ void main() {
     bool unlock = true,
     Experience? experience = Experience.mobile,
     ShellMode? shellMode,
+    String? password,
   }) async {
     device.apply(tester);
     addTearDown(tester.view.reset);
@@ -56,6 +57,7 @@ void main() {
         ..cursorMode = false;
     }
     if (shellMode != null) app.settings.shellMode = shellMode;
+    if (password != null) app.settings.loginPassword = password;
     await tester.pumpWidget(app.build());
     await settle(tester);
     if (unlock) {
@@ -217,7 +219,11 @@ void main() {
   });
 
   scene('20-tablet-lock', (tester) async {
-    await boot(tester, tablet, unlock: false, experience: Experience.desktop);
+    await boot(tester, tablet, unlock: false, experience: Experience.desktop, password: 'misty');
+  });
+
+  scene('22-phone-lock-password', (tester) async {
+    await boot(tester, phone, unlock: false, password: 'misty');
   });
 
   scene('21-phone-app-switcher', (tester) async {

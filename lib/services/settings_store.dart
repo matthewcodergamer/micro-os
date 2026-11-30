@@ -32,6 +32,9 @@ class SettingsStore extends ChangeNotifier {
   static const _kExperienceChosen = 'shell.experience_chosen';
   static const _kLinuxDisplayScale = 'desktop.display_scale';
   static const _kBrowserGpu = 'browser.gpu';
+  static const _kDockRemoved = 'dock.removed';
+  static const _kDockAdded = 'dock.added';
+  static const _kHomeHidden = 'home.hidden';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -66,6 +69,14 @@ class SettingsStore extends ChangeNotifier {
 
   /// Opt-in Chromium GPU rasterization (software compositing otherwise).
   bool browserGpu = false;
+
+  /// Apps dragged out of the Dock into the Trash, and apps added to it.
+  /// Stored as changes to the default Dock so new defaults still appear.
+  Set<String> dockRemoved = <String>{};
+  List<String> dockAdded = <String>[];
+
+  /// Apps dragged off the phone home screen (still in Launchpad / search).
+  Set<String> homeHidden = <String>{};
 
   bool get hasPassword =>
       loginPasswordStorageUnavailable ||
@@ -106,6 +117,9 @@ class SettingsStore extends ChangeNotifier {
     linuxDisplayScale =
         (prefs.getDouble(_kLinuxDisplayScale) ?? 0).clamp(0.0, 2.0).toDouble();
     browserGpu = prefs.getBool(_kBrowserGpu) ?? false;
+    dockRemoved = (prefs.getStringList(_kDockRemoved) ?? const <String>[]).toSet();
+    dockAdded = prefs.getStringList(_kDockAdded) ?? <String>[];
+    homeHidden = (prefs.getStringList(_kHomeHidden) ?? const <String>[]).toSet();
 
     // Migrate older installations that kept the password in plain preferences.
     final legacyPassword = prefs.getString(_kLoginPassword);
@@ -197,6 +211,54 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kSystemBarsVisible, value);
+  }
+
+  /// The Dock's apps: [defaults] minus the ones removed, plus the ones added.
+  List<T> dockApps<T extends Enum>(List<T> defaults, List<T> all) {
+    return <T>[
+      for (final app in defaults)
+        if (!dockRemoved.contains(app.name)) app,
+      for (final name in dockAdded)
+        for (final app in all)
+          if (app.name == name && !defaults.contains(app)) app,
+    ];
+  }
+
+  Future<void> removeFromDock(String app) async {
+    dockAdded.remove(app);
+    dockRemoved.add(app);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kDockRemoved, dockRemoved.toList());
+    await prefs.setStringList(_kDockAdded, dockAdded);
+  }
+
+  Future<void> addToDock(String app) async {
+    dockRemoved.remove(app);
+    if (!dockAdded.contains(app)) dockAdded.add(app);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kDockRemoved, dockRemoved.toList());
+    await prefs.setStringList(_kDockAdded, dockAdded);
+  }
+
+  Future<void> hideFromHome(String app) async {
+    if (!homeHidden.add(app)) return;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kHomeHidden, homeHidden.toList());
+  }
+
+  /// Puts every app back on the Dock and the home screen.
+  Future<void> resetDockAndHome() async {
+    dockRemoved.clear();
+    dockAdded.clear();
+    homeHidden.clear();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kDockRemoved);
+    await prefs.remove(_kDockAdded);
+    await prefs.remove(_kHomeHidden);
   }
 
   Future<void> setDockVisibilityMode(DockVisibilityMode value) async {

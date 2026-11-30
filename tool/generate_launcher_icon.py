@@ -1,62 +1,50 @@
 #!/usr/bin/env python3
-"""Derive every Misty OS launcher layer from the approved 512px icon.
+"""Build the Misty OS launcher icon assets from the approved icon layers.
 
-`playstore-icon-512.png` in the repository root **is** the approved Misty OS
-icon. This script only resamples it: it never redraws, recolours or replaces
-the artwork, so the installed APK always shows exactly what was approved.
+The icon is drawn by ``tool/design/make_app_icon.py`` as the two layers an
+Android adaptive icon is made of (108 dp each, only the middle 72 dp visible
+through the launcher's mask):
 
-Outputs (consumed by `flutter_launcher_icons.yaml`):
+* ``tool/design/brand/misty-app-icon/background.png`` sky and misty hills
+* ``tool/design/brand/misty-app-icon/foreground.png`` cloud and mist lines
 
-* ``misty_icon.png``        legacy launcher icon
-* ``misty_foreground.png`` adaptive foreground (full bleed)
-* ``misty_background.png`` adaptive background (gradient sampled from the
-                           approved art so the adaptive mask never shows a seam)
+``playstore-icon-512.png`` in the repository root is the same icon as the
+store (and a squircle launcher) shows it. This script only resamples; it
+never redraws, so the installed APK shows exactly the approved art.
+
+Outputs (consumed by ``flutter_launcher_icons.yaml``):
+
+* ``misty_icon.png``        legacy launcher icon (the visible icon, opaque)
+* ``misty_foreground.png`` adaptive foreground (transparent, full 108 dp)
+* ``misty_background.png`` adaptive background (opaque, full 108 dp)
 """
 from pathlib import Path
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "playstore-icon-512.png"
+LAYERS = ROOT / "tool" / "design" / "brand" / "misty-app-icon"
+STORE_ICON = ROOT / "playstore-icon-512.png"
 OUT = ROOT / "assets" / "icon"
 SIZE = 1024
 
 
-def _edge_colour(image: Image.Image, y: int) -> tuple[int, int, int]:
-    """Average colour of one full-width row of the approved artwork."""
-    strip = image.crop((0, y, image.width, y + 1)).convert("RGB")
-    return strip.resize((1, 1), Image.BOX).getpixel((0, 0))
-
-
 def main() -> None:
-    if not SOURCE.exists():
-        raise SystemExit(f"Approved icon missing: {SOURCE}")
+    for required in (LAYERS / "background.png", LAYERS / "foreground.png", STORE_ICON):
+        if not required.exists():
+            raise SystemExit(f"Approved icon layer missing: {required}")
 
     OUT.mkdir(parents=True, exist_ok=True)
 
-    approved = Image.open(SOURCE).convert("RGBA")
-    full = approved.resize((SIZE, SIZE), Image.LANCZOS)
+    background = Image.open(LAYERS / "background.png").convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
+    foreground = Image.open(LAYERS / "foreground.png").convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS)
+    legacy = Image.open(STORE_ICON).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
 
-    # Legacy icon + adaptive foreground: the approved art, full bleed.
-    full.convert("RGB").save(OUT / "misty_icon.png", optimize=True)
-    full.save(OUT / "misty_foreground.png", optimize=True)
-
-    # Adaptive background: vertical gradient between the artwork's own top and
-    # bottom edges. Neutral, seamless, and derived only from approved pixels.
-    top = _edge_colour(full, 0)
-    bottom = _edge_colour(full, SIZE - 1)
-    background = Image.new("RGB", (SIZE, SIZE))
-    pixels = background.load()
-    for y in range(SIZE):
-        t = y / (SIZE - 1)
-        row = tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
-        for x in range(SIZE):
-            pixels[x, y] = row
     background.save(OUT / "misty_background.png", optimize=True)
+    foreground.save(OUT / "misty_foreground.png", optimize=True)
+    legacy.save(OUT / "misty_icon.png", optimize=True)
 
-    print(f"Derived launcher layers from {SOURCE.name} in {OUT}")
-    print(f"  top edge    : {top}")
-    print(f"  bottom edge : {bottom}")
+    print(f"Launcher layers written to {OUT}")
 
 
 if __name__ == "__main__":

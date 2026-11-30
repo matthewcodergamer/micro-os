@@ -159,7 +159,8 @@ class LinuxAppIcon extends StatelessWidget {
 class FinderItemIcon extends StatelessWidget {
   const FinderItemIcon({super.key, required this.kind, this.size = 22, this.name});
 
-  /// 'home', 'downloads', 'phone', 'drive', 'folder', 'link' or 'file'.
+  /// 'home', 'downloads', 'phone', 'drive', 'trash', 'folder', 'link' or
+  /// 'file'.
   final String kind;
   final double size;
 
@@ -174,11 +175,15 @@ class FinderItemIcon extends StatelessWidget {
         'downloads' => Icons.download_for_offline_rounded,
         'phone' => Icons.phone_iphone_rounded,
         'drive' => Icons.storage_rounded,
+        'trash' => Icons.delete_outline_rounded,
         'folder' => Icons.folder_rounded,
         'link' => Icons.link_rounded,
         _ => Icons.insert_drive_file_rounded,
       };
       return Icon(glyph, size: size, color: const Color(0xFF3B9EFF));
+    }
+    if (kind == 'trash') {
+      return Image.asset('assets/icons/apps/trash.png', width: size, height: size);
     }
     final folderKind = switch (kind) {
       'home' => FolderKind.home,

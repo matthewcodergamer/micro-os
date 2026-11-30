@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 
 import '../../core/theme.dart';
+import '../../services/file_ops.dart';
 import '../../services/linux_runtime.dart';
+import '../drag_payload.dart';
 import '../glass.dart';
 import '../mac_icons.dart';
 
@@ -46,14 +48,97 @@ class _FilesAppState extends State<FilesApp> {
     (label: 'Downloads', path: '/root/Downloads', kind: 'downloads'),
     (label: 'Phone', path: '/mnt/android', kind: 'phone'),
     (label: 'Linux root', path: '/', kind: 'drive'),
+    (label: 'Trash', path: FileOps.trashFiles, kind: 'trash'),
   ];
+
+  bool get _inTrash => _path == FileOps.trashFiles;
 
   @override
   void initState() {
     super.initState();
     final initial = widget.initialPath;
     if (initial != null && initial.startsWith('/')) _path = initial;
+    // Drops elsewhere (the Dock's Trash, another Finder window) change
+    // folders this window may be showing.
+    FileOps.revision.addListener(_onFilesChanged);
     _load();
+  }
+
+  void _onFilesChanged() {
+    if (mounted) _load();
+  }
+
+  /// Moves dropped files into [folder] (a folder tile, row or sidebar item).
+  Future<void> _dropInto(FileDrag drag, String folder) async {
+    dropFeedback();
+    try {
+      await FileOps.moveInto(widget.runtime, drag.paths, folder);
+    } catch (error) {
+      _notifyActionError(error);
+    }
+  }
+
+  Future<void> _emptyTrash() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: MicroColors.panelSolid,
+        title: const Text('Empty the Trash?', style: TextStyle(color: MicroColors.text)),
+        content: const Text(
+          'Everything in the Trash is deleted for good. You can’t undo this.',
+          style: TextStyle(color: MicroColors.subtle),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Empty Trash', style: TextStyle(color: MicroColors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await FileOps.emptyTrash(widget.runtime);
+    } catch (error) {
+      _notifyActionError(error);
+    }
+  }
+
+  /// A drop zone for files over a folder: highlights while files hover.
+  Widget _folderDropTarget({required String folder, required Widget child, BorderRadius? radius}) {
+    return DragTarget<MistyDrag>(
+      onWillAcceptWithDetails: (details) {
+        final data = details.data;
+        return data is FileDrag &&
+            !data.paths.contains(folder) &&
+            !data.paths.any((path) => folder.startsWith('$path/'));
+      },
+      onAcceptWithDetails: (details) => _dropInto(details.data as FileDrag, folder),
+      builder: (context, candidates, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: candidates.isEmpty ? Colors.transparent : const Color(0x330A84FF),
+          borderRadius: radius ?? BorderRadius.circular(8),
+          border: Border.all(
+            color: candidates.isEmpty ? Colors.transparent : const Color(0xFF0A84FF),
+            width: 1.4,
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  /// Wraps a file or folder so it can be picked up and dragged (to the Trash,
+  /// into a folder, onto Terminal). Holding without moving opens its menu.
+  Widget _draggableEntry(_FileEntry entry, Widget child) {
+    final drag = FileDrag(<String>[_entryPath(entry)], label: entry.name, isDirectory: entry.isDirectory);
+    return MistyDraggable(
+      data: drag,
+      feedback: FileDragFeedback(drag: drag),
+      onMenu: (_) => _showEntryActions(entry),
+      child: child,
+    );
   }
 
   /// Lists a folder straight from the Android side of the guest filesystem.
@@ -92,6 +177,7 @@ class _FilesAppState extends State<FilesApp> {
 
   @override
   void dispose() {
+    FileOps.revision.removeListener(_onFilesChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -395,8 +481,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
       );
       if (confirmed == true) {
         try {
-          await _runGuest(r'mkdir -p /root/.local/share/Trash/files; target="/root/.local/share/Trash/files/$(basename -- "$1")"; if [ -e "$target" ] || [ -L "$target" ]; then target="$target.$(date +%s%N)"; fi; mv -- "$1" "$target"', <String>[path]);
-          await _load();
+          // Freedesktop Trash with a .trashinfo, shared with the Linux file
+          // manager; FileOps.revision makes this window reload.
+          await FileOps.moveToTrash(widget.runtime, <String>[path]);
         } catch (error) {
           _notifyActionError(error);
         }
@@ -458,7 +545,10 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
           for (final location in _locations)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Material(
+              child: _folderDropTarget(
+                folder: location.path,
+                radius: BorderRadius.circular(7),
+                child: Material(
                 color: _path == location.path ? Colors.white.withValues(alpha: 0.12) : Colors.transparent,
                 borderRadius: BorderRadius.circular(7),
                 child: InkWell(
@@ -482,6 +572,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
                     ),
                   ),
                 ),
+              ),
               ),
             ),
         ],
@@ -511,12 +602,18 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              IconButton(
-                tooltip: 'New folder',
-                icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                color: MicroColors.text,
-                onPressed: _loading ? null : _createFolder,
-              ),
+              if (_inTrash)
+                TextButton(
+                  onPressed: _loading || _entries.isEmpty ? null : _emptyTrash,
+                  child: const Text('Empty'),
+                )
+              else
+                IconButton(
+                  tooltip: 'New folder',
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                  color: MicroColors.text,
+                  onPressed: _loading ? null : _createFolder,
+                ),
               IconButton(
                 tooltip: 'Refresh',
                 icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -632,6 +729,12 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
 
   Widget _listTile(_FileEntry entry) {
     final folder = entry.isDirectory;
+    final tile = _draggableEntry(entry, _plainListTile(entry));
+    return folder ? _folderDropTarget(folder: _entryPath(entry), child: tile) : tile;
+  }
+
+  Widget _plainListTile(_FileEntry entry) {
+    final folder = entry.isDirectory;
     return ListTile(
       dense: true,
       leading: FinderItemIcon(
@@ -642,16 +745,21 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%f\0' 2>/dev/null
       title: Text(entry.name, style: const TextStyle(color: MicroColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(folder ? 'Folder' : _formatSize(entry.size), style: const TextStyle(color: MicroColors.subtle, fontSize: 11)),
       onTap: folder ? () => _navigate(_entryPath(entry)) : () => _showFileDetails(entry),
-      onLongPress: () => _showEntryActions(entry),
     );
   }
 
   Widget _gridItem(_FileEntry entry) {
     final folder = entry.isDirectory;
+    final item = _draggableEntry(entry, _plainGridItem(entry));
+    return folder ? _folderDropTarget(folder: _entryPath(entry), child: item) : item;
+  }
+
+  Widget _plainGridItem(_FileEntry entry) {
+    final folder = entry.isDirectory;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: folder ? () => _navigate(_entryPath(entry)) : () => _showFileDetails(entry),
-      onLongPress: () => _showEntryActions(entry),
+      onSecondaryTap: () => _showEntryActions(entry),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

@@ -4,13 +4,17 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app_scope.dart';
 import '../core/format.dart';
 import '../core/linux_apps.dart';
 import '../models/window_state.dart';
+import '../services/file_ops.dart';
 import '../services/linux_runtime.dart';
 import '../services/system_stats.dart';
+import 'drag_payload.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
+import 'trash.dart';
 
 /// Everything behind the windows.
 ///
@@ -58,6 +62,7 @@ class HomeLayer extends StatelessWidget {
               onOpenLinux: onOpenLinux,
               onLaunchpad: onLaunchpad,
               onSpotlight: onSpotlight,
+              onOpenFolder: onOpenFolder,
             )
           : _DesktopHome(
               cursorMode: cursorMode,
@@ -170,12 +175,43 @@ class _DesktopHome extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   for (final folder in _desktopFolders)
-                    _DesktopIcon(
-                      folder: folder,
-                      iconSize: iconSize,
-                      cursorMode: cursorMode,
-                      onOpen: () => onOpenFolder(folder.path),
+                    // Files dragged from Finder onto a desktop folder move
+                    // into it.
+                    DragTarget<MistyDrag>(
+                      onWillAcceptWithDetails: (details) => details.data is FileDrag,
+                      onAcceptWithDetails: (details) async {
+                        dropFeedback();
+                        try {
+                          await FileOps.moveInto(
+                            AppScope.of(context).runtime,
+                            (details.data as FileDrag).paths,
+                            folder.path,
+                          );
+                        } catch (_) {}
+                      },
+                      builder: (context, candidates, _) => AnimatedScale(
+                        scale: candidates.isEmpty ? 1 : 1.12,
+                        duration: const Duration(milliseconds: 140),
+                        child: _DesktopIcon(
+                          folder: folder,
+                          iconSize: iconSize,
+                          cursorMode: cursorMode,
+                          onOpen: () => onOpenFolder(folder.path),
+                        ),
+                      ),
                     ),
+                  // The Trash sits with the desktop icons: drop files or a
+                  // Dock app on it.
+                  SizedBox(
+                    width: iconSize + 30,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TrashIcon(
+                        size: iconSize + 4,
+                        onOpen: () => onOpenFolder(FileOps.trashFiles),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -490,6 +526,7 @@ class MobileHome extends StatefulWidget {
     required this.onOpenLinux,
     required this.onLaunchpad,
     required this.onSpotlight,
+    this.onOpenFolder,
   });
 
   final SystemStats stats;
@@ -499,6 +536,9 @@ class MobileHome extends StatefulWidget {
   final VoidCallback onLaunchpad;
   final VoidCallback onSpotlight;
 
+  /// Opens Finder at a folder (the Trash on the home grid).
+  final ValueChanged<String>? onOpenFolder;
+
   @override
   State<MobileHome> createState() => _MobileHomeState();
 }
@@ -506,6 +546,47 @@ class MobileHome extends StatefulWidget {
 class _MobileHomeState extends State<MobileHome> {
   final PageController _pages = PageController();
   int _page = 0;
+
+  /// An app icon is being dragged: the Remove target shows at the top.
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (_dragging != value) setState(() => _dragging = value);
+  }
+
+  /// Hold an icon still to get its menu (Remove from Home Screen).
+  Future<void> _showIconMenu(AppId app, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromCenter(center: position, width: 1, height: 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem<String>(value: 'open', child: Text('Open ${app.shortTitle}')),
+        const PopupMenuItem<String>(
+          value: 'remove',
+          child: Text('Remove from Home Screen', style: TextStyle(color: Color(0xFFFF453A))),
+        ),
+      ],
+    );
+    if (!mounted) return;
+    if (choice == 'open') _openApp(app);
+    if (choice == 'remove') await AppScope.of(context).settings.hideFromHome(app.name);
+  }
+
+  /// A home or Dock icon that can be held and dragged to Remove.
+  Widget _draggableApp(AppId app, double size, Widget child) {
+    return MistyDraggable(
+      data: AppDrag(app, fromHome: true),
+      feedback: AppDragFeedback(app: app, size: size),
+      onDragStarted: () => _setDragging(true),
+      onDragEnded: () => _setDragging(false),
+      onMenu: (position) => _showIconMenu(app, position),
+      child: child,
+    );
+  }
 
   @override
   void dispose() {
@@ -544,7 +625,15 @@ class _MobileHomeState extends State<MobileHome> {
         final iconSize = math.min(landscape ? 54.0 : 62.0, (width - 40) / columns * 0.68);
         final dockIcon = math.min(iconSize, 60.0);
         final dockHeight = dockIcon + 28;
-        return Column(
+        final hidden = AppScope.of(context).settings.homeHidden;
+        final dockApps = [
+          for (final app in _mobileDockApps)
+            if (!hidden.contains(app.name)) app,
+        ];
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+        Column(
           children: [
             Expanded(
               // No per-page repaint boundaries: pages repaint while they
@@ -563,6 +652,14 @@ class _MobileHomeState extends State<MobileHome> {
                     runtime: widget.runtime,
                     onOpenApp: _openApp,
                     onOpenLinuxFolder: () => _goToPage(1),
+                    apps: [
+                      for (final app in _homeApps)
+                        if (!hidden.contains(app.name)) app,
+                    ],
+                    wrapApp: (app, child) => _draggableApp(app, iconSize, child),
+                    onOpenTrash: widget.onOpenFolder == null
+                        ? null
+                        : () => widget.onOpenFolder!(FileOps.trashFiles),
                   ),
                   _LinuxPage(
                     columns: columns,
@@ -586,13 +683,71 @@ class _MobileHomeState extends State<MobileHome> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      for (final app in _mobileDockApps)
-                        _Pressable(
-                          onTap: () => _openApp(app),
-                          semanticsLabel: app.shortTitle,
-                          child: MacAppIcon(app: app, size: dockIcon),
+                      for (final app in dockApps)
+                        _draggableApp(
+                          app,
+                          dockIcon,
+                          _Pressable(
+                            onTap: () => _openApp(app),
+                            semanticsLabel: app.shortTitle,
+                            child: MacAppIcon(app: app, size: dockIcon),
+                          ),
                         ),
                     ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+            // While an icon is dragged: drop it here to take it off the Home
+            // Screen (it stays in Launchpad and Search).
+            Positioned(
+              top: 6,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: !_dragging,
+                child: AnimatedOpacity(
+                  opacity: _dragging ? 1 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  child: Center(
+                    child: DragTarget<MistyDrag>(
+                      onWillAcceptWithDetails: (details) {
+                        final data = details.data;
+                        return data is AppDrag && data.fromHome;
+                      },
+                      onAcceptWithDetails: (details) {
+                        dropFeedback();
+                        AppScope.of(context).settings.hideFromHome((details.data as AppDrag).app.name);
+                      },
+                      builder: (context, candidates, _) => AnimatedScale(
+                        scale: candidates.isEmpty ? 1 : 1.1,
+                        duration: const Duration(milliseconds: 140),
+                        child: Glass(
+                          borderRadius: BorderRadius.circular(26),
+                          tint: candidates.isEmpty ? GlassTint.dark : const Color(0xCCFF3B30),
+                          padding: const EdgeInsets.fromLTRB(10, 6, 18, 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                candidates.isEmpty
+                                    ? 'assets/icons/apps/trash.png'
+                                    : 'assets/icons/apps/trash_full.png',
+                                width: 34,
+                                height: 34,
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Remove',
+                                style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -613,6 +768,9 @@ class _HomePage extends StatelessWidget {
     required this.runtime,
     required this.onOpenApp,
     required this.onOpenLinuxFolder,
+    required this.apps,
+    required this.wrapApp,
+    this.onOpenTrash,
   });
 
   final int columns;
@@ -623,15 +781,27 @@ class _HomePage extends StatelessWidget {
   final ValueChanged<AppId> onOpenApp;
   final VoidCallback onOpenLinuxFolder;
 
+  /// Apps on this page (the home grid minus any the user removed).
+  final List<AppId> apps;
+
+  /// Makes an icon draggable (to Remove) with a hold-for-menu.
+  final Widget Function(AppId app, Widget child) wrapApp;
+
+  /// Opens the Trash in Finder (the Trash icon on the home grid).
+  final VoidCallback? onOpenTrash;
+
   @override
   Widget build(BuildContext context) {
     final icons = <Widget>[
-      for (final app in _homeApps)
-        _HomeIcon(
-          label: app.shortTitle,
-          size: iconSize,
-          onTap: () => onOpenApp(app),
-          child: MacAppIcon(app: app, size: iconSize),
+      for (final app in apps)
+        wrapApp(
+          app,
+          _HomeIcon(
+            label: app.shortTitle,
+            size: iconSize,
+            onTap: () => onOpenApp(app),
+            child: MacAppIcon(app: app, size: iconSize),
+          ),
         ),
       _HomeIcon(
         label: 'Linux',
@@ -639,6 +809,20 @@ class _HomePage extends StatelessWidget {
         onTap: onOpenLinuxFolder,
         child: _LinuxFolderIcon(size: iconSize),
       ),
+      if (onOpenTrash != null)
+        SizedBox(
+          width: iconSize + 22,
+          child: TrashIcon(
+            size: iconSize,
+            onOpen: onOpenTrash!,
+            labelStyle: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              shadows: _labelShadow,
+            ),
+          ),
+        ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {

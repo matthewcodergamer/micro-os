@@ -31,7 +31,7 @@ void main() {
     },
   );
 
-  testWidgets('password field stays hidden until it is asked for', (
+  testWidgets('password field is shown right away, like macOS', (
     tester,
   ) async {
     final settings = SettingsStore()..loginPassword = 'test-password';
@@ -43,14 +43,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // First stage: the account is visible, the field is not.
-    expect(find.byType(TextField), findsNothing);
-    expect(find.text('Enter Password'), findsOneWidget);
-
-    await tester.tap(find.text('Enter Password'));
-    await tester.pumpAndSettle();
-
     expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Enter Password'), findsOneWidget);
+    expect(find.text('Your password is required to unlock'), findsOneWidget);
+
+    // The round "?" swaps in a hint.
+    await tester.tap(find.byTooltip('Password help'));
+    await tester.pump();
+    expect(find.text('Use the password you set in System Settings → Users.'), findsOneWidget);
     settings.dispose();
   });
 
@@ -68,9 +68,6 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Enter Password'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'wrong-password');
@@ -91,7 +88,7 @@ void main() {
     },
   );
 
-  testWidgets('password visibility control is available after revealing', (
+  testWidgets('password visibility control appears once typing starts', (
     tester,
   ) async {
     final settings = SettingsStore()..loginPassword = 'test-password';
@@ -103,8 +100,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Enter Password'));
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('Show password'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'abc');
+    await tester.pump();
 
     expect(find.byTooltip('Show password'), findsOneWidget);
     await tester.tap(find.byTooltip('Show password'));

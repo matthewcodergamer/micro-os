@@ -9,6 +9,7 @@ import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
+import 'drag_payload.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
 
@@ -76,11 +77,15 @@ class Dock extends StatefulWidget {
     required this.visible,
     this.onLaunchpad,
     this.onInteraction,
+    this.onOpenFolder,
   });
 
   final ValueChanged<AppId> onOpen;
   final bool visible;
   final VoidCallback? onLaunchpad;
+
+  /// Opens Finder at a folder.
+  final ValueChanged<String>? onOpenFolder;
 
   /// Called when the user touches or hovers the Dock so the owner can keep the
   /// auto-hide timer alive while the Dock is in use.
@@ -190,14 +195,16 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
     widget.onOpen(app);
   }
 
-  /// Context menu for a running app (long-press or right-click).
+  /// Context menu for a Dock app (long-press, right-click, or hold).
   Future<void> _showAppMenu(
     BuildContext context,
     DesktopState desktop,
     AppId app,
-    Offset globalPosition,
-  ) async {
-    if (!desktop.isRunning(app)) return;
+    Offset globalPosition, {
+    required bool pinned,
+  }) async {
+    final running = desktop.isRunning(app);
+    final settings = AppScope.of(context).settings;
     HapticFeedback.mediumImpact();
     final windows = desktop.windows.where((w) => w.app == app).toList();
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -227,21 +234,40 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
               style: const TextStyle(fontSize: 13),
             ),
           ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(value: 'new', height: 38, child: Text('New Window')),
-        const PopupMenuItem<String>(value: 'hide', height: 38, child: Text('Minimize')),
-        const PopupMenuItem<String>(
-          value: 'quit',
+        if (running) const PopupMenuDivider(),
+        PopupMenuItem<String>(value: 'new', height: 38, child: Text(running ? 'New Window' : 'Open')),
+        PopupMenuItem<String>(
+          value: pinned ? 'unpin' : 'pin',
           height: 38,
-          child: Text('Quit', style: TextStyle(color: Sequoia.closeLight)),
+          child: Text(pinned ? 'Remove from Dock' : 'Keep in Dock'),
         ),
+        if (running) ...[
+          const PopupMenuItem<String>(value: 'hide', height: 38, child: Text('Minimize')),
+          const PopupMenuItem<String>(
+            value: 'quit',
+            height: 38,
+            child: Text('Quit', style: TextStyle(color: Sequoia.closeLight)),
+          ),
+        ],
       ],
     );
     if (choice == null) return;
+    if (choice == 'unpin') {
+      await settings.removeFromDock(app.name);
+      return;
+    }
+    if (choice == 'pin') {
+      await settings.addToDock(app.name);
+      return;
+    }
     if (choice.startsWith('focus:')) {
       desktop.focus(int.parse(choice.substring(6)));
     } else if (choice == 'new') {
-      desktop.open(app, newWindow: true);
+      if (running) {
+        desktop.open(app, newWindow: true);
+      } else {
+        widget.onOpen(app);
+      }
     } else if (choice == 'hide') {
       for (final window in windows) {
         desktop.minimize(window.id);
@@ -265,12 +291,13 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = AppScope.of(context).desktop;
+    final scope = AppScope.of(context);
+    final desktop = scope.desktop;
     final screen = MediaQuery.sizeOf(context);
     final metrics = DockMetrics.of(screen);
-    final pinned = Dock.pinnedFor(screen);
+    final pinned = scope.settings.dockApps(Dock.pinnedFor(screen), AppId.values);
     final entries = <_DockEntry>[
-      _DockEntry.app(pinned.first),
+      if (pinned.isNotEmpty) _DockEntry.app(pinned.first),
       const _DockEntry.launchpad(),
       for (final app in pinned.skip(1)) _DockEntry.app(app),
     ];
@@ -278,6 +305,8 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
       for (final app in AppId.values)
         if (!pinned.contains(app) && desktop.isRunning(app)) app,
     ];
+    // Running apps that are not kept in the Dock sit behind a divider, as on
+    // macOS. (The Trash lives on the desktop.)
     final allEntries = <_DockEntry>[
       ...entries,
       for (final app in extras) _DockEntry.app(app),
@@ -285,7 +314,8 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
 
     final size = metrics.iconSize;
     final slot = size + metrics.spacing;
-    final separatorWidth = extras.isEmpty ? 0.0 : metrics.spacing * 2 + 1;
+    final dividerWidth = metrics.spacing * 2 + 1;
+    final separatorWidth = extras.isEmpty ? 0.0 : dividerWidth;
     final rowWidth = slot * allEntries.length - metrics.spacing + separatorWidth;
     final maxWidth = screen.width - 16;
     // Shrink icons rather than overflow on very narrow screens.
@@ -297,9 +327,16 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
 
     double centerOf(int index) {
       var x = index * (iconSize + spacing) + iconSize / 2;
-      if (extras.isNotEmpty && index >= entries.length) x += separatorWidth * fit;
+      if (extras.isNotEmpty && index >= entries.length) x += dividerWidth * fit;
       return x;
     }
+
+    Widget divider() => Container(
+          width: 1,
+          height: iconSize * 0.8,
+          margin: EdgeInsets.symmetric(horizontal: spacing, vertical: 6),
+          color: Colors.white.withValues(alpha: 0.22),
+        );
 
     final labelIndex = _hoverIndex;
     final row = Row(
@@ -307,24 +344,28 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           for (var index = 0; index < allEntries.length; index++) ...[
-            if (index == entries.length && extras.isNotEmpty)
-              Container(
-                width: 1,
-                height: iconSize * 0.8,
-                margin: EdgeInsets.symmetric(horizontal: spacing, vertical: 6),
-                color: Colors.white.withValues(alpha: 0.22),
-              ),
+            if (index == entries.length && extras.isNotEmpty) divider(),
             _DockItem(
-              entry: allEntries[index],
-              size: iconSize,
-              running: allEntries[index].app != null && desktop.isRunning(allEntries[index].app!),
-              scale: _magnification(centerOf(index), iconSize),
-              bounce: allEntries[index].app == null ? null : _bounceFor(allEntries[index].app!),
-              onTap: () => _activate(allEntries[index], desktop),
-              onMenu: allEntries[index].app == null
-                  ? null
-                  : (position) => _showAppMenu(context, desktop, allEntries[index].app!, position),
-            ),
+                entry: allEntries[index],
+                size: iconSize,
+                running: allEntries[index].app != null && desktop.isRunning(allEntries[index].app!),
+                scale: _magnification(centerOf(index), iconSize),
+                bounce: allEntries[index].app == null ? null : _bounceFor(allEntries[index].app!),
+                onTap: () => _activate(allEntries[index], desktop),
+                // Hold and drag an app out to the Trash to remove it.
+                dragData: allEntries[index].app == null
+                    ? null
+                    : AppDrag(allEntries[index].app!, fromDock: pinned.contains(allEntries[index].app)),
+                onMenu: allEntries[index].app == null
+                    ? null
+                    : (position) => _showAppMenu(
+                          context,
+                          desktop,
+                          allEntries[index].app!,
+                          position,
+                          pinned: pinned.contains(allEntries[index].app),
+                        ),
+              ),
             if (index != allEntries.length - 1) SizedBox(width: spacing),
           ],
         ],
@@ -388,12 +429,24 @@ class _DockState extends State<Dock> with TickerProviderStateMixin {
                   // The frosted shelf, painted from the pre-blurred
                   // wallpaper (glass.dart): no live BackdropFilter, which can
                   // blank the native X11 surface on some GPUs.
-                  Glass(
-                    borderRadius: BorderRadius.circular(metrics.iconSize * 0.42),
-                    tint: GlassTint.dark,
-                    shadow: true,
-                    padding: EdgeInsets.all(metrics.padding),
-                    child: row,
+                  // Apps dropped on the shelf (from Launchpad or the home
+                  // screen) are kept in the Dock.
+                  DragTarget<MistyDrag>(
+                    onWillAcceptWithDetails: (details) {
+                      final data = details.data;
+                      return data is AppDrag && !data.fromDock && !pinned.contains(data.app);
+                    },
+                    onAcceptWithDetails: (details) {
+                      dropFeedback();
+                      scope.settings.addToDock((details.data as AppDrag).app.name);
+                    },
+                    builder: (context, candidates, _) => Glass(
+                      borderRadius: BorderRadius.circular(metrics.iconSize * 0.42),
+                      tint: candidates.isEmpty ? GlassTint.dark : GlassTint.heavy,
+                      shadow: true,
+                      padding: EdgeInsets.all(metrics.padding),
+                      child: row,
+                    ),
                   ),
                   if (labelIndex != null && labelIndex < allEntries.length)
                     Positioned(
@@ -450,6 +503,7 @@ class _DockItem extends StatefulWidget {
     required this.onTap,
     this.bounce,
     this.onMenu,
+    this.dragData,
   });
 
   final _DockEntry entry;
@@ -459,6 +513,10 @@ class _DockItem extends StatefulWidget {
   final AnimationController? bounce;
   final VoidCallback onTap;
   final ValueChanged<Offset>? onMenu;
+
+  /// Set for apps: holding then moving picks the icon up (to drop it on the
+  /// Trash); holding still opens [onMenu].
+  final MistyDrag? dragData;
 
   @override
   State<_DockItem> createState() => _DockItemState();
@@ -498,7 +556,8 @@ class _DockItemState extends State<_DockItem> {
         child: art,
       );
     }
-    return Semantics(
+    final drag = widget.dragData;
+    Widget item = Semantics(
       button: true,
       label: widget.entry.label,
       child: MouseRegion(
@@ -509,7 +568,7 @@ class _DockItemState extends State<_DockItem> {
           onTapUp: (_) => _setPressed(false),
           onTapCancel: () => _setPressed(false),
           onTap: widget.onTap,
-          onLongPressStart: widget.onMenu == null
+          onLongPressStart: widget.onMenu == null || drag != null
               ? null
               : (details) => widget.onMenu!(details.globalPosition),
           onSecondaryTapUp: widget.onMenu == null
@@ -530,5 +589,15 @@ class _DockItemState extends State<_DockItem> {
         ),
       ),
     );
+    if (drag is AppDrag) {
+      item = MistyDraggable(
+        data: drag,
+        feedback: AppDragFeedback(app: drag.app, size: size * 1.1),
+        onMenu: widget.onMenu,
+        onDragStarted: () => _setPressed(false),
+        child: item,
+      );
+    }
+    return item;
   }
 }

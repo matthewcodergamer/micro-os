@@ -328,6 +328,17 @@ class _DesktopPage extends StatelessWidget {
               ],
               onChanged: settings.setDockVisibilityMode,
             ),
+            if (settings.dockRemoved.isNotEmpty ||
+                settings.dockAdded.isNotEmpty ||
+                settings.homeHidden.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: settings.resetDockAndHome,
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: const Text('Put back apps removed from the Dock or Home Screen'),
+                ),
+              ),
             const _InfoNote(
               icon: Icons.swipe_up_rounded,
               text:

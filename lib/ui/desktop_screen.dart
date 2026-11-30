@@ -465,6 +465,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                     onInteraction: _revealDock,
                     onLaunchpad: () => setState(() => _launchpad = true),
                     onOpen: (app) => _openApp(app),
+                    onOpenFolder: _openFolder,
                   ),
                 ),
               // On Mobile the app in front owns the strip under it, like the

@@ -12,6 +12,7 @@ import '../../core/terminal_paste.dart';
 import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/settings_store.dart';
+import '../drag_payload.dart';
 
 /// Opens tabs in a [TerminalTabsApp] from outside (a command with its own
 /// title).
@@ -242,6 +243,41 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   void _onTerminalPointerUp(PointerEvent event) {
     _activePointers.remove(event.pointer);
     _selectionMenuTimer?.cancel();
+    // Copy on select, like many Linux terminals: finishing a selection
+    // (drag, or long-press then drag on a phone) puts it on the clipboard.
+    if (_activePointers.isEmpty) {
+      Timer(const Duration(milliseconds: 60), _autoCopySelection);
+    }
+  }
+
+  String? _lastAutoCopied;
+
+  Future<void> _autoCopySelection() async {
+    if (!mounted || _tabs.isEmpty) return;
+    final tab = _activeTab;
+    if (tab == null) return;
+    final selection = tab.controller.selection;
+    if (selection == null) {
+      _lastAutoCopied = null;
+      return;
+    }
+    final text = tab.terminal.buffer.getText(selection);
+    if (text.trim().isEmpty || text == _lastAutoCopied) return;
+    _lastAutoCopied = text;
+    await Clipboard.setData(ClipboardData(text: text));
+    HapticFeedback.selectionClick();
+    _notify('Copied ${text.length} characters');
+  }
+
+  /// Files dropped on the terminal type their paths at the prompt, quoted,
+  /// as macOS Terminal does.
+  Future<void> _dropFiles(FileDrag drag) async {
+    final tab = _activeTab;
+    if (tab == null) return;
+    dropFeedback();
+    final text = '${drag.paths.map(shellQuote).join(' ')} ';
+    await _enqueuePaste(tab, text);
+    tab.focusNode.requestFocus();
   }
 
   Future<void> _showTerminalSelectionMenu(
@@ -655,10 +691,19 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
             // Terminal body. Padding inside the black canvas gives the same
             // breathing room as Terminal.app without changing the PTY grid.
             Expanded(
-              child: ColoredBox(
+              child: DragTarget<MistyDrag>(
+                onWillAcceptWithDetails: (details) => details.data is FileDrag,
+                onAcceptWithDetails: (details) => _dropFiles(details.data as FileDrag),
+                builder: (context, candidates, _) => ColoredBox(
                 color: profile.background,
-                child: Padding(
+                child: Container(
                   padding: const EdgeInsets.fromLTRB(9, 7, 9, 5),
+                  // A blue ring while files hover over the terminal.
+                  foregroundDecoration: candidates.isEmpty
+                      ? null
+                      : BoxDecoration(
+                          border: Border.all(color: const Color(0xFF0A84FF), width: 2),
+                        ),
                   child: IndexedStack(
                     index: _active,
                     children: [
@@ -700,6 +745,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                     ],
                   ),
                 ),
+              ),
               ),
             ),
             if (!widget.keysOnlyWithKeyboard ||

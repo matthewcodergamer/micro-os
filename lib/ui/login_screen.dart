@@ -33,7 +33,6 @@ class _LoginScreenState extends State<LoginScreen>
   final FocusNode _passwordFocus = FocusNode();
   String? _error;
   bool _obscure = true;
-  bool _revealed = false;
   Timer? _clockTimer;
 
   late final AnimationController _entrance;
@@ -61,8 +60,8 @@ class _LoginScreenState extends State<LoginScreen>
     ).animate(CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic));
     _entrance.forward();
 
-    // A password-less system skips the second stage entirely.
-    _revealed = !_needsPassword;
+    // Like macOS, the password field is there from the start (no
+    // "Enter Password" stage first).
 
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -79,16 +78,15 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
+  /// Swipe up (or tap the field) focuses the password field.
   void _reveal() {
-    if (_revealed) return;
-    setState(() {
-      _revealed = true;
-      _error = null;
-    });
+    setState(() => _error = null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _passwordFocus.requestFocus();
     });
   }
+
+  bool _showHelp = false;
 
   void _tryUnlock() {
     if (widget.settings.loginPasswordStorageUnavailable) {
@@ -159,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _capsule({required Widget child, VoidCallback? onTap, String? tooltip}) {
     Widget capsule = Glass(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(17),
       tint: GlassTint.dark,
       child: child,
     );
@@ -167,35 +165,6 @@ class _LoginScreenState extends State<LoginScreen>
       capsule = GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: capsule);
     }
     return tooltip == null ? capsule : Tooltip(message: tooltip, child: capsule);
-  }
-
-  Widget _revealHint() {
-    return _capsule(
-      onTap: _reveal,
-      tooltip: 'Enter password',
-      child: const SizedBox(
-        height: 44,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_open_rounded, size: 17, color: Colors.white),
-              SizedBox(width: 8),
-              Text(
-                'Enter Password',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _errorText() {
@@ -222,79 +191,151 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  /// The macOS login field: a small frosted pill ("Enter Password") with
+  /// the round arrow inside once something is typed, and a round "?" beside
+  /// it. A wrong password shakes the field (see [build]).
   Widget _passwordPanel() {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 290),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _capsule(
-            child: SizedBox(
-              height: 46,
-              child: Row(
-                children: [
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: TextField(
-                      controller: _password,
-                      focusNode: _passwordFocus,
-                      obscureText: _obscure,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textInputAction: TextInputAction.done,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        decoration: TextDecoration.none,
-                      ),
-                      cursorColor: Colors.white,
-                      decoration: const InputDecoration(
-                        hintText: 'Password',
-                        hintStyle: TextStyle(color: Colors.white60, decoration: TextDecoration.none),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      onSubmitted: (_) => _tryUnlock(),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _obscure ? 'Show password' : 'Hide password',
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                    icon: Icon(
-                      _obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                      color: Colors.white70,
-                      size: 19,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: Tooltip(
-                      message: 'Unlock Misty OS',
-                      child: GestureDetector(
-                        onTap: _tryUnlock,
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            shape: BoxShape.circle,
+    final hasText = _password.text.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(width: 34),
+            SizedBox(
+              width: 196,
+              height: 34,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.24),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 0.8),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: TextField(
+                        controller: _password,
+                        focusNode: _passwordFocus,
+                        obscureText: _obscure,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          decoration: TextDecoration.none,
+                        ),
+                        cursorColor: Colors.white,
+                        cursorHeight: 16,
+                        decoration: const InputDecoration(
+                          hintText: 'Enter Password',
+                          hintStyle: TextStyle(
+                            color: Color(0xB3FFFFFF),
+                            fontSize: 14,
+                            decoration: TextDecoration.none,
                           ),
-                          child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        onSubmitted: (_) => _tryUnlock(),
+                      ),
+                    ),
+                    if (hasText)
+                      GestureDetector(
+                        onTap: () => setState(() => _obscure = !_obscure),
+                        child: Tooltip(
+                          message: _obscure ? 'Show password' : 'Hide password',
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Icon(
+                              _obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                              color: Colors.white70,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Tooltip(
+                        message: 'Unlock Misty OS',
+                        child: GestureDetector(
+                          onTap: _tryUnlock,
+                          child: AnimatedOpacity(
+                            opacity: hasText ? 1 : 0.55,
+                            duration: const Duration(milliseconds: 150),
+                            child: Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: hasText ? 0.9 : 0.3),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.arrow_forward_rounded,
+                                color: hasText ? const Color(0xFF3A3A3C) : Colors.white,
+                                size: 17,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Password help',
+              child: GestureDetector(
+                onTap: () => setState(() => _showHelp = !_showHelp),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.2),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    '?',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _showHelp
+              ? 'Use the password you set in System Settings → Users.'
+              : 'Your password is required to unlock',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.85),
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            shadows: const [Shadow(color: Color(0x80000000), blurRadius: 6)],
+            decoration: TextDecoration.none,
           ),
-          _errorText(),
-        ],
-      ),
+        ),
+        _errorText(),
+      ],
     );
   }
 
@@ -305,24 +346,32 @@ class _LoginScreenState extends State<LoginScreen>
         _capsule(
           onTap: _tryUnlock,
           tooltip: 'Unlock Misty OS',
-          child: const SizedBox(
-            height: 46,
+          child: SizedBox(
+            height: 34,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 26),
+              padding: const EdgeInsets.only(left: 16, right: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  const Text(
                     'Unlock',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       decoration: TextDecoration.none,
                     ),
                   ),
-                  SizedBox(width: 8),
-                  Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.arrow_forward_rounded, size: 17, color: Color(0xFF3A3A3C)),
+                  ),
                 ],
               ),
             ),
@@ -344,7 +393,7 @@ class _LoginScreenState extends State<LoginScreen>
       short ? 78.0 : 116.0,
       math.min(screen.width * 0.28, screen.height * 0.15),
     );
-    final avatarSize = short ? 58.0 : 72.0;
+    final avatarSize = short ? 52.0 : 64.0;
 
     return Material(
       color: Colors.transparent,
@@ -396,7 +445,8 @@ class _LoginScreenState extends State<LoginScreen>
                                         child: Icon(Icons.lock_rounded, color: Colors.white, size: 17),
                                       ),
                                     Text(
-                                      longDate(now),
+                                      // macOS: "Sun Nov 29" above the clock.
+                                      lockDate(now),
                                       style: TextStyle(
                                         color: Colors.white.withValues(alpha: 0.95),
                                         fontSize: short ? 15 : 19,
@@ -410,56 +460,44 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                                 Column(
                                   children: [
-                                    AnimatedBuilder(
-                                      animation: _shake,
-                                      builder: (context, child) {
-                                        final progress = _shake.value;
-                                        final offset = math.sin(progress * math.pi * 10) * (1 - progress) * 8;
-                                        return Transform.translate(offset: Offset(offset, 0), child: child);
-                                      },
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _avatar(avatarSize),
-                                          const SizedBox(height: 10),
-                                          Text(
-                                            widget.settings.userName,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w600,
-                                              shadows: [Shadow(color: Color(0x80000000), blurRadius: 10)],
-                                              decoration: TextDecoration.none,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 16),
-                                          if (!_needsPassword)
-                                            _continuePanel()
-                                          else
-                                            AnimatedSize(
-                                              duration: const Duration(milliseconds: 300),
-                                              curve: Curves.easeOutCubic,
-                                              alignment: Alignment.topCenter,
-                                              child: AnimatedSwitcher(
-                                                duration: const Duration(milliseconds: 200),
-                                                child: _revealed ? _passwordPanel() : _revealHint(),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                    SizedBox(height: short ? 12 : 26),
+                                    _avatar(avatarSize),
+                                    const SizedBox(height: 8),
                                     Text(
-                                      _needsPassword && _revealed ? 'Misty OS' : 'Swipe up to unlock',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(alpha: 0.75),
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        shadows: const [Shadow(color: Color(0x80000000), blurRadius: 8)],
+                                      widget.settings.userName,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        shadows: [Shadow(color: Color(0x80000000), blurRadius: 10)],
                                         decoration: TextDecoration.none,
                                       ),
                                     ),
-                                    SizedBox(height: short ? 8 : 14),
+                                    const SizedBox(height: 12),
+                                    // The macOS "wrong password" shake: the
+                                    // field swings left and right, dying out.
+                                    AnimatedBuilder(
+                                      animation: _shake,
+                                      builder: (context, child) {
+                                        final t = _shake.value;
+                                        final offset = math.sin(t * math.pi * 8) * (1 - t) * 14;
+                                        return Transform.translate(offset: Offset(offset, 0), child: child);
+                                      },
+                                      child: _needsPassword ? _passwordPanel() : _continuePanel(),
+                                    ),
+                                    if (!_needsPassword) ...[
+                                      SizedBox(height: short ? 10 : 18),
+                                      Text(
+                                        'Swipe up to unlock',
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(alpha: 0.75),
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          shadows: const [Shadow(color: Color(0x80000000), blurRadius: 8)],
+                                          decoration: TextDecoration.none,
+                                        ),
+                                      ),
+                                    ],
+                                    SizedBox(height: short ? 10 : 22),
                                   ],
                                 ),
                               ],
