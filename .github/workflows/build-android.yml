@@ -347,8 +347,32 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      - name: Release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.MICROOS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/misty-release.jks"
+            echo "MICROOS_KEYSTORE_PATH=$RUNNER_TEMP/misty-release.jks" >> "$GITHUB_ENV"
+            echo "Signing with the permanent Misty OS release key."
+          else
+            echo "::warning::No MICROOS_KEYSTORE_BASE64 secret: this APK is signed with a throwaway debug key, so it cannot update an installed copy (uninstall first)."
+          fi
+
       - name: Build release APK (arm64)
+        env:
+          MICROOS_KEYSTORE_PASSWORD: ${{ secrets.MICROOS_KEYSTORE_PASSWORD }}
+          MICROOS_KEY_ALIAS: ${{ secrets.MICROOS_KEY_ALIAS }}
+          MICROOS_KEY_PASSWORD: ${{ secrets.MICROOS_KEY_PASSWORD }}
         run: flutter build apk --release --target-platform android-arm64
+
+      - name: Show the signing certificate
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E "DN|SHA-256" || true
+          fi
+          rm -f "$RUNNER_TEMP/misty-release.jks"
 
       - name: Verify APK contains the pre-baked rootfs and ARM64 runtime
         run: |

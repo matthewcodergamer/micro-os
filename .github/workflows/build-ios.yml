@@ -14,7 +14,10 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-14
+    # macos-14 images were retired ("The configuration
+    # 'macos-14-arm64-us-default' is not supported"): every run was cancelled
+    # before it started.
+    runs-on: macos-latest
     timeout-minutes: 60
 
     steps:
