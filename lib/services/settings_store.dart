@@ -347,9 +347,12 @@ class SettingsStore extends ChangeNotifier {
       case Experience.desktop:
         shellMode = ShellMode.desktop;
         cursorMode = true;
+        desktopPointerMode = DesktopPointerMode.trackpad;
       case Experience.mobile:
         shellMode = ShellMode.mobile;
         cursorMode = false;
+        // Linux apps full screen on a phone: tap, swipe to scroll.
+        desktopPointerMode = DesktopPointerMode.direct;
     }
     dockVisibilityMode = DockVisibilityMode.automatic;
     experienceChosen = true;
@@ -357,6 +360,7 @@ class SettingsStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kShellMode, shellMode.storageValue);
     await prefs.setBool(_kCursorMode, cursorMode);
+    await prefs.setString(_kDesktopPointerMode, desktopPointerMode.storageValue);
     await prefs.setString(_kDockVisibility, dockVisibilityMode.storageValue);
     await prefs.setBool(_kExperienceChosen, true);
   }

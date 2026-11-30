@@ -9,8 +9,8 @@ enum DesktopPointerMode {
   /// dragging, right-click menus and keyboard-heavy work.
   trackpad,
 
-  /// Absolute touch-to-screen mapping. Best for quickly tapping buttons and
-  /// scrolling through a desktop that was designed for a finger.
+  /// Absolute touch-to-screen mapping that behaves like a phone: tap to
+  /// click, swipe to scroll (with momentum), hold then drag to select.
   direct,
 }
 
@@ -30,8 +30,8 @@ extension DesktopPointerModeInfo on DesktopPointerMode {
           'Move a visible pointer with one finger, tap to click, and hold to '
               'right-click. Best for precise desktop work.',
         DesktopPointerMode.direct =>
-          'Tap and drag directly on the remote screen. Best for quickly '
-              'pressing buttons and scrolling.',
+          'Works like a phone: tap to click, swipe to scroll, and hold '
+              'before dragging to select text or move things.',
       };
 
   bool get usesVisibleCursor => this == DesktopPointerMode.trackpad;
