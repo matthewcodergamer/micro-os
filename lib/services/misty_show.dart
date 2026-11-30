@@ -274,6 +274,12 @@ class MistyShowService {
     );
   }
 
+  /// Delivers [batch] as if `misty-show` had written it (screenshot tests).
+  @visibleForTesting
+  void debugShow(ShownImages batch) {
+    if (!_batches.isClosed) _batches.add(batch);
+  }
+
   /// Copies [image] into the phone's Pictures/Misty OS folder and asks
   /// Android to index it, so it shows up in Photos and Gallery. Returns the
   /// saved path.
