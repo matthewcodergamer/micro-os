@@ -21,6 +21,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.TextureView;
+import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
@@ -113,6 +114,13 @@ public final class MicroOSX11View extends TextureView
     private static final int TOUCH_DIRECT = 5;
     private static final int TOUCH_SCROLL = 6;
     private static final int TOUCH_FINISHED = 7;
+    // Direct touch, phone style: a tap clicks, a swipe scrolls with
+    // momentum, and holding first starts a drag (select text, move windows).
+    private static final int TOUCH_DIRECT_PENDING = 8;
+    private static final int TOUCH_DIRECT_SWIPE = 9;
+    private static final long DIRECT_HOLD_MS = 380;
+    // Frame pixels per wheel click: content moves roughly with the finger.
+    private static final float WHEEL_STEP_PX = 45f;
 
     private final MethodChannel channel;
     private final String socketPath;
@@ -226,6 +234,64 @@ public final class MicroOSX11View extends TextureView
     private void requestDesktopResize() {
         mainHandler.removeCallbacks(resizeRunnable);
         mainHandler.postDelayed(resizeRunnable, 320);
+    }
+
+    private VelocityTracker velocityTracker;
+    private boolean swipeVertical = true;
+    private float flingVelocityX;
+    private float flingVelocityY;
+    private float flingX;
+    private float flingY;
+    private long flingLastTime;
+
+    private final Runnable directHoldRunnable = () -> {
+        if (!running || touchMode != TOUCH_DIRECT_PENDING) return;
+        // Held without moving: press, so the next moves drag (selection,
+        // window moves, drag and drop).
+        touchMode = TOUCH_DIRECT;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        sendPointer(Math.round(cursorX), Math.round(cursorY), 1, 1);
+    };
+
+    private final Runnable flingRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || (Math.abs(flingVelocityX) < 60f && Math.abs(flingVelocityY) < 60f)) {
+                stopFling();
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            float dt = Math.max(1L, now - flingLastTime) / 1000f;
+            flingLastTime = now;
+            scrollRemainderX += flingVelocityX * dt / WHEEL_STEP_PX;
+            scrollRemainderY += flingVelocityY * dt / WHEEL_STEP_PX;
+            int stepsX = (int) scrollRemainderX;
+            int stepsY = (int) scrollRemainderY;
+            scrollRemainderX -= stepsX;
+            scrollRemainderY -= stepsY;
+            if (stepsX != 0 || stepsY != 0) {
+                sendWheel(Math.round(flingX), Math.round(flingY),
+                        clamp(stepsX, -6, 6), clamp(stepsY, -6, 6));
+            }
+            // Exponential slow-down: about half the speed every 0.22 s.
+            float decay = (float) Math.pow(0.045, dt);
+            flingVelocityX *= decay;
+            flingVelocityY *= decay;
+            mainHandler.postDelayed(this, 16);
+        }
+    };
+
+    private void stopFling() {
+        mainHandler.removeCallbacks(flingRunnable);
+        flingVelocityX = 0f;
+        flingVelocityY = 0f;
+    }
+
+    /// Frame pixels per view pixel, horizontally (true) or vertically.
+    private float frameScale(boolean horizontal) {
+        computeDestination(destination);
+        if (destination.isEmpty()) return 1f;
+        return horizontal ? frameWidth / destination.width() : frameHeight / destination.height();
     }
 
     private final Runnable longPressRunnable = () -> {
@@ -1112,8 +1178,15 @@ public final class MicroOSX11View extends TextureView
             activePointerId = event.getPointerId(0);
             downX = lastX = event.getX(0);
             downY = lastY = event.getY(0);
+            stopFling();
+            if (velocityTracker == null) {
+                velocityTracker = VelocityTracker.obtain();
+            } else {
+                velocityTracker.clear();
+            }
+            velocityTracker.addMovement(event);
             if (pointerMode == MODE_DIRECT) {
-                startDirect(event);
+                startDirectPending(event);
             } else {
                 touchMode = TOUCH_TRACKPAD_PENDING;
                 mainHandler.postDelayed(longPressRunnable, 470);
@@ -1124,6 +1197,7 @@ public final class MicroOSX11View extends TextureView
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
             maximumPointers = Math.max(maximumPointers, event.getPointerCount());
             mainHandler.removeCallbacks(longPressRunnable);
+            mainHandler.removeCallbacks(directHoldRunnable);
             if (touchMode == TOUCH_DIRECT) {
                 sendPointer(Math.round(cursorX), Math.round(cursorY), 2, 1);
             } else if (touchMode == TOUCH_TRACKPAD_DRAG) {
@@ -1148,8 +1222,8 @@ public final class MicroOSX11View extends TextureView
                     if (Math.abs(deltaX) + Math.abs(deltaY) > 1f) {
                         gestureMoved = true;
                     }
-                    scrollRemainderX += deltaX * 0.34f;
-                    scrollRemainderY += deltaY * 0.34f;
+                    scrollRemainderX += deltaX * frameScale(true) / WHEEL_STEP_PX;
+                    scrollRemainderY += deltaY * frameScale(false) / WHEEL_STEP_PX;
                     int stepsX = (int) scrollRemainderX;
                     int stepsY = (int) scrollRemainderY;
                     scrollRemainderX -= stepsX;
@@ -1172,6 +1246,38 @@ public final class MicroOSX11View extends TextureView
             float dy = y - lastY;
             float distance = (float) Math.hypot(x - downX, y - downY);
             if (distance > touchSlop) gestureMoved = true;
+            if (velocityTracker != null) velocityTracker.addMovement(event);
+
+            if (touchMode == TOUCH_DIRECT_PENDING) {
+                if (distance <= touchSlop) return true;
+                // Moved before the hold: this is a swipe, so scroll.
+                mainHandler.removeCallbacks(directHoldRunnable);
+                touchMode = TOUCH_DIRECT_SWIPE;
+                swipeVertical = Math.abs(y - downY) >= Math.abs(x - downX);
+                scrollRemainderX = 0;
+                scrollRemainderY = 0;
+            }
+
+            if (touchMode == TOUCH_DIRECT_SWIPE) {
+                if (swipeVertical) {
+                    scrollRemainderY += (lastY - y) * frameScale(false) / WHEEL_STEP_PX;
+                } else {
+                    scrollRemainderX += (lastX - x) * frameScale(true) / WHEEL_STEP_PX;
+                }
+                int stepsX = (int) scrollRemainderX;
+                int stepsY = (int) scrollRemainderY;
+                scrollRemainderX -= stepsX;
+                scrollRemainderY -= stepsY;
+                if (stepsX != 0 || stepsY != 0) {
+                    // Scroll whatever the swipe started on.
+                    mapToFrame(downX, downY);
+                    sendWheel(Math.round(mappedPoint[0]), Math.round(mappedPoint[1]),
+                            stepsX, stepsY);
+                }
+                lastX = x;
+                lastY = y;
+                return true;
+            }
 
             if (touchMode == TOUCH_TRACKPAD_PENDING) {
                 if (distance <= touchSlop) return true;
@@ -1216,7 +1322,41 @@ public final class MicroOSX11View extends TextureView
         if (action == MotionEvent.ACTION_UP
                 || action == MotionEvent.ACTION_CANCEL) {
             mainHandler.removeCallbacks(longPressRunnable);
+            mainHandler.removeCallbacks(directHoldRunnable);
             boolean cancelled = action == MotionEvent.ACTION_CANCEL;
+
+            if (touchMode == TOUCH_DIRECT_PENDING) {
+                // A quick tap: click where the finger is.
+                if (!cancelled) {
+                    sendPointer(Math.round(cursorX), Math.round(cursorY), 1, 1);
+                    sendPointer(Math.round(cursorX), Math.round(cursorY), 2, 1);
+                }
+                touchMode = TOUCH_IDLE;
+                gestureMoved = false;
+                return true;
+            }
+
+            if (touchMode == TOUCH_DIRECT_SWIPE) {
+                if (!cancelled && velocityTracker != null) {
+                    velocityTracker.addMovement(event);
+                    velocityTracker.computeCurrentVelocity(1000);
+                    // Finger moving up (negative velocity) scrolls down.
+                    float vx = swipeVertical ? 0f : -velocityTracker.getXVelocity() * frameScale(true);
+                    float vy = swipeVertical ? -velocityTracker.getYVelocity() * frameScale(false) : 0f;
+                    if (Math.abs(vx) > 400f || Math.abs(vy) > 400f) {
+                        mapToFrame(downX, downY);
+                        flingX = mappedPoint[0];
+                        flingY = mappedPoint[1];
+                        flingVelocityX = vx;
+                        flingVelocityY = vy;
+                        flingLastTime = SystemClock.uptimeMillis();
+                        mainHandler.postDelayed(flingRunnable, 16);
+                    }
+                }
+                touchMode = TOUCH_IDLE;
+                gestureMoved = false;
+                return true;
+            }
 
             if (touchMode == TOUCH_SCROLL) {
                 long elapsed = SystemClock.uptimeMillis() - gestureStarted;
@@ -1268,14 +1408,16 @@ public final class MicroOSX11View extends TextureView
         return true;
     }
 
-    private void startDirect(MotionEvent event) {
+    private void startDirectPending(MotionEvent event) {
         mapToFrame(event.getX(0), event.getY(0));
         cursorX = mappedPoint[0];
         cursorY = mappedPoint[1];
-        touchMode = TOUCH_DIRECT;
+        touchMode = TOUCH_DIRECT_PENDING;
+        // Hover there now (menus, tooltips); the click waits for the finger
+        // to lift, a swipe scrolls, a hold starts a drag.
         sendPointer(Math.round(cursorX), Math.round(cursorY), 0, 0);
-        sendPointer(Math.round(cursorX), Math.round(cursorY), 1, 1);
         requestDraw();
+        mainHandler.postDelayed(directHoldRunnable, DIRECT_HOLD_MS);
     }
 
     @Override
@@ -1391,6 +1533,10 @@ public final class MicroOSX11View extends TextureView
         if (!running) return;
         running = false;
         mainHandler.removeCallbacksAndMessages(null);
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
         closeSocket();
         if (readerThread != null) {
             readerThread.interrupt();

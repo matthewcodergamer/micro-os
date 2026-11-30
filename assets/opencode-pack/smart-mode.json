@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "misty-think": {
+      "type": "local",
+      "command": ["node", "/root/.config/opencode/mcp/misty-think.mjs"],
+      "enabled": true
+    },
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp",
+      "oauth": false,
+      "timeout": 10000,
+      "enabled": true
+    }
+  }
+}

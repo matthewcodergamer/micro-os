@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/app_scope.dart';
 import 'package:micro_os/core/shell_mode.dart';
 import 'package:micro_os/models/window_state.dart';
+import 'package:micro_os/services/misty_show.dart';
 import 'package:micro_os/state/desktop_state.dart';
+import 'package:micro_os/ui/apps/terminal_images.dart';
 import 'package:micro_os/ui/desktop_screen.dart';
 import 'package:micro_os/ui/mobile_status_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,6 +95,69 @@ void main() {
       });
       await finish(tester);
     });
+  }
+
+
+  /// Paints a fake browser screenshot (title bar, page blocks) as a PNG in
+  /// the preview Linux home, the kind of picture OpenCode's tools take.
+  Future<String> fakeScreenshot(WidgetTester tester, String name, Color accent) async {
+    final guest = '/root/Pictures/Screenshots/$name';
+    final file = File('${rootfs.path}/rootfs$guest');
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      const size = Size(640, 400);
+      canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFF6F8FA));
+      canvas.drawRect(const Rect.fromLTWH(0, 0, 640, 44), Paint()..color = const Color(0xFF24292F));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(24, 70, 360, 26), const Radius.circular(6)),
+        Paint()..color = accent,
+      );
+      for (var i = 0; i < 6; i++) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(24, 120.0 + i * 40, 590 - i * 37.0, 14), const Radius.circular(4)),
+          Paint()..color = const Color(0xFFD0D7DE),
+        );
+      }
+      canvas.drawCircle(const Offset(560, 84), 18, Paint()..color = const Color(0xFF2DA44E));
+      final image = await recorder.endRecording().toImage(640, 400);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(data!.buffer.asUint8List());
+    });
+    return guest;
+  }
+
+  Future<void> showFakeScreenshots(WidgetTester tester, PreviewApp app) async {
+    final shots = <String>[
+      await fakeScreenshot(tester, 'ci-run.png', const Color(0xFF0969DA)),
+      await fakeScreenshot(tester, 'pull-request.png', const Color(0xFF8250DF)),
+      await fakeScreenshot(tester, 'checks.png', const Color(0xFF1A7F37)),
+    ];
+    final service = MistyShowService.forRuntime(app.runtime);
+    service.debugShow(ShownImages(
+      id: 'preview-1',
+      terminalId: '',
+      title: '',
+      source: 'playwright',
+      images: <ShownImage>[
+        for (final guest in shots.take(2))
+          ShownImage(hostPath: '${rootfs.path}/rootfs$guest', guestPath: guest),
+      ],
+      time: DateTime(2026, 11, 30, 13, 20),
+    ));
+    service.debugShow(ShownImages(
+      id: 'preview-2',
+      terminalId: '',
+      title: 'CI checks',
+      source: 'misty-shot',
+      images: <ShownImage>[
+        ShownImage(hostPath: '${rootfs.path}/rootfs${shots[2]}', guestPath: shots[2]),
+      ],
+      time: DateTime(2026, 11, 30, 13, 21),
+    ));
+    await settle(tester, frames: 10);
   }
 
   const phone = DeviceProfile.phonePortrait;
@@ -233,5 +299,40 @@ void main() {
     await open(tester, AppId.terminal, phone);
     await tester.longPress(find.byKey(const ValueKey<String>('home-indicator')));
     await settle(tester);
+  });
+
+  scene('23-phone-terminal-screenshots', (tester) async {
+    final app = await boot(tester, phone);
+    await open(tester, AppId.opencode, phone);
+    await showFakeScreenshots(tester, app);
+  });
+
+  scene('24-phone-screenshot-viewer', (tester) async {
+    final app = await boot(tester, phone);
+    await open(tester, AppId.opencode, phone);
+    await showFakeScreenshots(tester, app);
+    expect(find.byType(ScreenshotTray), findsOneWidget);
+    await tester.tap(find.text('Browser'));
+    await settle(tester, frames: 10);
+  });
+
+  scene('25-phone-calendar', (tester) async {
+    await boot(tester, phone);
+    await tester.tap(find.text('November').first);
+    await settle(tester, frames: 10);
+  });
+
+  scene('26-phone-trash', (tester) async {
+    await boot(tester, phone);
+    await tester.tap(find.text('Trash').first);
+    await settle(tester, frames: 12);
+  });
+
+  scene('27-tablet-finder-list', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.files, tablet);
+    await tester.tap(find.byTooltip('as List').first);
+    await settle(tester, frames: 6);
+    await pointAt(tester, const Offset(900, 560));
   });
 }

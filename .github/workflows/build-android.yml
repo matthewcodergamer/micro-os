@@ -92,19 +92,30 @@ jobs:
           grep -q '_NET_SUPPORTING_WM_CHECK' tool/prebake_rootfs.sh
           chmod +x tool/prebake_rootfs.sh
           ./tool/prebake_rootfs.sh
-          ROOTFS="assets/rootfs/rootfs.tar.zst"
-          test -s "$ROOTFS"
+          test -s assets/rootfs/rootfs.parts
           test -s assets/rootfs/rootfs.tar.size
           test "$(cat assets/rootfs/rootfs.tar.size)" -gt 0
-          zstd -t "$ROOTFS"
-          ACTUAL_ROOTFS_BYTES="$(zstd -dc "$ROOTFS" | wc -c | tr -d '[:space:]')"
-          EXPECTED_ROOTFS_BYTES="$(tr -d '[:space:]' < assets/rootfs/rootfs.tar.size)"
-          echo "Rootfs expanded bytes: actual=$ACTUAL_ROOTFS_BYTES manifest=$EXPECTED_ROOTFS_BYTES"
-          if [ "$ACTUAL_ROOTFS_BYTES" != "$EXPECTED_ROOTFS_BYTES" ]; then
-            echo "ERROR: rootfs size manifest does not match the compressed archive" >&2
+          : > /tmp/rootfs-archive.list
+          SUM=0
+          while read -r part size; do
+            test -s "assets/rootfs/$part"
+            zstd -t "assets/rootfs/$part"
+            ACTUAL="$(zstd -dc "assets/rootfs/$part" | wc -c | tr -d '[:space:]')"
+            echo "Rootfs $part expanded bytes: actual=$ACTUAL manifest=$size"
+            if [ "$ACTUAL" != "$size" ]; then
+              echo "ERROR: rootfs part size manifest does not match $part" >&2
+              exit 1
+            fi
+            zstd -dc "assets/rootfs/$part" | tar -tf - >> /tmp/rootfs-archive.list
+            SUM=$((SUM + size))
+          done < assets/rootfs/rootfs.parts
+          test "$SUM" = "$(tr -d '[:space:]' < assets/rootfs/rootfs.tar.size)"
+          # Every path must be in exactly one part.
+          DUPLICATES="$(sort /tmp/rootfs-archive.list | uniq -d | head -n 5)"
+          if [ -n "$DUPLICATES" ]; then
+            echo "ERROR: paths stored in more than one part: $DUPLICATES" >&2
             exit 1
           fi
-          zstd -dc "$ROOTFS" | tar -tf - > /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/\.microos/ready' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/\.microos/image-version' /tmp/rootfs-archive.list
           grep -qxE '(\./)?usr/bin/chromium' /tmp/rootfs-archive.list
@@ -142,15 +153,16 @@ jobs:
           grep -qxE '(\./)?usr/bin/qbittorrent-nox' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/.microos/start-torrent.sh' /tmp/rootfs-archive.list
           echo "Pre-baked rootfs:"
-          ls -lh "$ROOTFS"
-          sha256sum "$ROOTFS"
+          cat assets/rootfs/rootfs.parts
+          ls -lh assets/rootfs/rootfs.part*.tar.zst
 
       - name: Upload pre-baked ARM64 rootfs
         uses: actions/upload-artifact@v4
         with:
           name: MistyOS-rootfs-arm64
           path: |
-            assets/rootfs/rootfs.tar.zst
+            assets/rootfs/rootfs.part*.tar.zst
+            assets/rootfs/rootfs.parts
             assets/rootfs/rootfs.tar.size
           if-no-files-found: error
           retention-days: 2
@@ -176,8 +188,7 @@ jobs:
       - name: Import the rootfs as a container image
         run: |
           sudo apt-get install -y -qq zstd >/dev/null
-          zstd -dc assets/rootfs/rootfs.tar.zst | docker import - misty-rootfs:smoke
-          rm -f assets/rootfs/rootfs.tar.zst
+          bash tool/import_rootfs.sh assets/rootfs misty-rootfs:smoke
 
       - name: Run apps and take screenshots
         run: |
@@ -257,11 +268,15 @@ jobs:
 
       - name: Verify transferred rootfs
         run: |
-          test -s assets/rootfs/rootfs.tar.zst
+          test -s assets/rootfs/rootfs.parts
           test -s assets/rootfs/rootfs.tar.size
-          test "$(zstd -dc assets/rootfs/rootfs.tar.zst | wc -c | tr -d '[:space:]')" = "$(cat assets/rootfs/rootfs.tar.size)"
-          zstd -t assets/rootfs/rootfs.tar.zst
-          zstd -dc assets/rootfs/rootfs.tar.zst | tar -tf - > /tmp/rootfs-archive.list
+          : > /tmp/rootfs-archive.list
+          while read -r part size; do
+            test -s "assets/rootfs/$part"
+            zstd -t "assets/rootfs/$part"
+            test "$(zstd -dc "assets/rootfs/$part" | wc -c | tr -d '[:space:]')" = "$size"
+            zstd -dc "assets/rootfs/$part" | tar -tf - >> /tmp/rootfs-archive.list
+          done < assets/rootfs/rootfs.parts
           grep -qxE '(\./)?root/\.microos/ready' /tmp/rootfs-archive.list
           grep -qxE '(\./)?root/\.microos/image-version' /tmp/rootfs-archive.list
           grep -qxE '(\./)?opt/firefox/firefox' /tmp/rootfs-archive.list
@@ -272,8 +287,8 @@ jobs:
           grep -qxE '(\./)?(root/\.local/bin|usr/bin|usr/local/bin)/claude' /tmp/rootfs-archive.list
           grep -qxE '(\./)?usr/local/share/microos/extensions/github/manifest\.json' /tmp/rootfs-archive.list
           grep -q 'home/microos-browser' /tmp/rootfs-archive.list
-          ls -lh assets/rootfs/rootfs.tar.zst
-          sha256sum assets/rootfs/rootfs.tar.zst
+          ls -lh assets/rootfs/rootfs.part*.tar.zst
+          sha256sum assets/rootfs/rootfs.part*.tar.zst
 
       - uses: actions/setup-java@v4
         with:
@@ -380,17 +395,25 @@ jobs:
           test -s "$APK"
           unzip -l "$APK" | grep -q "AndroidManifest.xml"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/"
-          ROOTFS_BYTES="$(unzip -l "$APK" | awk '$4 == "assets/flutter_assets/assets/rootfs/rootfs.tar.zst" {print $1}')"
           ROOTFS_SIZE_BYTES="$(unzip -l "$APK" | awk '$4 == "assets/flutter_assets/assets/rootfs/rootfs.tar.size" {print $1}')"
           if [ -z "$ROOTFS_SIZE_BYTES" ] || [ "$ROOTFS_SIZE_BYTES" -lt 1 ]; then
             echo "ERROR: uncompressed rootfs size manifest is missing from APK"
             exit 1
           fi
-          if [ -z "$ROOTFS_BYTES" ] || [ "$ROOTFS_BYTES" -lt 1048576 ]; then
-            echo "ERROR: bundled rootfs asset is missing or unexpectedly small (bytes: ${ROOTFS_BYTES:-0})"
-            exit 1
-          fi
-          echo "Bundled rootfs asset: $ROOTFS_BYTES bytes"
+          unzip -l "$APK" | grep -q "assets/flutter_assets/assets/rootfs/rootfs.parts"
+          # The parts must be stored, not deflated: the phone streams them in
+          # place from the APK (AssetManager.openFd) instead of copying them.
+          unzip -v "$APK" | grep "assets/rootfs/rootfs.part" | tee /tmp/apk-rootfs.txt
+          while read -r part size; do
+            LINE="$(grep "assets/flutter_assets/assets/rootfs/$part" /tmp/apk-rootfs.txt || true)"
+            if [ -z "$LINE" ]; then
+              echo "ERROR: $part is missing from the APK"
+              exit 1
+            fi
+            if ! echo "$LINE" | grep -q " Stored "; then
+              echo "WARNING: $part is compressed in the APK; the phone will copy it before unpacking (slower)"
+            fi
+          done < assets/rootfs/rootfs.parts
           sha256sum "$APK"
           ls -lh "$APK"
 

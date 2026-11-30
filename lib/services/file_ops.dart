@@ -87,6 +87,85 @@ done
 ''', <String>[folder, ...sources]);
   }
 
+  /// Puts trashed items (names inside the Trash) back where they were
+  /// deleted from, as recorded in their `.trashinfo`, never overwriting.
+  static Future<void> restoreFromTrash(LinuxRuntime runtime, List<String> names) {
+    if (names.isEmpty) return Future<void>.value();
+    return _run(runtime, r'''
+set -e
+files=/root/.local/share/Trash/files
+info=/root/.local/share/Trash/info
+for name in "$@"; do
+  case "$name" in */*|''|.|..) continue ;; esac
+  src="$files/$name"
+  [ -e "$src" ] || [ -L "$src" ] || continue
+  raw="$(sed -n 's/^Path=//p' "$info/$name.trashinfo" 2>/dev/null | head -n 1)"
+  # Paths in .trashinfo may be URL-encoded (%20 for a space).
+  dest="$(printf '%b' "$(printf '%s' "$raw" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')")"
+  [ -n "$dest" ] || dest="/root/$name"
+  mkdir -p -- "$(dirname -- "$dest")"
+  target="$dest"
+  n=2
+  while [ -e "$target" ] || [ -L "$target" ]; do target="$dest $n"; n=$((n + 1)); done
+  mv -- "$src" "$target"
+  rm -f -- "$info/$name.trashinfo"
+done
+''', names);
+  }
+
+  /// Deletes single items from the Trash for good.
+  static Future<void> deleteFromTrash(LinuxRuntime runtime, List<String> names) {
+    if (names.isEmpty) return Future<void>.value();
+    return _run(runtime, r'''
+files=/root/.local/share/Trash/files
+info=/root/.local/share/Trash/info
+for name in "$@"; do
+  case "$name" in */*|''|.|..) continue ;; esac
+  rm -rf -- "$files/$name"
+  rm -f -- "$info/$name.trashinfo"
+done
+''', names);
+  }
+
+  /// Where a trashed item came from and when it was deleted, read from its
+  /// `.trashinfo` on the Android side (no guest process).
+  static ({String? path, DateTime? deleted}) trashInfoFor(LinuxRuntime runtime, String name) {
+    try {
+      final host = runtime.hostPathForGuest('$trashInfo/$name.trashinfo');
+      if (host == null) return (path: null, deleted: null);
+      final file = File(host);
+      if (!file.existsSync()) return (path: null, deleted: null);
+      String? path;
+      DateTime? deleted;
+      for (final line in file.readAsLinesSync()) {
+        if (line.startsWith('Path=')) {
+          final raw = line.substring(5);
+          try {
+            path = Uri.decodeComponent(raw);
+          } catch (_) {
+            path = raw;
+          }
+        } else if (line.startsWith('DeletionDate=')) {
+          deleted = DateTime.tryParse(line.substring(13));
+        }
+      }
+      return (path: path, deleted: deleted);
+    } catch (_) {
+      return (path: null, deleted: null);
+    }
+  }
+
+  /// Makes sure the Trash folders exist, so opening an empty Trash shows an
+  /// empty Trash rather than "folder not found".
+  static void ensureTrash(LinuxRuntime runtime) {
+    for (final guest in <String>[trashFiles, trashInfo]) {
+      try {
+        final host = runtime.hostPathForGuest(guest);
+        if (host != null) Directory(host).createSync(recursive: true);
+      } catch (_) {}
+    }
+  }
+
   /// Deletes everything in the Trash for good.
   static Future<void> emptyTrash(LinuxRuntime runtime) {
     return _run(runtime, r'''

@@ -17,6 +17,7 @@ class SettingsStore extends ChangeNotifier {
   static const _kSingleProcess = 'browser.single_process';
   static const _kInstalledAt = 'runtime.installed_at';
   static const _kOpenCodeTheme = 'opencode.theme';
+  static const _kOpenCodeSmartMode = 'opencode.smart_mode';
   static const _kTerminalFontSize = 'terminal.font_size';
   static const _kTerminalProfile = 'terminal.profile';
   static const _kDockAutoHide = 'dock.auto_hide';
@@ -43,6 +44,10 @@ class SettingsStore extends ChangeNotifier {
   bool singleProcessBrowser = false;
   String? installedAt;
   String openCodeTheme = kDefaultOpenCodeTheme;
+
+  /// OpenCode Smart Mode (skills, rules, thinking and docs tools, the
+  /// screenshot plugin). On unless the user switches it off.
+  bool openCodeSmartMode = true;
   double terminalFontSize = 13;
   String terminalProfile = kDefaultTerminalProfile;
   String userName = 'Misty OS User';
@@ -91,6 +96,7 @@ class SettingsStore extends ChangeNotifier {
     installedAt = prefs.getString(_kInstalledAt);
     openCodeTheme =
         prefs.getString(_kOpenCodeTheme) ?? kDefaultOpenCodeTheme;
+    openCodeSmartMode = prefs.getBool(_kOpenCodeSmartMode) ?? true;
     terminalFontSize =
         (prefs.getDouble(_kTerminalFontSize) ?? 13).clamp(10, 18).toDouble();
     terminalProfile =
@@ -285,6 +291,14 @@ class SettingsStore extends ChangeNotifier {
     await prefs.setString(_kOpenCodeTheme, openCodeTheme);
   }
 
+  Future<void> setOpenCodeSmartMode(bool value) async {
+    if (openCodeSmartMode == value) return;
+    openCodeSmartMode = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOpenCodeSmartMode, value);
+  }
+
   Future<void> setWallpaper(String value) async {
     wallpaper = wallpaperById(value).id;
     notifyListeners();
@@ -347,9 +361,12 @@ class SettingsStore extends ChangeNotifier {
       case Experience.desktop:
         shellMode = ShellMode.desktop;
         cursorMode = true;
+        desktopPointerMode = DesktopPointerMode.trackpad;
       case Experience.mobile:
         shellMode = ShellMode.mobile;
         cursorMode = false;
+        // Linux apps full screen on a phone: tap, swipe to scroll.
+        desktopPointerMode = DesktopPointerMode.direct;
     }
     dockVisibilityMode = DockVisibilityMode.automatic;
     experienceChosen = true;
@@ -357,6 +374,7 @@ class SettingsStore extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kShellMode, shellMode.storageValue);
     await prefs.setBool(_kCursorMode, cursorMode);
+    await prefs.setString(_kDesktopPointerMode, desktopPointerMode.storageValue);
     await prefs.setString(_kDockVisibility, dockVisibilityMode.storageValue);
     await prefs.setBool(_kExperienceChosen, true);
   }

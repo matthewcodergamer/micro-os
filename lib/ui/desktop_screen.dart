@@ -8,11 +8,13 @@ import '../app_scope.dart';
 import '../core/ai_agents.dart';
 import '../core/desktop_input.dart';
 import '../core/linux_apps.dart';
+import '../core/opencode_themes.dart';
 import '../core/shell_mode.dart';
 import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
+import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
 import 'app_switcher.dart';
 import 'apps/calculator_app.dart';
@@ -166,10 +168,15 @@ class _DesktopScreenState extends State<DesktopScreen>
 
   /// The Terminal and the agents use light window chrome around the white
   /// macOS Basic profile.
-  bool _lightWindow(ManagedWindow? window, SettingsStore settings) =>
-      window != null &&
-      window.app.isTerminal &&
-      profileById(settings.terminalProfile).isLight;
+  bool _lightWindow(ManagedWindow? window, SettingsStore settings) {
+    if (window == null || !window.app.isTerminal) return false;
+    // OpenCode's window takes the OpenCode theme's colours (White, Graphite...).
+    if (window.app == AppId.opencode) {
+      final choice = openCodeThemeChoice(settings.openCodeTheme);
+      if (!choice.followsTerminal) return choice.background.computeLuminance() > 0.5;
+    }
+    return profileById(settings.terminalProfile).isLight;
+  }
 
   void _openFolder(String path) {
     _openApp(AppId.files, args: <String>[path], newWindow: true);
@@ -182,7 +189,11 @@ class _DesktopScreenState extends State<DesktopScreen>
   /// up first; the process then maps its own X11 window on the shared display.
   void _launchLinux(LinuxApp app) {
     final scope = AppScope.of(context);
-    _openApp(AppId.desktop);
+    // The window is the app: titled with its name and showing its icon while
+    // it starts (DesktopSessionApp reads the app from these args).
+    _openApp(AppId.desktop, args: <String>['linux-app', app.id]);
+    final window = scope.desktop.windowFor(AppId.desktop);
+    if (window != null) scope.desktop.setTitle(window.id, app.title);
     unawaited(
       scope.runtime.launchLinuxApp(app).catchError((Object error) {
         if (!mounted) return;
@@ -240,6 +251,11 @@ class _DesktopScreenState extends State<DesktopScreen>
     return ListenableBuilder(
       listenable: Listenable.merge([desktop, runtime, settings]),
       builder: (context, _) {
+        // Smart Mode is on by default: install or refresh it once per launch
+        // as soon as Linux is ready (it runs once; later builds skip it).
+        if (runtime.isReady && settings.openCodeSmartMode) {
+          unawaited(OpenCodePack.refresh(runtime));
+        }
         final insets = _insets(context);
         final media = MediaQuery.of(context);
         final size = media.size;
@@ -363,6 +379,11 @@ class _DesktopScreenState extends State<DesktopScreen>
                         _spotlight = true;
                         _launchpad = false;
                         _control = false;
+                      }),
+                      onControlCenter: () => setState(() {
+                        _control = true;
+                        _spotlight = false;
+                        _launchpad = false;
                       }),
                     ),
                   ),
@@ -713,12 +734,24 @@ class _DesktopScreenState extends State<DesktopScreen>
           // Like Terminal.app: no tab bar until a second tab is opened, and a
           // login shell titled "-bash".
           hideSingleTab: true,
-          keysOnlyWithKeyboard: !mobile,
+          // A coding agent's window is just the app; its accessory keys
+          // (Esc, Tab, arrows) come up with the keyboard.
+          keysOnlyWithKeyboard: !mobile || window.app.isAgent,
+          openCodeCanvas: window.app == AppId.opencode,
           tabTitle: agent?.command ?? '-bash',
-          onTitle: (t) => scope.desktop.setTitle(window.id, t),
+          // A coding agent's window is that app ("Claude Code"), not a
+          // Terminal session title ("root — claude — 46×20").
+          onTitle: (t) => scope.desktop.setTitle(window.id, agent?.name ?? t),
         );
       case AppId.desktop:
-        return DesktopSessionApp(runtime: scope.runtime);
+        final args = window.args;
+        LinuxApp? linuxApp;
+        if (args != null && args.length >= 2 && args.first == 'linux-app') {
+          for (final candidate in kLinuxApps) {
+            if (candidate.id == args[1]) linuxApp = candidate;
+          }
+        }
+        return DesktopSessionApp(runtime: scope.runtime, app: linuxApp);
       case AppId.browser:
         return DesktopSessionApp(
           runtime: scope.runtime,

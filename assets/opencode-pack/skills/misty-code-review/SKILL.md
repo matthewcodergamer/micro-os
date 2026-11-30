@@ -21,6 +21,10 @@ Run `git diff` (or `git diff --staged`) and read every hunk as a strict reviewer
 
 Fix what you find, rerun the checks (`misty-verify-loop`), and only then report.
 
+## Fresh eyes for bigger changes
+
+You wrote the code, so you share its blind spots. For changes larger than a few lines, ask the `misty-reviewer` subagent (task tool) to review the diff against the goal. Give it the repository path, the goal and what to focus on; it returns concrete bugs. Check each finding yourself before fixing it (`misty-subagents`).
+
 ## Reporting
 
 Summarize what changed and why, what you verified (with the command), and anything left for the user.
