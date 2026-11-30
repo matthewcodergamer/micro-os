@@ -41,7 +41,23 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Build (no codesign)
-        run: flutter build ios --release --no-codesign
+        run: |
+          if flutter build ios --release --no-codesign; then
+            exit 0
+          fi
+          # Flutter only prints a generic "select a Development Team" hint
+          # when an unsigned device build fails. Re-run xcodebuild on its own
+          # so the log shows the real compiler or linker error.
+          echo "::group::xcodebuild errors"
+          cd ios
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee ../xcodebuild.log \
+            | grep -E "error:|fatal error|Undefined symbol|ld: |\*\* BUILD" -A4 | head -200 || true
+          echo "::endgroup::"
+          exit 1
 
       - name: Package unsigned IPA
         run: |
