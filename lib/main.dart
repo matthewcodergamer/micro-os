@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -147,7 +148,26 @@ class _StartupErrorApp extends StatelessWidget {
   }
 }
 
+/// Flutter keeps up to 100 MB of decoded images that are no longer on
+/// screen. On phones with 4 GB of RAM or less (Android itself uses about
+/// half), cap that cache so Chromium, Blender and the agents keep the room.
+/// Images on screen are never evicted, so nothing looks different.
+void _tuneImageCacheForRam() {
+  try {
+    final line = File('/proc/meminfo')
+        .readAsLinesSync()
+        .firstWhere((l) => l.startsWith('MemTotal:'), orElse: () => '');
+    final kb = int.tryParse(RegExp(r'(\d+)').firstMatch(line)?.group(1) ?? '') ?? 0;
+    if (kb > 0 && kb <= 4400000) {
+      PaintingBinding.instance.imageCache
+        ..maximumSizeBytes = 48 << 20
+        ..maximumSize = 300;
+    }
+  } catch (_) {}
+}
+
 Future<void> _startMistyOS() async {
+  _tuneImageCacheForRam();
   // A desktop should own the whole screen, including the gesture areas.
   await SystemChrome.setPreferredOrientations(const [
     DeviceOrientation.portraitUp,

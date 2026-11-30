@@ -244,6 +244,17 @@ if ! id microos-browser >/dev/null 2>&1; then
   useradd --system --create-home --home-dir /home/microos-browser --shell /usr/sbin/nologin microos-browser || warn "browser user creation failed"
 fi
 
+# PRoot has no user namespaces, so Chromium must run with --no-sandbox and
+# --disable-gpu-sandbox. Without this policy it shows "You are using an
+# unsupported command-line flag" on every launch.
+mkdir -p /etc/chromium/policies/managed
+cat > /etc/chromium/policies/managed/misty-os.json <<'CHROMIUM_POLICY'
+{
+  "CommandLineFlagSecurityWarningsEnabled": false
+}
+CHROMIUM_POLICY
+chmod 644 /etc/chromium/policies/managed/misty-os.json
+
 cat > /usr/local/bin/start-browser.sh <<'BROWSER'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -357,12 +368,15 @@ sleep 0.4
 # emulation, which was slower than Chromium's own software compositor and a
 # source of black/blank tiles. Software compositing is the default; GPU paths
 # remain available as an explicit experiment (Settings -> Browser).
-CHROMIUM_EXTRA_ARGS=(--enable-features=ParallelDownloading)
+# Chromium honours only the last --enable-features switch, so features are
+# collected first and passed once.
+CHROMIUM_FEATURES=ParallelDownloading
+CHROMIUM_EXTRA_ARGS=()
 if [ "${MICROOS_ENABLE_GPU:-0}" = "1" ] && [ "${MICROOS_DISABLE_GPU:-0}" != "1" ]; then
+  CHROMIUM_FEATURES="$CHROMIUM_FEATURES,CanvasOopRasterization"
   CHROMIUM_EXTRA_ARGS+=(
     --ignore-gpu-blocklist
     --canvas-oop-rasterization
-    --enable-features=CanvasOopRasterization
   )
 else
   # Software compositing. This does not disable the software rasterizer.
@@ -379,6 +393,15 @@ if [ "${MICROOS_HARDWARE_GPU_ONLY:-0}" = "1" ]; then
   # devices where PRoot cannot expose a usable host GPU. Enable after device test.
   CHROMIUM_EXTRA_ARGS+=(--disable-software-rasterizer)
 fi
+CHROMIUM_EXTRA_ARGS+=(--enable-features="$CHROMIUM_FEATURES")
+# Phones with 4 GB of RAM or less (Android itself keeps about half): two
+# renderer processes instead of three. Tabs then share a renderer sooner,
+# which saves a few hundred MB without changing how pages look.
+CHROMIUM_RENDERERS=3
+MEM_KB="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 4400000 ]; then
+  CHROMIUM_RENDERERS=2
+fi
 exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
   "${CHROMIUM_EXTRA_ARGS[@]}" \
   --no-sandbox \
@@ -392,7 +415,7 @@ exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_S
   --autoplay-policy=no-user-gesture-required \
   --enable-quic \
   --force-device-scale-factor=1 \
-  --renderer-process-limit=3 \
+  --renderer-process-limit="$CHROMIUM_RENDERERS" \
   --js-flags="--max-old-space-size=512" \
   --disable-dev-shm-usage --no-first-run \
   --disable-crash-reporter \

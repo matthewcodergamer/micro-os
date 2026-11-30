@@ -42,6 +42,16 @@ flutter:
     - assets/proot/
     - assets/fonts/OFL.txt
     - assets/icons/agents/
+    - assets/opencode-pack/
+    - assets/opencode-pack/skills/misty-plan-first/
+    - assets/opencode-pack/skills/misty-verify-loop/
+    - assets/opencode-pack/skills/misty-debugging/
+    - assets/opencode-pack/skills/misty-code-review/
+    - assets/opencode-pack/skills/misty-research/
+    - assets/opencode-pack/skills/misty-context-economy/
+    - assets/opencode-pack/skills/misty-git-github/
+    - assets/opencode-pack/skills/misty-big-changes/
+    - assets/opencode-pack/skills/misty-environment/
     - assets/icons/apps/
     - assets/icons/folders/
     - assets/icons/linux/

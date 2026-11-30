@@ -1,6 +1,7 @@
-# The approved Play Store artwork is the only icon source.
-# tool/generate_launcher_icon.py derives the legacy and adaptive layers from
-# playstore-icon-512.png; never point these at generated or generic art.
+# The approved Misty OS icon is the only icon source: the cloud-and-mist art
+# drawn by tool/design/make_app_icon.py as adaptive layers, plus
+# playstore-icon-512.png. tool/generate_launcher_icon.py resamples them into
+# assets/icon/; never point these at generated or generic art.
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false

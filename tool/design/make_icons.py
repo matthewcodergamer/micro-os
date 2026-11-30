@@ -253,8 +253,63 @@ def launchpad():
     return save(cv, 'launchpad')
 
 
+def trash(full=False):
+    """A frosted bin with ribs; the full one has crumpled paper inside."""
+    cv = Canvas()
+    c = cv.canvas
+    top_w, bottom_w = 600, 500
+    y0, y1 = 210, S - M - 6
+    cx = S / 2
+    body = skia.Path()
+    body.moveTo(cx - top_w / 2, y0)
+    body.lineTo(cx + top_w / 2, y0)
+    body.lineTo(cx + bottom_w / 2, y1 - 40)
+    body.quadTo(cx + bottom_w / 2 - 6, y1, cx + bottom_w / 2 - 46, y1)
+    body.lineTo(cx - bottom_w / 2 + 46, y1)
+    body.quadTo(cx - bottom_w / 2 + 6, y1, cx - bottom_w / 2, y1 - 40)
+    body.close()
+    shadow(c, body)
+    if full:
+        papers = [(cx - 150, y0 - 30, 150, '#FFFFFF'), (cx + 40, y0 - 60, 165, '#F2F4F7'),
+                  (cx + 170, y0 - 10, 120, '#E8EBF0'), (cx - 30, y0 - 90, 120, '#FAFAFA')]
+        for px, py, r, col in papers:
+            blob = skia.Path()
+            for i in range(9):
+                a = i * 2 * math.pi / 9
+                rr = r * (0.82 + 0.18 * ((i * 37) % 5) / 4)
+                pt = (px + rr * math.cos(a), py + rr * 0.8 * math.sin(a))
+                if i == 0:
+                    blob.moveTo(*pt)
+                else:
+                    blob.lineTo(*pt)
+            blob.close()
+            rounded = skia.Path()
+            skia.Paint(PathEffect=skia.CornerPathEffect.Make(40)).getFillPath(blob, rounded)
+            c.drawPath(rounded, fill(col=color(col)))
+            c.drawPath(rounded, stroke(4, col=color('#000000', 0.10)))
+    c.save()
+    c.clipPath(body, doAntiAlias=True)
+    c.drawPaint(fill(linear((0, y0), (0, y1), [color('#E9EDF2', 0.93), color('#B9C1CC', 0.93)])))
+    for i in range(1, 7):
+        t = i / 7
+        xt = cx - top_w / 2 + top_w * t
+        xb = cx - bottom_w / 2 + bottom_w * t
+        rib = skia.Path()
+        rib.moveTo(xt, y0)
+        rib.lineTo(xb, y1)
+        c.drawPath(rib, stroke(14, col=color('#FFFFFF', 0.55)))
+        c.drawPath(rib, stroke(5, col=color('#7D8794', 0.35)))
+    c.restore()
+    c.drawPath(body, stroke(6, col=color('#000000', 0.22)))
+    rim = rrect_path(cx - top_w / 2 - 34, y0 - 34, top_w + 68, 68, 34)
+    c.drawPath(rim, fill(linear((0, y0 - 34), (0, y0 + 34), [color('#F7F9FB'), color('#C3CAD3')])))
+    c.drawPath(rim, stroke(5, col=color('#000000', 0.20)))
+    return save(cv, 'trash_full' if full else 'trash')
+
+
 ALL = dict(terminal=terminal, files=files, settings=settings, calculator=calculator,
-           notes=notes, desktop=desktop, launchpad=launchpad)
+           notes=notes, desktop=desktop, launchpad=launchpad,
+           trash=trash, trash_full=lambda: trash(True))
 
 if __name__ == '__main__':
     for name in (sys.argv[1:] or list(ALL)):

@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'build', 'design', 'icons')
 
-APPS = ['terminal', 'files', 'settings', 'calculator', 'notes', 'desktop', 'launchpad']
+APPS = ['terminal', 'files', 'settings', 'calculator', 'notes', 'desktop', 'launchpad', 'trash', 'trash_full']
 FOLDERS = ['home', 'projects', 'downloads', 'phone', 'documents', 'pictures', 'music', 'desktop', 'generic']
 AGENTS = ['opencode', 'claude', 'codex', 'gemini']
 

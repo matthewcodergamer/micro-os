@@ -185,7 +185,12 @@ class _StatusBarState extends State<StatusBar> {
             // Launchpad also lives in the Dock; phones keep the bar uncluttered.
             if (screen.width >= 560)
               _StatusIcon(icon: Icons.apps_rounded, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
-            _StatusIcon(icon: Icons.tune_rounded, tooltip: 'Control Center', onTap: widget.onControlCenter),
+            _StatusIcon(
+              icon: Icons.toggle_on_outlined,
+              glyph: const ControlCenterGlyph(),
+              tooltip: 'Control Center',
+              onTap: widget.onControlCenter,
+            ),
             const SizedBox(width: 6),
             Text(
               // Phones show the time like iOS; wider screens add the day/date.
@@ -292,16 +297,20 @@ class _MenuButton extends StatelessWidget {
 }
 
 class _StatusIcon extends StatelessWidget {
-  const _StatusIcon({required this.icon, required this.tooltip, required this.onTap});
+  const _StatusIcon({required this.icon, required this.tooltip, required this.onTap, this.glyph});
 
   final IconData icon;
+
+  /// Drawn instead of [icon] when set (the macOS-style Control Center
+  /// switches).
+  final Widget? glyph;
   final String tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: Icon(icon, size: 18, color: Colors.white),
+      icon: glyph ?? Icon(icon, size: 18, color: Colors.white),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 34, minHeight: 28),
       onPressed: onTap,
@@ -405,4 +414,58 @@ class _BatteryGlyph extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// The macOS Control Center symbol: two stacked switches, the top one off
+/// (outlined, knob on the left), the bottom one on (filled, knob on the
+/// right).
+class ControlCenterGlyph extends StatelessWidget {
+  const ControlCenterGlyph({super.key, this.size = 17, this.color = Colors.white});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _ControlCenterPainter(color)),
+    );
+  }
+}
+
+class _ControlCenterPainter extends CustomPainter {
+  const _ControlCenterPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 16;
+    final line = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35 * u;
+    final fill = Paint()..color = color;
+
+    // Top switch: outlined, knob left.
+    final top = RRect.fromLTRBR(1.2 * u, 2.2 * u, 14.8 * u, 7.4 * u, Radius.circular(2.6 * u));
+    canvas.drawRRect(top, line);
+    canvas.drawCircle(Offset(4.0 * u, 4.8 * u), 1.75 * u, fill);
+
+    // Bottom switch: filled, with the knob punched out on the right.
+    canvas.saveLayer(Offset.zero & size, Paint());
+    final bottom = RRect.fromLTRBR(1.2 * u, 8.6 * u, 14.8 * u, 13.8 * u, Radius.circular(2.6 * u));
+    canvas.drawRRect(bottom, fill);
+    canvas.drawCircle(
+      Offset(12.0 * u, 11.2 * u),
+      1.75 * u,
+      Paint()..blendMode = BlendMode.clear,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ControlCenterPainter oldDelegate) => oldDelegate.color != color;
 }
