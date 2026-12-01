@@ -4,6 +4,23 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:xterm/xterm.dart';
 
+/// Encodes one mouse report. Wheel up is code 64 and wheel down 65 in every
+/// terminal protocol; xterm 4.0's own encoder used 68/69, which TUIs ignore.
+String wheelReport({
+  required MouseReportMode mode,
+  required int code,
+  required int x,
+  required int y,
+}) {
+  return switch (mode) {
+    MouseReportMode.sgr => '\x1b[<$code;$x;${y}M',
+    MouseReportMode.urxvt => '\x1b[${32 + code};$x;${y}M',
+    MouseReportMode.utf || MouseReportMode.normal =>
+      '\x1b[M${String.fromCharCode(32 + code)}'
+          '${String.fromCharCode(32 + x)}${String.fromCharCode(32 + y)}',
+  };
+}
+
 /// Switches off xterm's own scrolling inside a [TerminalTouchScroll].
 ///
 /// xterm 4.0 scrolls the scrollback with its own Scrollable and, in
@@ -121,17 +138,30 @@ class _TerminalTouchScrollState extends State<TerminalTouchScroll>
     return CellOffset(terminal.viewWidth ~/ 2, terminal.viewHeight ~/ 2);
   }
 
+  /// Sends one wheel report to the full-screen app.
+  ///
+  /// The report is encoded here instead of through `Terminal.mouseInput`
+  /// because xterm 4.0 numbers the wheel buttons 68/69. The terminal protocol
+  /// (and every TUI, OpenCode included) expects 64 (up) and 65 (down), so the
+  /// old reports were read as "button 4 + Shift" and the conversation did not
+  /// move. Encoding the standard codes here also keeps the fallback honest:
+  /// apps that never asked for mouse input get arrow keys.
   void _sendWheel({required bool up}) {
     final terminal = widget.terminal;
-    final handled = terminal.mouseInput(
-      up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
-      TerminalMouseButtonState.down,
-      _cellAt(_wheelAt),
-    );
-    if (!handled) {
+    final mode = terminal.mouseMode;
+    if (mode == MouseMode.none || mode == MouseMode.clickOnly) {
       // less, man and friends: the alternate-scroll convention.
       terminal.keyInput(up ? TerminalKey.arrowUp : TerminalKey.arrowDown);
+      return;
     }
+    final cell = _cellAt(_wheelAt);
+    final report = wheelReport(
+      mode: terminal.mouseReportMode,
+      code: up ? 64 : 65,
+      x: cell.x + 1,
+      y: cell.y + 1,
+    );
+    terminal.onOutput?.call(report);
   }
 
   /// Moves a full-screen app's view by [fingerDelta] pixels (positive: the

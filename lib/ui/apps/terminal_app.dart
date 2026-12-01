@@ -517,14 +517,39 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
 
   Future<void> _copyTab(_Tab tab) async {
     final selection = tab.controller.selection;
-    final text = selection == null ? '' : tab.terminal.buffer.getText(selection);
-    if (text.isEmpty) {
-      _notify('Long-press or drag to select text first.');
+    final selected = selection == null ? '' : tab.terminal.buffer.getText(selection);
+    // iOS and Android users expect Copy to work with no selection too: copy
+    // what is on screen (the conversation in OpenCode, the last output in a
+    // shell) instead of asking for a long-press first.
+    final text = selected.isNotEmpty ? selected : _visibleText(tab.terminal);
+    if (text.trim().isEmpty) {
+      _notify('Nothing to copy yet.');
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));
-    tab.controller.clearSelection();
-    _notify('Copied ${text.length} characters.');
+    if (selection != null) tab.controller.clearSelection();
+    _notify(selected.isNotEmpty
+        ? 'Copied ${text.length} characters.'
+        : 'Copied the visible screen (${text.length} characters).');
+  }
+
+  /// Plain text of the screen the user is looking at: every row in a
+  /// full-screen app, the last screenful of output in a shell.
+  String _visibleText(Terminal terminal) {
+    final buffer = terminal.buffer;
+    final height = buffer.height;
+    if (height <= 0) return '';
+    final rows = terminal.viewHeight.clamp(1, height);
+    final first = height - rows;
+    final raw = buffer.getText(BufferRangeLine(
+      CellOffset(0, first),
+      CellOffset(terminal.viewWidth - 1, height - 1),
+    ));
+    final lines = raw.split('\n').map((line) => line.trimRight()).toList();
+    while (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    return lines.join('\n');
   }
 
   Future<void> _pasteTab(_Tab tab) async {
