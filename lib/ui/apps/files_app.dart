@@ -1253,24 +1253,34 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           const SizedBox(height: 10),
           SizedBox(
             height: 34,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              children: [
-                for (final place in <_Place>[..._availableFavorites, ..._locations])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: _folderDropTarget(
-                      folder: place.path,
-                      radius: BorderRadius.circular(17),
-                      child: _PlacePill(
-                        place: place,
-                        selected: place.path == _path,
-                        onTap: () => _navigate(place.path),
+            // The places are wider than a phone; the last pill used to be cut
+            // mid-word with no sign that the row scrolls. Fade the edge so the
+            // clipped pill reads as "more to the right".
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+                stops: [0, 0.9, 1],
+              ).createShader(rect),
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                children: [
+                  for (final place in <_Place>[..._availableFavorites, ..._locations])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _folderDropTarget(
+                        folder: place.path,
+                        radius: BorderRadius.circular(17),
+                        child: _PlacePill(
+                          place: place,
+                          selected: place.path == _path,
+                          onTap: () => _navigate(place.path),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 6),
