@@ -84,6 +84,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   /// empty Linux desktop first.
   bool _revealed = false;
   Timer? _revealTimer;
+  Timer? _revealTimeout;
   bool _showDetails = false;
 
   String get _appTitle =>
@@ -92,7 +93,27 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   void _scheduleReveal(Duration delay) {
     _revealTimer?.cancel();
     _revealTimer = Timer(delay, () {
-      if (mounted && !_revealed) setState(() => _revealed = true);
+      if (!mounted) return;
+      _revealTimeout?.cancel();
+      if (!_revealed) setState(() => _revealed = true);
+    });
+  }
+
+  /// Never leave the launch spinner over a desktop that is already running.
+  /// The native "connected" status is only a hint; if it never arrives (an
+  /// older surface, a missed channel message), show the desktop anyway after
+  /// a short grace period and let the frames catch up.
+  void _armRevealTimeout() {
+    _revealTimeout?.cancel();
+    _revealTimeout = Timer(const Duration(seconds: 3), () {
+      if (!mounted || _revealed) return;
+      _revealTimeout = null;
+      setState(() {
+        _revealed = true;
+        if (!_connected) {
+          _status = 'Desktop running · waiting for the display to attach';
+        }
+      });
     });
   }
 
@@ -102,7 +123,9 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     _audioMuted = DesktopAudio.volume <= 0.001;
     WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || !_displayReady || _booting || _connected) return;
+      if (!mounted || !_displayReady || _booting || _connected || _revealed) {
+        return;
+      }
       if (_reconnectAttempts >= 4) return;
       _reconnectAttempts++;
       if (_reconnectAttempts.isEven) {
@@ -169,6 +192,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   @override
   void dispose() {
     _revealTimer?.cancel();
+    _revealTimeout?.cancel();
     _watchdog?.cancel();
     _settingsStore?.removeListener(_syncDesktopSettings);
     unawaited(DesktopAudio.stop());
@@ -253,6 +277,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         _sessionGeneration++;
         _status = 'Attaching native X11 surface…';
       });
+      _armRevealTimeout();
     } catch (error) {
       if (mounted) {
         setState(() {

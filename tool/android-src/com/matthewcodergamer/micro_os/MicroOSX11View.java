@@ -143,6 +143,7 @@ public final class MicroOSX11View extends TextureView
 
     private volatile boolean running = true;
     private volatile boolean connected;
+    private volatile String lastError;
     private volatile boolean surfaceReady;
     private volatile int pointerMode = MODE_TRACKPAD;
     private volatile float cursorSpeed = 1.35f;
@@ -390,6 +391,14 @@ public final class MicroOSX11View extends TextureView
 
     private void onMethodCall(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
+            case "getStatus": {
+                // The surface may have connected before Flutter installed its
+                // method-channel handler. Answer a fresh request so the first
+                // "connected" is never missed and the launch screen can go.
+                notifyStatus(connected ? "connected" : "disconnected", lastError);
+                result.success(null);
+                break;
+            }
             case "sendKey": {
                 Integer keysym = call.argument("keysym");
                 Boolean down = call.argument("down");
@@ -623,7 +632,7 @@ public final class MicroOSX11View extends TextureView
     }
 
     private void connectionLoop() {
-        String lastError = null;
+        lastError = null;
         while (running) {
             LocalSocket candidate = null;
             try {

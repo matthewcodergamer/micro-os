@@ -98,6 +98,9 @@ class NativeX11ViewState extends State<NativeX11View> {
     _initialized = true;
     unawaited(_applyPointerMode());
     unawaited(_applyCursorSpeed());
+    // The native surface may have connected before this handler existed, so
+    // ask for its current state instead of waiting for a status that is gone.
+    unawaited(_invoke('getStatus'));
   }
 
   Future<dynamic> _onNativeMessage(MethodCall call) async {
