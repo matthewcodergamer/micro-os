@@ -361,6 +361,12 @@ PYBRIDGE
     cleanup_x11_smoke
     trap - EXIT
 
+    echo "==> Installing offline OCR (Tesseract)"
+    apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+    tesseract --version | head -n 1
+    tesseract --list-langs 2>/dev/null | grep -qx eng
+    echo "==> Tesseract English text recognition ready"
+
     echo "==> Installing official Mozilla Firefox ARM64"
     apt-get update -y
     apt-get install -y --no-install-recommends \
@@ -424,7 +430,7 @@ PYBRIDGE
     # names this build container, and Chromium would refuse to start on the
     # phone with "profile in use on another computer").
     rm -f /home/microos-browser/.config/chromium/Singleton*
-    printf "21\n" > /root/.microos/image-version
+    printf "22\n" > /root/.microos/image-version
     touch /root/.microos/ready
     echo "==> Pre-baked guest ready"
   '

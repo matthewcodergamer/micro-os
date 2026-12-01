@@ -128,6 +128,7 @@ const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(HOME, ".config"), "o
 // only the first few matches are suggested.
 const ROUTES = [
   ["misty-reference-match", "the user gave a reference to match", /\b(reference|mock-?up|looks? (exactly )?like (this|the|that)|match (this|the|that|my)|same as (this|the) (screenshot|image|design)|pixel[- ]perfect|from (this|the) (screenshot|image|design))\b/],
+  ["misty-ocr", "text to read from a picture", /\b(ocr|extract (the )?text|read (the )?text|text (from|in|on) (this|the|that|an?) (image|screenshot|photo|picture|shot)|what does (this|the) (image|screenshot|photo|picture) say|copy (the )?text (from|out of))\b/],
   ["misty-performance", "speed or memory", /\b(slow|slower|faster|speed( up)?|lag(gy|s)?|perf(ormance)?|optimi[sz]e|fps|jank|stutter|freez|memory (leak|use)|ram|startup time|takes? (too )?long|instant(ly)?|lightning)\b/],
   ["misty-security", "security-sensitive work", /\b(secur(e|ity)|vulnerab|exploit|cve|secret|password|credential|api key|token|auth(entication|orization)?|login|inject(ion)?|xss|csrf|sanitiz|escap(e|ing) input|path traversal|permission|encrypt)\b/],
   ["misty-flutter", "Flutter/Dart code", /\b(flutter|dart|widget|pubspec|riverpod|bloc|cupertino|material ?3?)\b/],

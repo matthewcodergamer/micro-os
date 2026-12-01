@@ -72,6 +72,11 @@ await test("plugin routes attached reference images to misty-reference-match", a
   assert.match(note, /attached 1 image/)
 })
 
+await test("plugin routes reading text from a picture to misty-ocr", async () => {
+  const note = await noteFor("ocr", "extract the text from this screenshot")
+  assert.match(note, /misty-ocr/)
+})
+
 await test("plugin suggests nothing for small talk and caps suggestions at four", async () => {
   assert.equal(await noteFor("c", "hello there"), "")
   const busy = await noteFor("d", "the slow login page crashes, the flutter widget test fails, research the best library and refactor the architecture")

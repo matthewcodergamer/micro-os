@@ -49,6 +49,7 @@ class OpenCodePack {
     'misty-big-changes',
     'misty-environment',
     'misty-reference-match',
+    'misty-ocr',
     'misty-performance',
     'misty-security',
     'misty-flutter',
@@ -83,6 +84,7 @@ class OpenCodePack {
   /// Small guest-side helpers the skills call (installed under tools/).
   static const List<String> tools = <String>[
     'misty-image.py',
+    'misty-ocr.py',
   ];
 
   static const List<String> plugins = <String>['misty-smart-mode.js'];
