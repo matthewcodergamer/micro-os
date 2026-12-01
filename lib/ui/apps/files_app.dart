@@ -1170,26 +1170,39 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // One row holds the folder name and the actions, like the large-title
+          // header of a phone file manager. A separate action row used to float
+          // above the title with an empty left half on the home screen.
           SizedBox(
-            height: 42,
+            height: 46,
             child: Row(
               children: [
                 if (parent != null)
-                  Flexible(
-                    child: TextButton.icon(
-                      onPressed: () => _navigate(parent.path),
-                      icon: const Icon(Icons.chevron_left_rounded, size: 28),
-                      label: Text(parent.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      style: TextButton.styleFrom(
-                        foregroundColor: _accent,
-                        padding: const EdgeInsets.only(right: 8),
-                        textStyle: const TextStyle(fontSize: 16),
-                      ),
-                    ),
+                  _ToolButton(
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: 'Back to ${parent.label}',
+                    color: _accent,
+                    iconSize: 26,
+                    onTap: () => _navigate(parent.path),
                   )
                 else
-                  const Spacer(),
-                if (parent != null) const Spacer(),
+                  const SizedBox(width: 6),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      _titleFor(_path),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                      ),
+                    ),
+                  ),
+                ),
                 if (_inTrash)
                   TextButton(
                     onPressed: _loading || _entries.isEmpty ? null : _emptyTrash,
@@ -1227,20 +1240,6 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                   onTap: () => setState(() => _listView = !_listView),
                 ),
               ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-            child: Text(
-              _titleFor(_path),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.6,
-              ),
             ),
           ),
           Padding(
