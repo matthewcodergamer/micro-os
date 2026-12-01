@@ -38,33 +38,43 @@ for (const skill of fs.readdirSync(path.join(PACK, "skills"))) {
 }
 const project = path.join(TMP, "project")
 fs.mkdirSync(path.join(project, ".git"), { recursive: true })
-const { MistySmartMode } = await import(path.join(PACK, "plugins", "misty-smart-mode.js"))
-const hooks = await MistySmartMode({ directory: project, worktree: project })
+// OpenCode V2 loads the default export and calls setup(ctx); the plugin
+// registers its hooks on the context it is given. Keep the callbacks so a
+// test can drive a prompt and read what the next request would carry.
+const plugin = (await import(path.join(PACK, "plugins", "misty-smart-mode.js"))).default
+assert.equal(plugin.id, "misty.smart-mode")
+const hooks = { session: {}, tool: {} }
+await plugin.setup({
+  location: { directory: project, worktree: project },
+  session: { hook: async (name, callback) => { hooks.session[name] = callback } },
+  tool: { hook: async (name, callback) => { hooks.tool[name] = callback } },
+  event: { subscribe: async function* () {} },
+})
 
-async function noteFor(sessionID, parts) {
-  await hooks["chat.message"]({ sessionID }, { message: {}, parts })
+async function noteFor(sessionID, text, files = []) {
+  await hooks.session.prompt({ sessionID, prompt: { text, files } })
   const out = { system: [] }
-  await hooks["experimental.chat.system.transform"]({ sessionID, model: {} }, out)
-  return out.system.join("\n")
+  await hooks.session.context({ sessionID, system: out.system })
+  return out.system.map((part) => part.text ?? String(part)).join("\n")
 }
 
 await test("plugin routes a slow, broken app to performance + debugging", async () => {
-  const note = await noteFor("a", [{ type: "text", text: "OpenCode is slow and just shows a white box" }])
+  const note = await noteFor("a", "OpenCode is slow and just shows a white box")
   assert.match(note, /misty-performance/)
   assert.match(note, /misty-debugging/)
   assert.doesNotMatch(note, /misty-security/)
 })
 
 await test("plugin routes attached reference images to misty-reference-match", async () => {
-  const note = await noteFor("b", [{ type: "text", text: "Make Settings look like this" },
-    { type: "file", mime: "image/png", url: "file:///tmp/ref.png" }])
+  const note = await noteFor("b", "Make Settings look like this",
+    [{ mime: "image/png", uri: "file:///tmp/ref.png" }])
   assert.match(note, /misty-reference-match/)
   assert.match(note, /attached 1 image/)
 })
 
 await test("plugin suggests nothing for small talk and caps suggestions at four", async () => {
-  assert.equal(await noteFor("c", [{ type: "text", text: "hello there" }]), "")
-  const busy = await noteFor("d", [{ type: "text", text: "the slow login page crashes, the flutter widget test fails, research the best library and refactor the architecture" }])
+  assert.equal(await noteFor("c", "hello there"), "")
+  const busy = await noteFor("d", "the slow login page crashes, the flutter widget test fails, research the best library and refactor the architecture")
   assert.ok((busy.match(/^- misty-/gm) || []).length <= 4, busy)
 })
 
@@ -72,7 +82,7 @@ await test("plugin puts project notes and the open task into each request", asyn
   fs.mkdirSync(path.join(project, ".misty"), { recursive: true })
   fs.writeFileSync(path.join(project, ".misty", "notes.md"), "## Commands that work\n- 2026-11-30: build with make fast\n")
   fs.writeFileSync(path.join(project, ".misty", "task.md"), "# Task: ship it\n- [x] one\n- [ ] two\n")
-  const note = await noteFor("e", [{ type: "text", text: "continue" }])
+  const note = await noteFor("e", "continue")
   assert.match(note, /Misty memory from earlier sessions/)
   assert.match(note, /build with make fast/)
   assert.match(note, /Unfinished task/)
