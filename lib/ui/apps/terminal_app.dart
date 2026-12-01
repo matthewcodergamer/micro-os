@@ -11,6 +11,7 @@ import '../../core/opencode_themes.dart';
 import '../../core/terminal_profiles.dart';
 import '../../core/terminal_paste.dart';
 import '../../core/theme.dart';
+import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
 import '../../services/settings_store.dart';
@@ -553,6 +554,24 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   }
 
   Future<void> _pasteTab(_Tab tab) async {
+    // Android puts copied pictures on the clipboard as a content:// URI, not
+    // text. Save the picture into the guest and type its path, which is what
+    // OpenCode and `/reference` need to read it.
+    if (await ImageClipboard.hasImage()) {
+      final name = ImageClipboard.fileName();
+      final guest = await ImageClipboard.uniqueGuestPath(
+        widget.runtime.hostPathForGuest,
+        '/root/Pictures/Pasted',
+        name,
+      );
+      final host = widget.runtime.hostPathForGuest(guest);
+      if (host != null && await ImageClipboard.saveTo(host)) {
+        await _enqueuePaste(tab, '${shellQuote(guest)} ');
+        tab.focusNode.requestFocus();
+        _notify('Pasted image $guest');
+        return;
+      }
+    }
     final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
     final text = clipboard?.text;
     if (text == null || text.isEmpty) {

@@ -875,7 +875,8 @@ class _BrowserPage extends StatelessWidget {
               title: 'Single-process mode',
               subtitle:
                   'Runs the browser in one process. Helpful on very small '
-                  'devices, at the cost of resilience.',
+                  'devices, at the cost of resilience. Restart the browser '
+                  'after changing this.',
               value: settings.singleProcessBrowser,
               onChanged: settings.setSingleProcessBrowser,
             ),

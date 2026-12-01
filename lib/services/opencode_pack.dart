@@ -80,6 +80,11 @@ class OpenCodePack {
     'learn',
   ];
 
+  /// Small guest-side helpers the skills call (installed under tools/).
+  static const List<String> tools = <String>[
+    'misty-image.py',
+  ];
+
   static const List<String> plugins = <String>['misty-smart-mode.js'];
 
   /// Local MCP servers (Node, no dependencies) under `mcp/`.
@@ -113,6 +118,8 @@ class OpenCodePack {
           ('assets/opencode-pack/agents/$agent.md', '$_configDir/agents/$agent.md'),
         for (final command in commands)
           ('assets/opencode-pack/commands/$command.md', '$_configDir/commands/$command.md'),
+        for (final tool in tools)
+          ('assets/opencode-pack/tools/$tool', '$_configDir/tools/$tool'),
         for (final plugin in plugins)
           ('assets/opencode-pack/plugins/$plugin', '$_configDir/plugins/$plugin'),
         for (final server in mcpServers)

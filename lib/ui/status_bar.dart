@@ -64,7 +64,7 @@ class _StatusBarState extends State<StatusBar> {
     final focused = desktop.focused;
     final screen = MediaQuery.sizeOf(context);
     final wide = screen.width >= 720;
-    final appName = focused?.app.title ?? 'Finder';
+    final appName = focused?.app.title ?? 'Files';
 
     return Material(
       color: Colors.transparent,

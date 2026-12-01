@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/image_clipboard.dart';
 import '../../services/misty_show.dart';
 
 /// The row of screenshot stacks under a terminal, like the floating
@@ -440,6 +441,16 @@ class _ScreenshotViewerState extends State<_ScreenshotViewer> {
     if (mounted) _say('Copied ${_current.guestPath}');
   }
 
+  Future<void> _copyImage() async {
+    HapticFeedback.selectionClick();
+    final copied = await ImageClipboard.copyFile(_current.hostPath);
+    if (mounted) {
+      _say(copied
+          ? 'Image copied — paste it into any app'
+          : 'Couldn’t copy the image');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final images = widget.images;
@@ -587,7 +598,8 @@ class _ScreenshotViewerState extends State<_ScreenshotViewer> {
                         label: 'Save to Phone',
                         onTap: _save,
                       ),
-                      _Action(icon: Icons.copy_rounded, label: 'Copy Path', onTap: _copyPath),
+                      _Action(icon: Icons.copy_rounded, label: 'Copy Image', onTap: _copyImage),
+                      _Action(icon: Icons.link_rounded, label: 'Copy Path', onTap: _copyPath),
                     ],
                   ),
                 ],

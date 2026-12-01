@@ -14,6 +14,7 @@ import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
+import '../services/image_clipboard.dart';
 import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
 import 'app_switcher.dart';
@@ -92,7 +93,30 @@ class _DesktopScreenState extends State<DesktopScreen>
       if (!mounted) return;
       if ((_rawKeyboardInset - _keyboardInset).abs() <= 0.5) return;
       setState(() => _keyboardInset = _rawKeyboardInset);
+      // The IME interrupts immersive mode on some Android versions and the
+      // navigation bar stays visible afterwards, leaving a second bar above
+      // Misty's home indicator. Put the shell back to full screen when the
+      // keyboard closes.
+      if (_rawKeyboardInset == 0) _applySystemBars();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android drops immersive mode when the app goes to the background or the
+    // keyboard opens. Re-apply it on return so the system navigation bar does
+    // not sit in the middle of the Misty shell.
+    if (state == AppLifecycleState.resumed) _applySystemBars();
+  }
+
+  void _applySystemBars() {
+    if (!mounted) return;
+    final settings = AppScope.of(context).settings;
+    unawaited(SystemChrome.setEnabledSystemUIMode(
+      settings.systemBarsVisible
+          ? SystemUiMode.edgeToEdge
+          : SystemUiMode.immersiveSticky,
+    ));
   }
 
   void _revealDock() {
@@ -215,7 +239,8 @@ class _DesktopScreenState extends State<DesktopScreen>
       ),
       items: const [
         PopupMenuItem(value: 'terminal', height: 38, child: Text('New Terminal Window')),
-        PopupMenuItem(value: 'finder', height: 38, child: Text('New Finder Window')),
+        PopupMenuItem(value: 'paste-image', height: 38, child: Text('Paste Image')),
+        PopupMenuItem(value: 'files', height: 38, child: Text('New Files Window')),
         PopupMenuItem(value: 'note', height: 38, child: Text('New Note')),
         PopupMenuDivider(),
         PopupMenuItem(value: 'wallpaper', height: 38, child: Text('Change Wallpaper…')),
@@ -227,7 +252,9 @@ class _DesktopScreenState extends State<DesktopScreen>
     switch (choice) {
       case 'terminal':
         _openApp(AppId.terminal, newWindow: true);
-      case 'finder':
+      case 'paste-image':
+        await _pasteImageOnDesktop();
+      case 'files':
         _openApp(AppId.files, newWindow: true);
       case 'note':
         _openApp(AppId.notes);
@@ -238,6 +265,37 @@ class _DesktopScreenState extends State<DesktopScreen>
       case 'settings':
         _openApp(AppId.settings);
     }
+  }
+
+  /// Drops a picture copied from any Android app into ~/Desktop, where Files
+  /// and the Linux desktop both show it.
+  Future<void> _pasteImageOnDesktop() async {
+    if (!await ImageClipboard.hasImage()) {
+      _snack('No image on the clipboard. Copy a picture first.');
+      return;
+    }
+    final scope = AppScope.of(context);
+    final name = ImageClipboard.fileName();
+    final guest = await ImageClipboard.uniqueGuestPath(
+      scope.runtime.hostPathForGuest,
+      '/root/Desktop',
+      name,
+    );
+    final host = scope.runtime.hostPathForGuest(guest);
+    if (host == null || !await ImageClipboard.saveTo(host)) {
+      _snack('Couldn’t paste the picture. Allow Misty OS to manage all files.');
+      return;
+    }
+    if (!mounted) return;
+    _openFolder('/root/Desktop');
+    _snack('Pasted ${guest.split('/').last} on the Desktop');
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

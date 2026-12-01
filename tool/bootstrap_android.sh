@@ -42,9 +42,16 @@ mkdir -p "$(dirname "$MAIN_ACTIVITY")"
 cat > "$MAIN_ACTIVITY" <<'KOTLIN'
 package com.matthewcodergamer.micro_os
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -54,7 +61,31 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val assetCopyExecutor = Executors.newSingleThreadExecutor()
+    private val clipboardExecutor = Executors.newSingleThreadExecutor()
     private var audio: MicroOSAudio? = null
+
+    /**
+     * The picture on the Android clipboard, if any. Apps put images there as a
+     * content:// URI (Chrome, Photos, a screenshot), so read it through the
+     * resolver instead of assuming the clipboard holds text.
+     */
+    private fun clipboardImageUri(): Uri? {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip ?: return null
+        val description = clip.description
+        for (index in 0 until description.mimeTypeCount) {
+            if (description.getMimeType(index).startsWith("image/")) {
+                for (item in 0 until clip.itemCount) {
+                    clip.getItemAt(item).uri?.let { return it }
+                }
+            }
+        }
+        for (item in 0 until clip.itemCount) {
+            val uri = clip.getItemAt(item).uri ?: continue
+            if (contentResolver.getType(uri)?.startsWith("image/") == true) return uri
+        }
+        return null
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -164,12 +195,90 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        // Pictures on the Android clipboard, shared with the guest apps:
+        // OpenCode references and Files copy/paste are the main users.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "microos/clipboard")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasImage" -> {
+                        try {
+                            result.success(clipboardImageUri() != null)
+                        } catch (error: Exception) {
+                            result.error("CLIPBOARD_FAILED", error.message, null)
+                        }
+                    }
+                    "readImage" -> {
+                        val destination = call.argument<String>("path")
+                        if (destination.isNullOrBlank()) {
+                            result.error("INVALID_ARGUMENT", "path is required", null)
+                            return@setMethodCallHandler
+                        }
+                        clipboardExecutor.execute {
+                            try {
+                                val uri = clipboardImageUri()
+                                    ?: throw IllegalStateException("The clipboard has no image")
+                                val bitmap = contentResolver.openInputStream(uri)?.use {
+                                    BitmapFactory.decodeStream(it)
+                                } ?: throw IllegalStateException("Could not decode the clipboard image")
+                                val file = File(destination)
+                                file.parentFile?.mkdirs()
+                                FileOutputStream(file).use { output ->
+                                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                                        throw IllegalStateException("Could not write the image")
+                                    }
+                                    output.fd.sync()
+                                }
+                                val answer = mapOf(
+                                    "width" to bitmap.width,
+                                    "height" to bitmap.height,
+                                )
+                                bitmap.recycle()
+                                runOnUiThread { result.success(answer) }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    result.error("CLIPBOARD_FAILED", error.message, null)
+                                }
+                            }
+                        }
+                    }
+                    "writeImage" -> {
+                        val source = call.argument<String>("path")
+                        if (source.isNullOrBlank()) {
+                            result.error("INVALID_ARGUMENT", "path is required", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(source)
+                            if (!file.isFile) {
+                                throw IllegalStateException("The image file does not exist")
+                            }
+                            // FileProvider hands other apps a readable
+                            // content:// URI; plain file paths are private.
+                            val uri = FileProvider.getUriForFile(
+                                this,
+                                "$packageName.microosfiles",
+                                file,
+                            )
+                            val clip = ClipData.newUri(contentResolver, file.name, uri)
+                            val clipboard =
+                                getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(clip)
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("CLIPBOARD_FAILED", error.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
         audio?.dispose()
         audio = null
         assetCopyExecutor.shutdown()
+        clipboardExecutor.shutdown()
         super.onDestroy()
     }
 }
@@ -295,6 +404,24 @@ if "MicroOSSessionService" not in xml:
 
 xml = xml.replace('android:label="micro_os"', 'android:label="Misty OS"')
 
+# FileProvider for Copy Image: other apps (Photos, chat) get a readable
+# content:// URI instead of an app-private path.
+if "microosfiles" not in xml:
+    xml = xml.replace(
+        "</application>",
+        """        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.microosfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/microos_file_paths"/>
+        </provider>
+    </application>""",
+        1,
+    )
+
 # The mobile keyboard must not resize the Android activity frame by frame.
 # Flutter still receives viewInsets and lays the desktop out once the keyboard
 # settles (see DesktopScreen), so windows stay visible above the keyboard
@@ -338,6 +465,17 @@ res = os.path.join(root, "android/app/src/main/res")
 os.makedirs(os.path.join(res, "mipmap-anydpi-v26"), exist_ok=True)
 os.makedirs(os.path.join(res, "drawable"), exist_ok=True)
 os.makedirs(os.path.join(res, "values"), exist_ok=True)
+os.makedirs(os.path.join(res, "xml"), exist_ok=True)
+
+# Files Copy Image can hand out: the guest rootfs lives under files/, and
+# /mnt/android is the shared external storage.
+with open(os.path.join(res, "xml/microos_file_paths.xml"), "w") as f:
+    f.write("""<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="files" path="."/>
+    <cache-path name="cache" path="."/>
+    <external-path name="external" path="."/>
+</paths>
+""")
 
 with open(os.path.join(res, "mipmap-anydpi-v26/ic_launcher.xml"), "w") as f:
     f.write("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

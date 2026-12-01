@@ -1027,7 +1027,11 @@ class LinuxRuntime extends ChangeNotifier {
       <String>[
         '/bin/bash',
         '-lc',
-        '$launcher ${_shellQuote(normalizedUrl)}',
+        // Chromium treats switches after the URL as switches too, so the
+        // launcher's focus path can ignore this one while a fresh start
+        // passes it straight through.
+        '$launcher ${singleProcess ? '--single-process ' : ''}'
+            '${_shellQuote(normalizedUrl)}',
       ],
       extraEnv: <String, String>{
         if (singleProcess) 'MICROOS_SINGLE_PROCESS': '1',

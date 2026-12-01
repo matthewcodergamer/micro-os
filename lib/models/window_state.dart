@@ -32,7 +32,7 @@ extension AppIdInfo on AppId {
         AppId.terminal => 'Terminal',
         AppId.desktop => 'Linux Desktop',
         AppId.browser => 'Browser',
-        AppId.files => 'Finder',
+        AppId.files => 'Files',
         AppId.opencode => 'OpenCode',
         AppId.claude => 'Claude Code',
         AppId.codex => 'Codex',

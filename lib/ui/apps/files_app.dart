@@ -11,6 +11,7 @@ import 'package:flutter_pty/flutter_pty.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../services/file_ops.dart';
+import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
 import '../drag_payload.dart';
@@ -460,6 +461,43 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   void _notifyActionError(Object error) => _notify('$error'.replaceFirst('Bad state: ', ''));
 
+  /// Copies the picture on the Android clipboard into the current folder.
+  Future<void> _pasteImage() async {
+    if (_inTrash) return;
+    if (!await ImageClipboard.hasImage()) {
+      _notify('No image on the clipboard.');
+      return;
+    }
+    final name = ImageClipboard.fileName();
+    final guest = await ImageClipboard.uniqueGuestPath(
+      widget.runtime.hostPathForGuest,
+      _path,
+      name,
+    );
+    final host = widget.runtime.hostPathForGuest(guest);
+    if (host == null) {
+      _notify('Can’t paste into this folder.');
+      return;
+    }
+    if (!await ImageClipboard.saveTo(host)) {
+      _notify('Couldn’t read the clipboard image.');
+      return;
+    }
+    await _load();
+    _notify('Pasted ${guest.split('/').last}');
+  }
+
+  /// Puts an image file on the Android clipboard, so it can be pasted into
+  /// Photos, a chat app or anywhere else.
+  Future<void> _copyImage(_FileEntry entry) async {
+    final host = _hostPath(entry);
+    if (host == null || !await ImageClipboard.copyFile(host)) {
+      _notify('Couldn’t copy the image.');
+      return;
+    }
+    _notify('“${entry.name}” copied to the clipboard');
+  }
+
   // -------------------------------------------------------------- actions
 
   void _open(_FileEntry entry) {
@@ -635,6 +673,12 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               title: const Text('Get Info'),
               onTap: () => Navigator.pop(context, 'info'),
             ),
+            if (!trash && !entry.isDirectory && _isImage(entry.name))
+              ListTile(
+                leading: const Icon(Icons.image_rounded),
+                title: const Text('Copy Image'),
+                onTap: () => Navigator.pop(context, 'copy-image'),
+              ),
             if (!trash && entry.isDirectory && widget.onOpenTerminal != null)
               ListTile(
                 leading: const Icon(Icons.terminal_rounded),
@@ -668,6 +712,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         _open(entry);
       case 'info':
         _showInfo(entry);
+      case 'copy-image':
+        await _copyImage(entry);
       case 'terminal':
         widget.onOpenTerminal?.call(<String>[
           '/bin/bash',
@@ -989,6 +1035,12 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               tooltip: 'New Folder',
               onTap: _loading ? null : _createFolder,
             ),
+          if (!_inTrash)
+            _ToolButton(
+              icon: Icons.content_paste_rounded,
+              tooltip: 'Paste Image',
+              onTap: _loading ? null : _pasteImage,
+            ),
           const SizedBox(width: 6),
           SizedBox(width: 180, child: _searchField(compact: true)),
         ],
@@ -1151,6 +1203,14 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                     color: _accent,
                     iconSize: 22,
                     onTap: _loading ? null : _createFolder,
+                  ),
+                if (!_inTrash)
+                  _ToolButton(
+                    icon: Icons.content_paste_rounded,
+                    tooltip: 'Paste Image',
+                    color: _accent,
+                    iconSize: 22,
+                    onTap: _loading ? null : _pasteImage,
                   ),
                 _ToolButton(
                   icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,

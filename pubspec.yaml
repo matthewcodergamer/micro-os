@@ -48,6 +48,7 @@ flutter:
     - assets/opencode-pack/plugins/
     - assets/opencode-pack/mcp/
     - assets/opencode-pack/evals/
+    - assets/opencode-pack/tools/
     - assets/opencode-pack/skills/misty-think/
     - assets/opencode-pack/skills/misty-deep-think/
     - assets/opencode-pack/skills/misty-plan-first/
