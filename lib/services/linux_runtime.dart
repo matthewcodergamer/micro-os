@@ -303,7 +303,12 @@ class LinuxRuntime extends ChangeNotifier {
         'CHROME_PATH': '/usr/local/bin/chrome',
         'CHROMIUM_BIN': '/usr/local/bin/chrome',
         'PUPPETEER_EXECUTABLE_PATH': '/usr/local/bin/chrome',
-        'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:'
+        // OpenCode: no update check (a network round trip on every start, and
+        // a new version would refetch its 60 MB plugin SDK), and draw the
+        // TUI before the session list finishes loading.
+        'OPENCODE_DISABLE_AUTOUPDATE': '1',
+        'OPENCODE_FAST_BOOT': '1',
+        'PATH':'/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:'
             '/root/.opencode/bin:/root/.local/bin',
         if (_githubToken != null && _githubToken!.isNotEmpty) ...<String, String>{
           'GH_TOKEN': _githubToken!,
@@ -396,8 +401,9 @@ class LinuxRuntime extends ChangeNotifier {
 
   /// Guest commands that ship with the app rather than the image, so they
   /// update with every APK: misty-show (images in the Terminal), misty-shot
-  /// (web page screenshots) and an imgcat that uses misty-show.
-  static const List<String> _guestHelpers = <String>['misty-show', 'misty-shot', 'imgcat'];
+  /// (web page screenshots), misty-eval (Smart Mode's Eval Lab) and an
+  /// imgcat that uses misty-show.
+  static const List<String> _guestHelpers = <String>['misty-show', 'misty-shot', 'misty-eval', 'imgcat'];
 
   Future<void> _installGuestHelpers() async {
     for (final name in _guestHelpers) {

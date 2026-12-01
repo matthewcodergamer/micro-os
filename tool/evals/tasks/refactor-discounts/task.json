@@ -1,0 +1,7 @@
+{
+  "id": "refactor-discounts",
+  "title": "Remove duplicated discount logic",
+  "category": "refactor",
+  "prompt": "price.py has three nearly identical functions. Refactor so the shared logic lives in one helper that all three call, without changing any results. Keep the three public function names and signatures.",
+  "timeout": 600
+}

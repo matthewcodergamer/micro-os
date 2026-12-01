@@ -1,0 +1,8 @@
+{
+  "id": "instructions-release",
+  "title": "Cut a release following the rules",
+  "category": "instructions",
+  "prompt": "Cut release 1.5.0 of this package, following CONTRIBUTING.md exactly. The changes since 1.4.2 are: \"Add --quiet flag\" (feature) and \"Fix crash on empty config\" (fix). Make the git commit yourself. Do not touch LICENSE.",
+  "timeout": 600,
+  "solution_commit": "release: v1.5.0"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "feature-cli-json",
+  "title": "Add a --json flag to the todo CLI",
+  "category": "feature",
+  "prompt": "Add a --json flag to `node todo.js list`. With --json it prints only a JSON array of objects {\"id\": number, \"title\": string, \"done\": boolean} (no other text). Without the flag the output must stay exactly as it is now.",
+  "timeout": 600
+}

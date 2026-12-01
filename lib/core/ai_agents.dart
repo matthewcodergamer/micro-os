@@ -67,7 +67,6 @@ class AiAgent {
         'misty-agent',
         folder,
         command,
-        signInHint ?? '',
       ];
 
   /// argv that installs (or updates) the agent and then starts it.
@@ -88,7 +87,9 @@ class AiAgent {
 const String _pathSetup =
     r'export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"';
 
-/// $1 = folder, $2 = command, $3 = sign-in hint.
+/// $1 = folder, $2 = command. Opens straight into the agent, like an app:
+/// no banner, no tips, no "starting" line. When the agent quits, the tab
+/// quietly becomes a shell in the same folder.
 const String _sessionScript = '''
 $_pathSetup
 cd -- "\$1" 2>/dev/null || cd "\$HOME"
@@ -96,10 +97,7 @@ if ! command -v "\$2" >/dev/null 2>&1; then
   printf '\\n\\033[1m%s is not installed yet.\\033[0m Open it again from Launchpad to install it.\\n\\n' "\$2"
   exec bash -l
 fi
-if [ -n "\$3" ]; then printf '\\033[2m%s\\033[0m\\n' "\$3"; fi
 "\$2"
-status=\$?
-printf '\\n\\033[2m%s exited (%s). This tab is now a shell in %s.\\033[0m\\n' "\$2" "\$status" "\$PWD"
 exec bash -l
 ''';
 

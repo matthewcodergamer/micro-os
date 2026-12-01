@@ -1,0 +1,7 @@
+{
+  "id": "debug-pagination",
+  "title": "Pagination repeats and drops items",
+  "category": "debugging",
+  "prompt": "Customers report that on the product list, page 2 starts with the last item of page 1, and the very last page is sometimes missing. Pages are numbered from 1. Fix the bug in this repo.",
+  "timeout": 600
+}

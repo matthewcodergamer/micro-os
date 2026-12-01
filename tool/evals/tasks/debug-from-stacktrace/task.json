@@ -1,0 +1,7 @@
+{
+  "id": "debug-from-stacktrace",
+  "title": "Crash from a user's stack trace",
+  "category": "debugging",
+  "prompt": "A user sent this crash, which happens when they run `python3 report.py orders.csv`:\n\nTraceback (most recent call last):\n  File \"report.py\", line 22, in <module>\n    print(summarize(load(sys.argv[1])))\n  File \"report.py\", line 15, in summarize\n    average = total / len(rows)\nZeroDivisionError: division by zero\n\nTheir orders.csv is included. Find the real cause (not just the symptom) and fix it so the report is correct for their file. An empty file (header only) should print \"no orders\" instead of crashing.",
+  "timeout": 600
+}

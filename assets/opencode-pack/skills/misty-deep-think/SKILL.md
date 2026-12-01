@@ -13,7 +13,7 @@ Speed is not the goal; a correct, complete result is. Spend the thinking up fron
 - What do you know for sure (from code, logs, docs) and what are you assuming? Mark each assumption.
 
 ## 2. Think in explicit steps
-Use the `misty-think_sequential_thinking` tool (from the misty-think MCP server) for anything with more than a couple of moving parts:
+Use the `misty_think` tool (from Misty's local MCP server) for anything with more than a couple of moving parts:
 - one thought per call, numbered; raise `totalThoughts` when the problem turns out bigger;
 - when you spot a mistake, record a revision (`isRevision`, `revisesThought`) instead of quietly moving on;
 - when there are real alternatives, branch (`branchFromThought`, `branchId`), think each through, then compare;
@@ -34,6 +34,8 @@ Use the `misty-think_sequential_thinking` tool (from the misty-think MCP server)
 - Do the work in small proven steps (`misty-verify-loop`), get a fresh-eyes review for big changes (`misty-subagents`), and report the outcome with proof.
 
 ## Tools that help you think with facts
+- `misty_recall`: what earlier sessions learned about this project (decisions, real bug causes, approaches that failed).
+- `misty_map`: where things are defined, without reading every file.
 - `context7` MCP: up-to-date docs and examples for a library or framework. Resolve the library first, then fetch the topic you need.
 - `websearch` / `webfetch`: current facts, release notes, issues.
 - Playwright and `misty-shot`: see the real UI instead of imagining it.

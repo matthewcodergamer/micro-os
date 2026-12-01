@@ -47,6 +47,7 @@ flutter:
     - assets/opencode-pack/commands/
     - assets/opencode-pack/plugins/
     - assets/opencode-pack/mcp/
+    - assets/opencode-pack/evals/
     - assets/opencode-pack/skills/misty-think/
     - assets/opencode-pack/skills/misty-deep-think/
     - assets/opencode-pack/skills/misty-plan-first/
@@ -64,7 +65,14 @@ flutter:
     - assets/opencode-pack/skills/misty-context-economy/
     - assets/opencode-pack/skills/misty-big-changes/
     - assets/opencode-pack/skills/misty-environment/
-    # Guest commands Misty writes into /usr/local/bin (misty-show, misty-shot).
+    - assets/opencode-pack/skills/misty-reference-match/
+    - assets/opencode-pack/skills/misty-performance/
+    - assets/opencode-pack/skills/misty-security/
+    - assets/opencode-pack/skills/misty-flutter/
+    - assets/opencode-pack/skills/misty-architecture/
+    - assets/opencode-pack/skills/misty-experiment/
+    - assets/opencode-pack/skills/misty-eval/
+    # Guest commands Misty writes into /usr/local/bin (misty-show, misty-shot, misty-eval).
     - assets/guest-bin/
     - assets/icons/apps/
     - assets/icons/folders/

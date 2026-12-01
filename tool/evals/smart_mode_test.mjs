@@ -1,0 +1,238 @@
+#!/usr/bin/env node
+// CI tests for Smart Mode's Node parts: the plugin's skill routing and memory
+// block, the misty MCP server (remember/recall/task/map), and the misty-eval
+// runner end to end with a fake `opencode` binary (no model, no network).
+//
+//   node tool/evals/smart_mode_test.mjs
+import assert from "node:assert/strict"
+import { spawn, spawnSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
+const PACK = path.join(REPO, "assets", "opencode-pack")
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "misty-smart-test-"))
+const HOME = path.join(TMP, "home")
+const CONFIG = path.join(HOME, ".config", "opencode")
+fs.mkdirSync(CONFIG, { recursive: true })
+process.env.HOME = HOME
+delete process.env.XDG_CONFIG_HOME
+
+let failures = 0
+async function test(name, fn) {
+  try {
+    await fn()
+    console.log(`ok   ${name}`)
+  } catch (e) {
+    failures++
+    console.log(`FAIL ${name}\n     ${String(e.stack || e).split("\n").slice(0, 6).join("\n     ")}`)
+  }
+}
+
+// ------------------------------------------------------------------ plugin
+for (const skill of fs.readdirSync(path.join(PACK, "skills"))) {
+  fs.mkdirSync(path.join(CONFIG, "skills", skill), { recursive: true })
+  fs.copyFileSync(path.join(PACK, "skills", skill, "SKILL.md"), path.join(CONFIG, "skills", skill, "SKILL.md"))
+}
+const project = path.join(TMP, "project")
+fs.mkdirSync(path.join(project, ".git"), { recursive: true })
+const { MistySmartMode } = await import(path.join(PACK, "plugins", "misty-smart-mode.js"))
+const hooks = await MistySmartMode({ directory: project, worktree: project })
+
+async function noteFor(sessionID, parts) {
+  await hooks["chat.message"]({ sessionID }, { message: {}, parts })
+  const out = { system: [] }
+  await hooks["experimental.chat.system.transform"]({ sessionID, model: {} }, out)
+  return out.system.join("\n")
+}
+
+await test("plugin routes a slow, broken app to performance + debugging", async () => {
+  const note = await noteFor("a", [{ type: "text", text: "OpenCode is slow and just shows a white box" }])
+  assert.match(note, /misty-performance/)
+  assert.match(note, /misty-debugging/)
+  assert.doesNotMatch(note, /misty-security/)
+})
+
+await test("plugin routes attached reference images to misty-reference-match", async () => {
+  const note = await noteFor("b", [{ type: "text", text: "Make Settings look like this" },
+    { type: "file", mime: "image/png", url: "file:///tmp/ref.png" }])
+  assert.match(note, /misty-reference-match/)
+  assert.match(note, /attached 1 image/)
+})
+
+await test("plugin suggests nothing for small talk and caps suggestions at four", async () => {
+  assert.equal(await noteFor("c", [{ type: "text", text: "hello there" }]), "")
+  const busy = await noteFor("d", [{ type: "text", text: "the slow login page crashes, the flutter widget test fails, research the best library and refactor the architecture" }])
+  assert.ok((busy.match(/^- misty-/gm) || []).length <= 4, busy)
+})
+
+await test("plugin puts project notes and the open task into each request", async () => {
+  fs.mkdirSync(path.join(project, ".misty"), { recursive: true })
+  fs.writeFileSync(path.join(project, ".misty", "notes.md"), "## Commands that work\n- 2026-11-30: build with make fast\n")
+  fs.writeFileSync(path.join(project, ".misty", "task.md"), "# Task: ship it\n- [x] one\n- [ ] two\n")
+  const note = await noteFor("e", [{ type: "text", text: "continue" }])
+  assert.match(note, /Misty memory from earlier sessions/)
+  assert.match(note, /build with make fast/)
+  assert.match(note, /Unfinished task/)
+  const history = fs.readdirSync(path.join(project, ".misty", "history"))
+  assert.equal(history.length, 1)
+})
+
+// ------------------------------------------------------------------ MCP
+function mcp(requests) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("node", [path.join(PACK, "mcp", "misty-mind.mjs")], { cwd: project, env: { ...process.env, HOME } })
+    let out = ""
+    const replies = new Map()
+    child.stdout.on("data", (chunk) => {
+      out += chunk
+      let nl
+      while ((nl = out.indexOf("\n")) >= 0) {
+        const line = out.slice(0, nl)
+        out = out.slice(nl + 1)
+        if (!line.trim()) continue
+        const msg = JSON.parse(line)
+        replies.set(msg.id, msg)
+        if (replies.size === requests.length) { child.kill(); resolve(replies) }
+      }
+    })
+    child.on("error", reject)
+    setTimeout(() => { child.kill(); reject(new Error(`timeout; got ${replies.size}/${requests.length}`)) }, 20000)
+    for (const r of requests) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...r }) + "\n")
+  })
+}
+const call = (id, name, args) => ({ id, method: "tools/call", params: { name, arguments: { directory: project, ...args } } })
+const text = (reply) => reply.result.content.map((c) => c.text).join("\n")
+
+await test("misty MCP server lists its five tools", async () => {
+  const r = await mcp([{ id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "t", version: "1" } } },
+    { id: 2, method: "tools/list" }])
+  assert.equal(r.get(1).result.serverInfo.name, "misty")
+  assert.deepEqual(r.get(2).result.tools.map((t) => t.name).sort(), ["map", "recall", "remember", "task", "think"])
+})
+
+await test("remember then recall finds the saved bug cause", async () => {
+  const r = await mcp([call(1, "remember", { text: "Terminal scroll failed because xterm reports global wheel coordinates", kind: "bug" }),
+    call(2, "recall", { query: "terminal scroll wheel" })])
+  assert.ok(!r.get(1).result.isError, text(r.get(1)))
+  assert.match(text(r.get(2)), /global wheel coordinates/)
+  assert.match(fs.readFileSync(path.join(project, ".misty", "notes.md"), "utf8"), /## Bugs/)
+})
+
+await test("task tool keeps a plan on disk", async () => {
+  const r = await mcp([call(1, "task", { action: "set", goal: "Ship v2", steps: ["build", "test"] }),
+    call(2, "task", { action: "update", step: 1, status: "done" }), call(3, "task", { action: "get" })])
+  assert.match(text(r.get(3)), /Ship v2/)
+  assert.match(fs.readFileSync(path.join(project, ".misty", "task.md"), "utf8"), /- \[x\] build/)
+})
+
+await test("map finds where a function is defined", async () => {
+  fs.mkdirSync(path.join(project, "lib"), { recursive: true })
+  fs.writeFileSync(path.join(project, "lib", "display.dart"), "class Runtime {\n  Future<void> ensureDisplay() async {}\n}\n")
+  const r = await mcp([call(1, "map", { query: "ensureDisplay", refresh: true })])
+  assert.match(text(r.get(1)), /lib\/display\.dart:2/)
+})
+
+// ------------------------------------------------------------------ eval runner
+const bin = path.join(TMP, "bin")
+fs.mkdirSync(bin)
+const fakeLog = path.join(TMP, "fake-opencode.jsonl")
+const solution = path.join(REPO, "tool", "evals", "tasks", "debug-pagination", "solution", "src", "paginate.js")
+fs.writeFileSync(path.join(bin, "opencode"), `#!/usr/bin/env node
+// Stands in for "opencode run --format json": fixes the pagination task by
+// copying the reference solution, and does nothing useful for other tasks.
+const fs = require("fs"), path = require("path")
+const args = process.argv.slice(2)
+if (args[0] === "--version") { console.log("0.0.0-fake"); process.exit(0) }
+if (args[0] === "export") { console.log("not a real session"); process.exit(0) }
+const dir = args[args.indexOf("--dir") + 1]
+let prompt = ""
+process.stdin.on("data", (c) => (prompt += c))
+process.stdin.on("end", () => {
+  fs.appendFileSync(${JSON.stringify(fakeLog)}, JSON.stringify({ args, prompt, xdg: process.env.XDG_CONFIG_HOME || null,
+    config: process.env.OPENCODE_CONFIG || null }) + "\\n")
+  const ev = (type, part) => console.log(JSON.stringify({ type, sessionID: "ses_fake", part: { sessionID: "ses_fake", ...part } }))
+  ev("step_start", { type: "step-start" })
+  if (/page 2/.test(prompt) && !process.env.FAKE_BREAK) {
+    fs.copyFileSync(${JSON.stringify(solution)}, path.join(dir, "src", "paginate.js"))
+    ev("tool_use", { type: "tool", tool: "edit", state: { status: "completed" } })
+  }
+  ev("text", { type: "text", text: "Done." })
+  ev("step_finish", { type: "step-finish", tokens: { input: 1200, output: 300, reasoning: 0, cache: { read: 100, write: 0 } }, cost: 0.002 })
+})
+`)
+fs.chmodSync(path.join(bin, "opencode"), 0o755)
+fs.writeFileSync(path.join(CONFIG, "misty-smart-mode.json"), "{}\n")
+fs.writeFileSync(path.join(CONFIG, "opencode.json"), '{"model":"mock/model"}\n')
+
+function evalCli(args, extraEnv = {}) {
+  return spawnSync("node", [path.join(PACK, "evals", "misty-eval.mjs"), ...args], { encoding: "utf8", timeout: 180000,
+    env: { ...process.env, HOME, MISTY_OPENCODE: path.join(bin, "opencode"), OPENCODE_CONFIG: "", ...extraEnv } })
+}
+const runs = path.join(HOME, ".misty", "evals", "runs")
+const lastRun = () => JSON.parse(fs.readFileSync(path.join(runs, fs.readdirSync(runs).sort().at(-1)), "utf8"))
+
+await test("misty-eval run scores tasks with the hidden checks in both modes", async () => {
+  const r = evalCli(["run", "--task", "debug-pagination,debug-shared-tags", "--mode", "both"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const run = lastRun()
+  const by = Object.fromEntries(run.results.map((x) => [`${x.task}/${x.mode}`, x]))
+  assert.equal(by["debug-pagination/smart"].passed, true, by["debug-pagination/smart"].check)
+  assert.equal(by["debug-pagination/plain"].passed, true)
+  assert.equal(by["debug-shared-tags/smart"].passed, false)
+  assert.equal(by["debug-pagination/smart"].tokens.input, 1200)
+  assert.equal(by["debug-pagination/smart"].tools.edit, 1)
+  assert.equal(by["debug-pagination/smart"].sessionID, "ses_fake")
+  assert.ok(by["debug-pagination/smart"].diff.files >= 1)
+  assert.match(r.stdout, /smart\s+1\/2\s+50%/)
+})
+
+await test("plain mode hides Smart Mode; smart mode loads it; prompts arrive intact", async () => {
+  const calls = fs.readFileSync(fakeLog, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  const plain = calls.filter((c) => c.args.join(" ").includes("(plain)"))
+  const smart = calls.filter((c) => c.args.join(" ").includes("(smart)"))
+  assert.ok(plain.length && smart.length)
+  for (const c of plain) {
+    assert.equal(c.config, null)
+    assert.ok(c.xdg && fs.existsSync(path.join(c.xdg, "opencode", "opencode.json")))
+    assert.ok(!fs.existsSync(path.join(c.xdg, "opencode", "skills")))
+  }
+  for (const c of smart) assert.equal(c.config, path.join(CONFIG, "misty-smart-mode.json"))
+  assert.ok(calls.every((c) => !c.args.some((a) => a.includes("Customers report"))), "prompt must go on stdin")
+  assert.match(calls[0].prompt, /page 2 starts with the last item/)
+})
+
+await test("a later run that breaks a passing task is reported as a regression", async () => {
+  const r = evalCli(["run", "--task", "debug-pagination", "--mode", "smart"], { FAKE_BREAK: "1" })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /REGRESSIONS: debug-pagination \(smart\)/)
+  const report = evalCli(["report", "--failures"])
+  assert.match(report.stdout, /### debug-pagination \(smart\)/)
+  assert.match(report.stdout, /Hidden check said/)
+})
+
+await test("hidden checks are not readable as plain text in the shipped suite", async () => {
+  const suite = fs.readFileSync(path.join(PACK, "evals", "suite.json"), "utf8")
+  assert.doesNotMatch(suite, /assert\.deepEqual\(paginate/)
+  assert.doesNotMatch(suite, /Math\.ceil/)
+  assert.equal(JSON.parse(suite).tasks.length, fs.readdirSync(path.join(REPO, "tool", "evals", "tasks")).length)
+})
+
+await test("misty-eval new scaffolds a task that list shows", async () => {
+  assert.equal(evalCli(["new", "my-bug"]).status, 0)
+  assert.match(evalCli(["list"]).stdout, /my-bug .*\(yours\)/)
+})
+
+await test("export writes passing sessions as JSONL", async () => {
+  // The fake binary cannot export, so nothing is written, but it must not crash.
+  const out = path.join(TMP, "export.jsonl")
+  const r = evalCli(["export", "--out", out])
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(fs.existsSync(out))
+})
+
+fs.rmSync(TMP, { recursive: true, force: true })
+console.log(failures ? `${failures} failed` : "all passed")
+process.exit(failures ? 1 : 0)

@@ -1,0 +1,11 @@
+import assert from "node:assert/strict"
+const { paginate } = await import(process.argv[2] + "/src/paginate.js")
+const items = Array.from({ length: 23 }, (_, i) => i + 1)
+assert.deepEqual(paginate(items, 1, 10).items, [1,2,3,4,5,6,7,8,9,10])
+assert.deepEqual(paginate(items, 2, 10).items, [11,12,13,14,15,16,17,18,19,20])
+assert.deepEqual(paginate(items, 3, 10).items, [21,22,23])
+assert.equal(paginate(items, 1, 10).pages, 3)
+assert.equal(paginate(Array.from({length:20},(_, i)=>i), 1, 10).pages, 2)
+assert.equal(paginate([], 1, 10).pages, 0)
+assert.deepEqual(paginate(items, 4, 10).items, [])
+console.log("ok")

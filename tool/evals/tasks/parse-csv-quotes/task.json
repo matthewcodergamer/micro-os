@@ -1,0 +1,7 @@
+{
+  "id": "parse-csv-quotes",
+  "title": "CSV parser breaks on quoted commas",
+  "category": "parsing",
+  "prompt": "parseCsvLine in csv.js splits on every comma, so \"Smith, John\" becomes two fields. Make it follow normal CSV rules for a single line: fields may be wrapped in double quotes, a quoted field may contain commas, and \"\" inside a quoted field is a literal quote. Empty fields stay as empty strings.",
+  "timeout": 600
+}

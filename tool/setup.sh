@@ -843,6 +843,23 @@ cat > /root/.config/opencode/cli.json <<'OPENCODE_CLI'
 OPENCODE_CLI
 chmod 644 /root/.config/opencode/cli.json
 
+# Smart Mode ships an OpenCode plugin. The first time OpenCode sees a plugin it
+# installs @opencode-ai/plugin (about 60 MB of npm packages) into its config
+# folder and waits for it before starting: on a phone that is a long blank
+# screen on the first launch, and a failure when offline. Install it here, at
+# the bundled OpenCode's version, so the first start is instant and offline.
+oc_bin="$(command -v opencode 2>/dev/null || echo /root/.opencode/bin/opencode)"
+oc_version="$("$oc_bin" --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+if [ -n "$oc_version" ] && command -v npm >/dev/null 2>&1; then
+  if ( cd /root/.config/opencode \
+      && printf '{\n  "dependencies": {\n    "@opencode-ai/plugin": "%s"\n  }\n}\n' "$oc_version" > package.json \
+      && timeout 300 npm install --no-audit --no-fund --loglevel=error ); then
+    log "OpenCode plugin SDK $oc_version preinstalled"
+  else
+    log "warning: could not preinstall the OpenCode plugin SDK; OpenCode fetches it on first start"
+  fi
+fi
+
 # -----------------------------------------------------------------------------
 # 9. Local JAR / Minecraft inspection helper
 #    Works on files the user has downloaded to Android shared storage. It does

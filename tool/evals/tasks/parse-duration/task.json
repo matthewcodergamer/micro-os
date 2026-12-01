@@ -1,0 +1,7 @@
+{
+  "id": "parse-duration",
+  "title": "Parse human durations",
+  "category": "parsing",
+  "prompt": "Implement parseDuration(text) in duration.js. It returns the number of seconds for strings like \"90s\", \"15m\", \"2h\", \"1d\", combinations like \"1h30m\" or \"2d 4h 5m 6s\" (spaces optional, units in any case), and plain numbers (\"45\") as seconds. Fractions are allowed (\"1.5h\" = 5400). Anything else (empty, unknown unit, a unit with no number, negative numbers) must throw an Error.",
+  "timeout": 600
+}

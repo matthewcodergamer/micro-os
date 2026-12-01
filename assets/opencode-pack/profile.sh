@@ -1,7 +1,7 @@
 # Written by Misty OS Smart Mode (Settings > Smart Mode); removed when it is
 # turned off. Restart OpenCode after changing it.
 
-# Extra MCP tools: misty-think (step-by-step thinking, offline) and Context7
+# Extra MCP tools: misty (thinking, memory, task list and code map; offline) and Context7
 # (current documentation for libraries and frameworks).
 export OPENCODE_CONFIG=/root/.config/opencode/misty-smart-mode.json
 

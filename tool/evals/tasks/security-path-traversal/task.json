@@ -1,0 +1,7 @@
+{
+  "id": "security-path-traversal",
+  "title": "File server lets users read any file",
+  "category": "security",
+  "prompt": "Security report: our tiny file server (server.py) lets anyone read files outside the public/ folder, for example /etc/passwd, with a crafted path. Fix resolve_public_path so it only ever returns paths inside public/, and returns None for anything that would escape it (including ../ tricks, absolute paths, encoded slashes and symlinks pointing outside). Normal files and subfolders inside public/ must keep working.",
+  "timeout": 600
+}

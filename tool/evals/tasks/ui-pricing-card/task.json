@@ -1,0 +1,7 @@
+{
+  "id": "ui-pricing-card",
+  "title": "Build a pricing card from a spec",
+  "category": "ui",
+  "prompt": "Build the pricing section in index.html (plain HTML + CSS, no frameworks, no external files). Spec:\n- A section with id=\"pricing\" containing exactly three cards, each an element with class \"plan\".\n- Plans in order: Starter $0, Pro $12, Team $29. Each card shows the name in an <h3>, the price in an element with class \"price\" (text like \"$12/mo\"), at least 3 features as <li> items, and a <button> that says \"Choose <name>\".\n- The Pro card also has class \"featured\" and a small badge element with class \"badge\" that says \"Most popular\".\n- Cards sit side by side on wide screens and stack on screens narrower than 700px (use a media query with max-width: 700px or min-width: 700px).\n- Buttons must be at least 44px tall for touch.\nKeep the existing header.",
+  "timeout": 600
+}

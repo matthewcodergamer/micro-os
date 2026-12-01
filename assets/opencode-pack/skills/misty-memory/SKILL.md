@@ -1,28 +1,39 @@
 ---
 name: misty-memory
-description: Use at the start of work in a project (to read its notes) and whenever you learn something future sessions will need - a working build or test command, a gotcha, a decision or preference the user stated. Keeps a short project memory in .misty/notes.md.
+description: Use at the start of non-trivial work (to recall what earlier sessions learned), when the user refers to earlier work, when you learn something future sessions need (a working command, a bug's real cause, a decision, a preference, an approach that failed), and for long tasks that must survive compaction. Explains the misty_recall, misty_remember and misty_task tools.
 license: MIT
 ---
 
-# Project memory
+# Memory across sessions
 
-Each session starts with no memory of the last one. A short notes file fixes that.
+Every session starts blank. Misty keeps memory on disk and the Smart Mode plugin puts the important part (project notes, global lessons, an unfinished task) at the top of each request. The rest you search.
 
-## Read
-- At the start of work in a repository, if `.misty/notes.md` exists, read it before doing anything else.
+## Where it lives
+- `.misty/notes.md` in the project: facts, decisions, commands, bug causes, preferences, failed approaches (sections).
+- `.misty/task.md`: the plan of a long task, with checkboxes.
+- `.misty/history/YYYY-MM-DD.md`: every request and final answer, day by day (written automatically).
+- `~/.misty/lessons.md` and `~/.misty/notes.md`: lessons and facts for every project.
+`.misty/` holds a `.gitignore` with `*`, so it is never committed by accident.
 
-## Write
-Append one dated line when you learn something that will still matter next week:
-- A command that works: `- 2026-11-30: build with flutter build apk --release --target-platform android-arm64`
-- A gotcha: `- 2026-11-30: tests need FLUTTER_TEST_FONTS=1 or the goldens differ`
-- A decision or preference the user stated: `- 2026-11-30: user wants no Trash in the Dock; Trash lives on the home screen`
-- Where things are: `- 2026-11-30: terminal gestures live in lib/ui/terminal_touch_scroll.dart`
+## Recall before you start
+- Non-trivial task, or the user says "like last time", "again", "you did X before": call `misty_recall` with a few keywords (feature names, error text, file names). Check `scope: "project"` first when results are noisy.
+- Treat recalled facts as leads: verify anything that may have changed (files move, versions update).
 
-```bash
-mkdir -p .misty && printf -- '- %s: %s\n' "$(date +%F)" "what you learned" >> .misty/notes.md
-```
+## Remember what will matter next week
+Call `misty_remember` with one or two clear sentences and the right `kind`:
+- `command`: "Build the release APK with flutter build apk --release --split-per-abi".
+- `bug`: "Terminal scroll did nothing on Android: xterm.dart reports wheel events with global coordinates; fixed with TerminalTouchScroll".
+- `decision`: "Trash lives on the home screen, never in the Dock (user's choice)".
+- `preference`: "User wants changes merged without asking once CI is green".
+- `failed`: "Disabling the Chromium software rasterizer broke rendering in PRoot; do not retry".
+- `lesson` with `scope: "global"`: a general rule that applies to every project, written as an instruction ("Run the program on the user's own example before saying it works").
+- `fact`: anything else durable (where things are, how the pieces connect).
+Never store secrets, tokens, passwords or personal data. Do not log progress diaries; history already does that.
 
-## Rules
-- Keep it short: one line per fact, no logs, no task diaries. Update or delete lines that become wrong.
-- Never store secrets, tokens or personal data.
-- `.misty/` belongs to the user's machine. Do not commit it unless they ask; add it to `.gitignore` if git shows it.
+## Long tasks
+- Many steps or likely to outlive the context: `misty_task` with `action: "set"`, a `goal` and `steps`.
+- Mark progress as you go: `action: "update"`, `step`, `status` (`doing`, `done`, `blocked`), `note` for what you found. Add steps with `add`.
+- After compaction or in a new session, `misty_task` `get` tells you exactly where you were. `clear` it when the work is done.
+
+## Find code fast
+`misty_map` without a query summarises a repository (languages, folders, entry points); with a query (`"ensureDisplay"`, `"TerminalView"`) it returns where things are defined as file:line. Use it before reading many files.

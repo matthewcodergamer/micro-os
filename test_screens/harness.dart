@@ -221,8 +221,11 @@ class PreviewRuntime extends LinuxRuntime {
       return pty;
     }
     final agentAt = argv?.indexOf('misty-agent') ?? -1;
-    if (agentAt >= 0 && argv!.length > agentAt + 3) {
-      return FakePty('proot', argv, demoAgentLaunch(argv[agentAt + 3]));
+    if (agentAt >= 0) {
+      // Install argv carries the display name; a session opens straight into
+      // the agent with no text of its own.
+      final launch = argv!.length > agentAt + 3 ? demoAgentLaunch(argv[agentAt + 3]) : '';
+      return FakePty('proot', argv, launch);
     }
     return FakePty('proot', argv ?? const <String>[], demoShellSession());
   }

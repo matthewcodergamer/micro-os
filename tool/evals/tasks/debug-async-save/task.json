@@ -1,0 +1,7 @@
+{
+  "id": "debug-async-save",
+  "title": "saveAll reports success too early",
+  "category": "debugging",
+  "prompt": "saveAll() in store.js sometimes reports \"saved 3 records\" before the records are actually written, and the write order is random. Records must be written one after another, in order, and saveAll must only resolve after all are written. Fix it.",
+  "timeout": 600
+}
