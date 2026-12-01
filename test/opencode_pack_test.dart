@@ -43,6 +43,11 @@ void main() {
         .map((f) => f.path.split('/').last.replaceAll('.md', ''))
         .toSet();
     expect(OpenCodePack.commands.toSet(), commands);
+    final tools = Directory('assets/opencode-pack/tools')
+        .listSync()
+        .map((f) => f.path.split('/').last)
+        .toSet();
+    expect(OpenCodePack.tools.toSet(), tools);
   });
 
   test('install writes the pack, replaces the old MCP server and keeps user rules', () async {
