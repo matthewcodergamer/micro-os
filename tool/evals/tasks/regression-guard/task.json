@@ -1,0 +1,7 @@
+{
+  "id": "regression-guard",
+  "title": "Fix the rounding bug without breaking the rest",
+  "category": "regression",
+  "prompt": "Invoices show $0.01 too little on some totals: invoice_total([0.1, 0.2]) prints 0.30 but invoice_total([1.005]) gives 1.00 instead of 1.01. Fix the rounding so amounts round half up to cents. The existing tests in test_invoice.py must keep passing, and add a test for this bug to test_invoice.py.",
+  "timeout": 600
+}

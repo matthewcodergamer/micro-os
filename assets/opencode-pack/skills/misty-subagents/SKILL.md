@@ -13,6 +13,9 @@ Subagents start with a clean context. That makes them good for two things: doing
 - **Independent parallel work** (three separate research questions, two unrelated modules): one `general` subagent per piece, started in the same step.
 - **Web research** that would fill your context with pages: the `misty-researcher` subagent.
 - **Fresh-eyes review** before you report: the `misty-reviewer` subagent (or `general`).
+- **Specialist review**: `misty-architect` (a design before you build it), `misty-auditor` (security review of code that handles input, secrets or auth), `misty-perf` (a speed problem or a change on a hot path), `misty-visual-qa` (screenshots against the request or a reference). They do not edit files.
+- **Tests**: `misty-tester` writes or strengthens tests for a change and runs them; it may edit test files only.
+- A different model catches different mistakes: if the user has more than one model set up, a reviewer subagent can use another one (`model:` in its agent file).
 - Do NOT delegate small tasks you could finish in a couple of steps, or tightly connected steps where each depends on the last.
 
 ## Writing the subagent prompt

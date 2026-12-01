@@ -15,14 +15,15 @@ class H(BaseHTTPRequestHandler):
         with open(LOG, "a") as f: f.write(json.dumps(body) + "\n")
         msgs = body.get("messages", [])
         tools = [t.get("function", {}).get("name", "") for t in body.get("tools", [])]
-        shot = next((t for t in tools if "screenshot" in t), None)
+        wanted = os.environ.get("MOCK_CALL_TOOL", "screenshot")
+        shot = next((t for t in tools if wanted in t), None)
         if not tools:
             chunks = [chunk({"role": "assistant", "content": "Screenshot test"}), chunk({}, "stop")]
         elif any(m.get("role") == "tool" for m in msgs):
             chunks = [chunk({"role": "assistant", "content": "Done: the screenshot is shown under the terminal."}), chunk({}, "stop")]
         elif shot:
             chunks = [chunk({"role": "assistant", "tool_calls": [{"index": 0, "id": "call_1", "type": "function",
-                      "function": {"name": shot, "arguments": "{}"}}]}), chunk({}, "tool_calls")]
+                      "function": {"name": shot, "arguments": os.environ.get("MOCK_CALL_ARGS", "{}")}}]}), chunk({}, "tool_calls")]
         else:
             chunks = [chunk({"role": "assistant", "content": "no screenshot tool: " + ",".join(tools)}), chunk({}, "stop")]
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()

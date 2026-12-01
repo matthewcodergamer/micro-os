@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,42 +97,22 @@ void main() {
   }
 
 
-  /// Paints a fake browser screenshot (title bar, page blocks) as a PNG in
-  /// the preview Linux home, the kind of picture OpenCode's tools take.
-  Future<String> fakeScreenshot(WidgetTester tester, String name, Color accent) async {
-    final guest = '/root/Pictures/Screenshots/$name';
-    final file = File('${rootfs.path}/rootfs$guest');
-    await tester.runAsync(() async {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      const size = Size(640, 400);
-      canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFF6F8FA));
-      canvas.drawRect(const Rect.fromLTWH(0, 0, 640, 44), Paint()..color = const Color(0xFF24292F));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(const Rect.fromLTWH(24, 70, 360, 26), const Radius.circular(6)),
-        Paint()..color = accent,
-      );
-      for (var i = 0; i < 6; i++) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(24, 120.0 + i * 40, 590 - i * 37.0, 14), const Radius.circular(4)),
-          Paint()..color = const Color(0xFFD0D7DE),
-        );
-      }
-      canvas.drawCircle(const Offset(560, 84), 18, Paint()..color = const Color(0xFF2DA44E));
-      final image = await recorder.endRecording().toImage(640, 400);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      file.parent.createSync(recursive: true);
-      file.writeAsBytesSync(data!.buffer.asUint8List());
-    });
-    return guest;
-  }
-
+  /// Puts browser screenshots (the kind OpenCode's tools take) into the
+  /// preview Linux home and shows them in the focused terminal, as
+  /// `misty-show` would. Plain file copies: no engine calls in fake time.
   Future<void> showFakeScreenshots(WidgetTester tester, PreviewApp app) async {
+    String place(String name) {
+      final guest = '/root/Pictures/Screenshots/$name';
+      final target = File('${rootfs.path}/rootfs$guest');
+      target.parent.createSync(recursive: true);
+      File('test_screens/fixtures/$name').copySync(target.path);
+      return guest;
+    }
+
     final shots = <String>[
-      await fakeScreenshot(tester, 'ci-run.png', const Color(0xFF0969DA)),
-      await fakeScreenshot(tester, 'pull-request.png', const Color(0xFF8250DF)),
-      await fakeScreenshot(tester, 'checks.png', const Color(0xFF1A7F37)),
+      place('actions-run.png'),
+      place('pull-request.png'),
+      place('checks.png'),
     ];
     final service = MistyShowService.forRuntime(app.runtime);
     service.debugShow(ShownImages(

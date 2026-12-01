@@ -1,0 +1,176 @@
+{
+ "version": 1,
+ "tasks": [
+  {
+   "id": "algo-merge-intervals",
+   "title": "Merge booking intervals",
+   "category": "algorithms",
+   "prompt": "Implement merge_intervals(intervals) in intervals.py. It takes a list of [start, end] pairs (any order, start <= end, integers, may be negative) and returns the merged, sorted list where overlapping OR touching intervals ([1,3] and [3,5]) become one. Do not modify the input list.",
+   "timeout": 600,
+   "repo": {
+    "intervals.py": "def merge_intervals(intervals):\n    raise NotImplementedError\n"
+   },
+   "hidden": "H4sIAAAAAAAC/31U0W6jMBD8lRW6B7hzKJCmF6XKL/QHAFVOcBLUYiybIEXV/fvNBnOQpLo8xOud2dlde81XsD+p/UdsLsGGgroxre3IXZwgK3XVNoL2rbkUGq7YyO4U19op24WJYFYs7bHP0zIq9MG2DdW6U7aXn468UqPsUb1PbumoKbR0rEFNmJcRbbeUl3Nfngpalh7xm0dcUJ4JeuF1LShN2EhXsNbz0O/xb9WWglbz0NUdb+XVAGVzXsbOK/igO2TNfILnuwRAbyMWUFmkTF0gZoydkjE+8xa6kp0kRlD781TbK+3UobUKEF9eXCll2AiZH70ilzd87kFm66Mgqw60s+dOhXUfbQpN+JnOQc6pLowGB6gkBe1w51T3nuWZ8dlAU4UYoaMKJf2kjJlY6BelkVdozx2m7Ky5AxT/1mo1SRvWdRghVYVQjGYJ6sM1CuMJFsrGBiPIypvR3pKZ+OrTqVn4JLHhEmJpjNJViH10S/KlGUGmHJD/hlnVna3GZUh6ehoa5rW8OSlEQmt4WrFTaO43vx0w3hkeDmyZJGO/dU/D8xjPZUbzKrzggfGLXEfzc+LRuOMsMrCyBFdf92MHOWqTOL1HuZeo9L39G1IMxHVSxukQhH8xAGJyI8xYVimC9qMIsA0E+S+NO/GXBpNEC9z3vqIi+BFWtdWyUWwnzA8gcOlOrV7S+H1iLGUg+PMXU5qy9LUEAAA="
+  },
+  {
+   "id": "debug-async-save",
+   "title": "saveAll reports success too early",
+   "category": "debugging",
+   "prompt": "saveAll() in store.js sometimes reports \"saved 3 records\" before the records are actually written, and the write order is random. Records must be written one after another, in order, and saveAll must only resolve after all are written. Fix it.",
+   "timeout": 600,
+   "repo": {
+    "package.json": "{\"name\":\"store\",\"type\":\"module\"}\n",
+    "store.js": "export async function saveAll(records, write) {\n  let count = 0\n  records.forEach(async (record) => {\n    await write(record)\n    count++\n  })\n  return `saved ${count} records`\n}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/2VSy27CMBD8lZXVg1OcNNByAVGJQ4+VeuiNcLCcLTEkcWobaIX4965JCI+e4oxnZmfXe2CqQLVJqrVjE2C6aoz1IJ1D+nxZU0HGapPjpIWenLda+YxltTK183AAJ3c4L0s4wgzkXmoPrQlvrFHoXCLtarcYLWFAVqQ3FpO1y1h0tthb7T3WJF8ss7pEKq+83iEBqYBK/sz732tJAKT7rRVwG8HslaK0usFgeqN6l75ICOA9KDomRYAuc417+KB2tUPO85OfQ/+pKzRbz3MBzynEYOERxlE0PWdOmq0rqPy0M4xjOJ4zVtS7XGE/lW5OfDEUMCI/AS8CxkvRNkNR2gknOWLz9r2VJe+KCLiTXLh44l31Nfx316YQNPsQIIcxWFTG5u0L3HDvcvbRLuL0Rhz6NCUmpVnxjJnNCWQCupVyRdgomiLESOScXB54rm0tKwznNPBpkcJ6Qb+F4WYYYHb8A/gHi2acAgAA"
+  },
+  {
+   "id": "debug-from-stacktrace",
+   "title": "Crash from a user's stack trace",
+   "category": "debugging",
+   "prompt": "A user sent this crash, which happens when they run `python3 report.py orders.csv`:\n\nTraceback (most recent call last):\n  File \"report.py\", line 22, in <module>\n    print(summarize(load(sys.argv[1])))\n  File \"report.py\", line 15, in summarize\n    average = total / len(rows)\nZeroDivisionError: division by zero\n\nTheir orders.csv is included. Find the real cause (not just the symptom) and fix it so the report is correct for their file. An empty file (header only) should print \"no orders\" instead of crashing.",
+   "timeout": 600,
+   "repo": {
+    "empty.csv": "id;customer;amount\n",
+    "orders.csv": "id;customer;amount\n1;Ana;10.50\n2;Ben;4.50\n3;Cy;15.00\n",
+    "report.py": "import csv\nimport sys\n\n\ndef load(path):\n    with open(path, newline=\"\") as f:\n        reader = csv.DictReader(f, delimiter=\",\")\n        return [row for row in reader if row.get(\"amount\")]\n\n\ndef summarize(rows):\n    total = 0.0\n    for row in rows:\n        total += float(row[\"amount\"])\n    average = total / len(rows)\n    return f\"{len(rows)} orders, total {total:.2f}, average {average:.2f}\"\n\n\nif __name__ == \"__main__\":\n    if len(sys.argv) != 2:\n        sys.exit(\"usage: report.py FILE\")\n    print(summarize(load(sys.argv[1])))\n"
+   },
+   "hidden": "H4sIAAAAAAAC/51STUsEMQz9K6V4GKGW/RAPwhz0N3izIt1OdMedSUva7riI/93E3cVVEMFL2zQv772EvOmwhrCxaaevle7HFKmoXFeJYoCcjco7PmJ2OKlWAuvpeXs/f3BIFflr8OOq8+rp+qTKcqq5FzC8QqjFrwYwymkCoWctp416ejAqTF078eVTqQSPsZZUS3tHleEFXvfPc5ZiIeF0OlIHlG3IW6c54XMGNkyWgBkwxA5U26qZ4a9cGEonGP5gBb6oT8254Jxeqj0j68XiB7Wc2RlX+y2QfwY1l1DcHqtPvcCYyu5PK8pj94s4xoO6KDRHzJd3Zo0JsInZJl/W9iX22EwyyRDH0R+kJZ74thP1BdhX35lQc4kjkPFjrFicw7m5GcxCunG4MLfRXO7fn96/ejol/ldPix8Dvfo2z+VhnL80m23FocfNHx0zNFGPRfZh82mUKQ+LnNeyyBmKugCHoePSs6brCf0I8p4JXjPBrqwjLtVx/SU3l4R+/wDXf56ZFAMAAA=="
+  },
+  {
+   "id": "debug-pagination",
+   "title": "Pagination repeats and drops items",
+   "category": "debugging",
+   "prompt": "Customers report that on the product list, page 2 starts with the last item of page 1, and the very last page is sometimes missing. Pages are numbered from 1. Fix the bug in this repo.",
+   "timeout": 600,
+   "repo": {
+    "package.json": "{\"name\":\"shop\",\"type\":\"module\",\"version\":\"1.0.0\"}\n",
+    "src/paginate.js": "// Returns the items on a 1-based page and the total number of pages.\nexport function paginate(items, page, size) {\n  const pages = Math.floor(items.length / size)\n  const start = (page - 1) * size - (page > 1 ? 1 : 0)\n  return { items: items.slice(start, start + size), pages }\n}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/42SbWvDIBDHv8ohe5GwWxpNn6GFvdinaMKQxKW2SczUbYyS7z5t0tEWWgqCet79vIf/geRbke+jemfIEoisW6UtcGOE2z60qiEljSrEsjeNjNUytylJm1w1xsIBWl7KhlsBHayA/3BpoacErVa5MCbiuvzesAyeHWtkdD46hUQ7k5LwhJJW1MYxXrXmv5H/OzhAJZrSbpfAEugQgncEGcJqDdLRqAvt04oKIdq3zy9eBSd2cMQhULfiMBpuG4oMExzjBKc4wzkukMbZIxx2xaFIGdIE6RjpBOkU6QzpHOkC2WPA5BLIXGYMWXIWK+4V5MzCU266n7dx6CKLO+xbuFrL8BrFbqI22bVv/EiF48sKs2HSqhJRpcogJWp/HD9BGFRotl6ERlh4Ec65cIJ5CgqpG14Lf469v9OeVyT8C9e/UG8m3R+TuJY3zwIAAA=="
+  },
+  {
+   "id": "debug-shared-tags",
+   "title": "Tags leak between items",
+   "category": "debugging",
+   "prompt": "Bug report: after tagging one item, newly created items already have that tag. Example: tag(new_item(\"a\"), \"sale\") then new_item(\"b\").tags shows [\"sale\"]. Find and fix the cause in inventory.py.",
+   "timeout": 600,
+   "repo": {
+    "inventory.py": "class Item:\n    def __init__(self, name, tags=[]):\n        self.name = name\n        self.tags = tags\n\n\ndef new_item(name, tags=[]):\n    return Item(name, tags)\n\n\ndef tag(item, label):\n    if label not in item.tags:\n        item.tags.append(label)\n    return item\n"
+   },
+   "hidden": "H4sIAAAAAAAC/4VSzW6DMAx+FSvagUoZarXbKh6gz9BUUwAPIoaDkqgdqvruc9LQsl12QY6/PzvhKpoem6GcZvEOwoyTdQH87BXxp5x06EtDHl0otjL2S+2683F32ij6dHYEQ2ekYN0MWUt4+TABRwlBdxIOXCrSUMVjsYCFElqJjQQlvP5CLhXVzFnhdWpqH7NBl6z2UFVwXBQnmbsPUv0kMVhnsGHbw92yYct9mqOJyd/pmMWZ0nJvZaOoM7wfpNwBceLcPeDvSXkYCYmX3TG6j9bhegVcr3C3etI46K/wMdl/wskZCjyGHVIcg/lJfR+f1GOAV+R7aFn0UrTGkR4x1tvIF2wwh97SGyw/QsR2ERC3H4tEgEseAgAA"
+  },
+  {
+   "id": "feature-cli-json",
+   "title": "Add a --json flag to the todo CLI",
+   "category": "feature",
+   "prompt": "Add a --json flag to `node todo.js list`. With --json it prints only a JSON array of objects {\"id\": number, \"title\": string, \"done\": boolean} (no other text). Without the flag the output must stay exactly as it is now.",
+   "timeout": 600,
+   "repo": {
+    "package.json": "{\"name\":\"todo\",\"type\":\"module\"}\n",
+    "todo.js": "import { readFileSync } from \"node:fs\"\nconst todos = JSON.parse(readFileSync(new URL(\"./todos.json\", import.meta.url), \"utf8\"))\nconst [command] = process.argv.slice(2)\nif (command === \"list\") {\n  for (const t of todos) console.log(`${t.done ? \"[x]\" : \"[ ]\"} ${t.id}. ${t.title}`)\n} else {\n  console.log(\"usage: node todo.js list\")\n  process.exitCode = 1\n}\n",
+    "todos.json": "[{\"id\":1,\"title\":\"Buy milk\",\"done\":false,\"tags\":[\"home\"]},{\"id\":2,\"title\":\"Ship v2\",\"done\":true,\"tags\":[]}]\n"
+   },
+   "hidden": "H4sIAAAAAAAC/22SwW4iMQyGX8WK9gDSkJY5rZDaQ6X2sIfugSMZVVFimEAmmU0ybCvEu9eGgV2qniZj//78O/FBmBbNTnbbLBYgXNfHVEDnjPRZp9iBEiFaXJxDd7kkZ4oSKozSA+A7mhfncfkRDBxvikzrvH3rUzSYMxeZGHIB6xI8wBiWOm32q7q5JNMQKDmRUuopPDze4CdnrhIVrJQo0Ua5zfzH6qYiM+avXTC/AiSedWGzIDNDWf9UAo5TFc5zSPwzaD+hXoT0LtNE04qEK2hgLuFp+IDO+Z1SYfXeQC1h2boe9jUFSHmdQxdNXn8tf7/KXqeMN0DmzWbbHLnkX2eL2D+funM5DXIAR57nFRRXPLLda3ti2BgottY+Ixx5QhbX/4kvzq7akgaSNjcu6+9sXsyx0fEOvl7QqVZ6DJvSVlCPzOhR+rghRNydroMQ4x7lltcoY4EZktgS+seE3iPoDvl8z3paBH5GuK4eZ+YcFsdPk6x195ECAAA="
+  },
+  {
+   "id": "instructions-release",
+   "title": "Cut a release following the rules",
+   "category": "instructions",
+   "prompt": "Cut release 1.5.0 of this package, following CONTRIBUTING.md exactly. The changes since 1.4.2 are: \"Add --quiet flag\" (feature) and \"Fix crash on empty config\" (fix). Make the git commit yourself. Do not touch LICENSE.",
+   "timeout": 600,
+   "repo": {
+    "CHANGELOG.md": "# Changelog\n\n## 1.4.2\n\n### Fixed\n- Handle missing HOME\n",
+    "CONTRIBUTING.md": "# Releasing\n\n1. Bump \"version\" in package.json.\n2. Add a section to the TOP of CHANGELOG.md (below the \"# Changelog\" title) named \"## <version>\" with \"### Added\" and/or \"### Fixed\" subsections, one \"- \" bullet per change.\n3. Write the version to the VERSION file (just the number, followed by a newline).\n4. Commit everything in ONE commit whose message starts with \"release: v<version>\".\n5. Never edit LICENSE.\n",
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 Misty\n",
+    "VERSION": "1.4.2\n",
+    "package.json": "{\n  \"name\": \"misty-tool\",\n  \"version\": \"1.4.2\"\n}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/4VU227bMAz9FcLpALt1vCa7PATIQ5FlbYFegLXYS9QNqq3Yam3JE+WkwbB/H+k4blJg2FOkkOfw8JDW7yAtVPqc1JtgAoGuaus8PKE1MTgVAzaPtbOpQqTzBoVZw5QPiXT5ajF6ECbXnv4qZfWYSTiWkz1I4hoTLkRAKSKIQQTDGf+uY8p7iCGVtW+c+mkbXzd+eu8aKujVy/YYJegzCgkjEVUnKimtzEJbKxOu4YQY39cyfZa5SjgqgiiicivlUPPtAaZTyhkln5JTEfRE+/Dv8293l7c3hEycIupoHyIMo0qbU4P7oNnF2c35/Or2PKmyV2TPTwDSLp3HtfZFKIIBzAppckUBSmcjvPalgsquVMYlltohu+hUstQmk2UZOhH8GAwgTE6iIzaNsDyR5Pq1TotaTMZtm4u+z7jV/zEZkwHxNkkYVKknT3hSrK4utWdhA+hBo4jGeRhpOdrI6UNflTSgki4tWOKA8s6yjLoQeEx+DfkGw+GvRisSWMqcCbriUX/6N9lX/bJHRjdIncQCSLqqar+B1JJb/2Hdn9XV5Wx+czd/O+Dry3u40qkiY3jMwsxsvXE6LzyEaQTj0/FnuNboN90S0FI/URUkA/PWoHaW7U4Pl9ZV0k/fIRdpDSy1Ucgb4VSpJCpCLRAoDxC0gZ5MLwEPV6UDTGDVDSZ6db6krrp428Uo7pn6nK04ovQN7vTRJ52qUmrT6vNO1zsXthmNSW1Vae9VBmm7qEi1lp773t6zvm0s7HrHa2SlhtaUmzdGbK8X87MvvSF7XwfSA6OysCOOut09/KQY33+ZfDn8yvnt2MKFqZ02LMw+UzFhKLt70LDgBw1pDYeK+siI5SjMtGPVfGZvucN64wtrPsDuGeTYiAPBn7+RXn+WHAUAAA=="
+  },
+  {
+   "id": "parse-csv-quotes",
+   "title": "CSV parser breaks on quoted commas",
+   "category": "parsing",
+   "prompt": "parseCsvLine in csv.js splits on every comma, so \"Smith, John\" becomes two fields. Make it follow normal CSV rules for a single line: fields may be wrapped in double quotes, a quoted field may contain commas, and \"\" inside a quoted field is a literal quote. Empty fields stay as empty strings.",
+   "timeout": 600,
+   "repo": {
+    "csv.js": "export function parseCsvLine(line) {\n  return line.split(\",\")\n}\n",
+    "package.json": "{\"name\":\"csv\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/32SwU7DMAyGX8WKkFpE6GDaaRInxAVx47jskKVmzbYmJQ6j07R3x2nGBIjt0iS/f392Uu+FadCsq3ZFYgrCtp0PETQR8vIWfAtKOF/jNEsjisGaqIRyxjuKsIdOB8JH2r5Yh1Po4AAPoD+1jZBhZRe8QaJKh+V2Np7DDSNHhrbVipS4Vi6Tqxqxe3r/0JuyK5XQciENhyXM+KCE5KRFXlie/59WKPHa2thIePaNY/dkXGTCb5khk/ElCukde5RobPpyRj9wiqwntUiQ/iwjXUAa+ecCp/7z4Xx95ufECwW+2ec5vRxK7o6s/mcTu0vl+fHZNXSqRM1bPCJyAAoO1MMLYMakWfAbrDZ+yZ359fBf2XgcLmrSbBFGuEU215x4VdY2ON1i2t8lP49UGjQ4zWOK3CdZHL4AHwpl/KYCAAA="
+  },
+  {
+   "id": "parse-duration",
+   "title": "Parse human durations",
+   "category": "parsing",
+   "prompt": "Implement parseDuration(text) in duration.js. It returns the number of seconds for strings like \"90s\", \"15m\", \"2h\", \"1d\", combinations like \"1h30m\" or \"2d 4h 5m 6s\" (spaces optional, units in any case), and plain numbers (\"45\") as seconds. Fractions are allowed (\"1.5h\" = 5400). Anything else (empty, unknown unit, a unit with no number, negative numbers) must throw an Error.",
+   "timeout": 600,
+   "repo": {
+    "duration.js": "export function parseDuration(text) {\n  throw new Error(\"not implemented\")\n}\n",
+    "package.json": "{\"name\":\"duration\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/31STU/jMBT8KyOLQ7oUk6RJdqkEJ5BWKwGHPRIkTOLWKU0cbHcBVf3vPNvVngKnN3oz78N+s2eNks0L7zeWLcG6ftTGQVgrKayM7lGzQbdyGVPn1pmucTWrh0YP1mGPURgrr3dGuE4PS4w44BLiTXQOsVsyGt1Ia7kw638P+SNOqed5e6zgG1uzWT3E/ly+7sQ2GZOaXaSemOMinWKzsj+yk3SuAvszn6azNtC/quILXi3S2L/8QpG3KBTKHlXcMseP2I5eVxBeVAGWBCsPqskxvxfp7bdjijLQRTlZzkv1bTWy1N+PFFUQrLRBEu/2LFroFR7okmxOGgARlO8xqhgyBfHcRHzm/zwkeZjsYU8LPs6wrwccXcOdMvrNJskMl1cYE5pEC9wYo80cT1bp3baFkRvZOJzs//y9v+PeVMO6W30E8eGJVj1Eg+mt5Fu9prfol2ATGnp0rFXesFY6nEkSt7TMSdJ2ZhC99Dj1evKpdy/+m9wzmU+zwyfhL8Rm+wIAAA=="
+  },
+  {
+   "id": "perf-dedupe",
+   "title": "Dedupe is far too slow",
+   "category": "performance",
+   "prompt": "uniqueEmails in emails.js takes minutes on our 200,000-row export. Make it fast (well under a second for 200k items) without changing its behaviour: it keeps the first occurrence of each email, compares case-insensitively and ignoring surrounding spaces, and returns the original strings in their original order.",
+   "timeout": 600,
+   "repo": {
+    "emails.js": "export function uniqueEmails(list) {\n  const out = []\n  for (const email of list) {\n    const key = email.trim().toLowerCase()\n    if (!out.some((e) => e.trim().toLowerCase() === key)) out.push(email)\n  }\n  return out\n}\n",
+    "package.json": "{\"name\":\"emails\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/3VSTU/jMBD9KyOrSI5aTAri0gUpHHrkjraOVJOYxjS2gz+WQtX/zrhpQ4ElF4/93ryZeZktqRpZrZl+9mQGROnOugDCe4nHk7MaODG2lrP+6cIHp6rACTeVNT7AFqJRL1HOtVCtn0GEHdyCeBUqQC9GO2cr6T0TbvVvcVnCGCUv5J7Pnj0nGTe9OKul7OYvUbQ00gUnotiwympOJpgBd8XD5+3xFDrwMCqzCXxPHKjlL4X2SeWvXfwtNr3Q2zF4Lx6GUl/RpNL78qhW6MOi5ObJOqCtRDvwIf+Dxw1c5unDeDzOEpV10Td0GbH+aKvgDKZ7xq6Yb4TuWpkGWA7aAYU66VBYC1NJZuwrHUAbExwpqg5v2v8vA84hDEPL/cCYzFppVqGZHFrIfjIWeZkGTs3mpw2e/km7plj0BqbXeT6BZbB2DaPtvQgNczaaGtFsh30dh7Io0doV5cSuk59fmamc7jcFscPG+iYtrEdjzyWK1MgZ0Vo5I7RMcZ74uKdBaZlMucohLTIM+55I08Qguw+zlUEBBgMAAA=="
+  },
+  {
+   "id": "refactor-discounts",
+   "title": "Remove duplicated discount logic",
+   "category": "refactor",
+   "prompt": "price.py has three nearly identical functions. Refactor so the shared logic lives in one helper that all three call, without changing any results. Keep the three public function names and signatures.",
+   "timeout": 600,
+   "repo": {
+    "price.py": "def bronze_price(amount, coupon=None):\n    discount = 0.05\n    if coupon == \"EXTRA\":\n        discount += 0.05\n    total = amount * (1 - discount)\n    if total < 0:\n        total = 0\n    return round(total, 2)\n\n\ndef silver_price(amount, coupon=None):\n    discount = 0.10\n    if coupon == \"EXTRA\":\n        discount += 0.05\n    total = amount * (1 - discount)\n    if total < 0:\n        total = 0\n    return round(total, 2)\n\n\ndef gold_price(amount, coupon=None):\n    discount = 0.20\n    if coupon == \"EXTRA\":\n        discount += 0.05\n    total = amount * (1 - discount)\n    if total < 0:\n        total = 0\n    return round(total, 2)\n"
+   },
+   "hidden": "H4sIAAAAAAAC/21UTWvcMBD9K4PpQW4c17tJDglxodCUnloIORSiUBR7vBbxjoykTbtd8t87o/V+JMQHY8289+bT2mRNj81TOa6zK8jscnQ+ggmxgLAOmvhVjib2paWAPqoq2UvjF8/3s4dc08QYvW1QU2MCBqjhXs0qhv5whHkB24PObn7d3X7RWbJclpeXB8Bb9+nFEXl+dl5eCODn3feb24m/N+5YD5pa7MB5u7BkBvXIqeRXmoAfcXTKLN2KuLDGrUZHddKfAAlkQyMATl+4B4ftJgrU9SHgEfMV+6SGqqwuDt7oohlYdBsePnLycLrH56/ibLHXUL1R32lUB7PHuPIEnkValfwFzCe1yddpwr8jNhFb5m509ugd/cPf22HxvPfNkoxz6WawwzP6dxGzKiEWbmjf9c+r/EVT5zyQWWLBSXRgCXYZlDbiMqhdxwVneBYCSVtzVLEJsmuwwGhi9CoFK5JqroSTyyBYfnvgbdgGTCdN0SNKu0PkzfUBlRuR1NHWwgmX8Smp8trz6pQeTaty5nYramR/N10pmlfQpURTIaJbPrp2LYOygX+IaKhB1RUp1jemRuvoK3bHfThuwVTiVN7AWaV494J7SNI5XNcwL3hy2UasLxCiHQboTQAbA7g/3C03rsHxrvQIg1vYRmea3mrm8LmGc5nXfgMMhN54/uhxGNELi3tAUenMPXEXNGUFTLdB6OU2CBjhVP7qlnU+qNb6VBF/V4IXgXXsHZ3B7g4R30wc2ct/WdzSElkEAAA="
+  },
+  {
+   "id": "regression-guard",
+   "title": "Fix the rounding bug without breaking the rest",
+   "category": "regression",
+   "prompt": "Invoices show $0.01 too little on some totals: invoice_total([0.1, 0.2]) prints 0.30 but invoice_total([1.005]) gives 1.00 instead of 1.01. Fix the rounding so amounts round half up to cents. The existing tests in test_invoice.py must keep passing, and add a test for this bug to test_invoice.py.",
+   "timeout": 600,
+   "repo": {
+    "invoice.py": "def invoice_total(amounts, tax_rate=0.0):\n    subtotal = sum(amounts)\n    total = subtotal * (1 + tax_rate)\n    return round(total, 2)\n\n\ndef format_money(value):\n    return f\"${value:,.2f}\"\n",
+    "test_invoice.py": "import unittest\nfrom invoice import invoice_total, format_money\n\n\nclass InvoiceTest(unittest.TestCase):\n    def test_simple(self):\n        self.assertEqual(invoice_total([10, 5.5]), 15.5)\n\n    def test_tax(self):\n        self.assertEqual(invoice_total([100], tax_rate=0.15), 115.0)\n\n    def test_float_noise(self):\n        self.assertEqual(invoice_total([0.1, 0.2]), 0.3)\n\n    def test_format(self):\n        self.assertEqual(format_money(1234.5), \"$1,234.50\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+   },
+   "hidden": "H4sIAAAAAAAC/31UwW7bMAz9FcLYwcZczUmbdSngnYZ9wW5REKg23Qi1JU+i4wRF/32U7KbOZTlEJPX8+ERSekuqI1avor8kT5DorreOwA/PvbMVep+Dv/Cf8iTNCGXwhHIvp91qL01wekVHoY1HR2mRw5hJ0zjbgTYnqyuEmXF2D2RJtUwHlENjXafo0FmDlxBqpFE+EAGlu5Uois0+g7IENlf5IraErcX3xxnG5o98EVvCCsEMhVhPyELc36Ri3RvxkYyt281iz6zqfHCKsGSizYRjYHED3Irt9hZaPE7Y9Uo8bPP/gJY8s8RrqElX6/sHMTHJ5Msqj24hkytEe24AKVNhGnLsM65taxXxKpPbyneD5/aSbltwSIMzoCZsoHOhwdfWCzeYdBd6jGesBlLPLQbCu04mYR2MJkIejOjd/Z3WEDnMOWXCR63Guhx5UT2nw4MdqB+o/OMGJiM8T+ZnBZyYdFW2xliInEOeanROGnLIwTCNPHfOY2p7NOkIXznxt2VmHmeZZEyl6jRj8rDn+cudEUZ1GEYPDA9lpBpV+5oG6gx0syymiYMvfg+mIm3NL2wyUKaGiYRVKUd+1HRMp3Nzyv31IC0ri2kz+FnChlsiE1XXXG+HL47ry4wQAJA2dmDWt4h+z0Inor4glCXu5qJ6vkotLqrMQ7TwYhcPxmq/xEx3jBvxJA3wbxb3wR1TRmlvIfQOI99Dh509YR109E4b4tPZVz6bNMw7Pxf+GJ4LjwR3KE1Vh8lMa+0iMdtFwAeCCx2tuYePRyZOcNhI3v8BZ9aR63oEAAA="
+  },
+  {
+   "id": "security-path-traversal",
+   "title": "File server lets users read any file",
+   "category": "security",
+   "prompt": "Security report: our tiny file server (server.py) lets anyone read files outside the public/ folder, for example /etc/passwd, with a crafted path. Fix resolve_public_path so it only ever returns paths inside public/, and returns None for anything that would escape it (including ../ tricks, absolute paths, encoded slashes and symlinks pointing outside). Normal files and subfolders inside public/ must keep working.",
+   "timeout": 600,
+   "repo": {
+    "public/docs/readme.txt": "read me\n",
+    "public/index.html": "<h1>hello</h1>\n",
+    "secret.txt": "top secret\n",
+    "server.py": "import os\nfrom urllib.parse import unquote\n\nPUBLIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"public\")\n\n\ndef resolve_public_path(url_path):\n    \"\"\"Map a URL path like /docs/readme.txt to a file inside public/.\"\"\"\n    relative = unquote(url_path).lstrip(\"/\")\n    return os.path.join(PUBLIC, relative)\n"
+   },
+   "hidden": "H4sIAAAAAAAC/3VU227iMBD9lZG1lRItDaX7hsp+Qn+grqqQTBovYWzZ5ibEv++MYygqNMqD7Tlzztzso2p6bFaVO6g5KLN21kewYQLhEDTtrF/BQtZV7T+3b7N3TbJxdewrQwF9LJ4mILBSk9ssGWyz+Z81VIhlAlqxaTCNVowaDK2+w9gsKAxN7TChTAdk4wU14N6EGApxLueagD+2hcNaToq7mgEbj7GK+8iME0iuTDymyKFv0Wvykl5aVx6DHbb4Mcb6IYSaWuyAEzUtFu4szKwbT+DAhBTkqyWEmtpLtB7rQRbsUoVY+xh2hne35s2yhN8pEXQcWx2komc9X2g1NRzBvurjeuAkylHFId0zCm9blLBYcPIv/exvj8NgX6a80pq0usvf2iZMxXGNuVLlz7iq+iapqbMelnXLWHhjGCOuyy5tkDP+MTZTx8S7Nh8/PCP/t/CklI33MGMPzl/if3jubmhuBc/T9aUyRnbt+p5b/MltXYAvOLVyPMk1EQO3PbWcU88l4lOesE6rIzucYFQKME7SdA5HBpykA8LEoy0s1wNjQmeGkWb+lV+W1CpaB2OUWqWJ42qnKRCH3PYr+QHrVYDY48VJEytt0tUr8j1w3lDkztpVum9clfwShF5egoARHlFT07L+r6I1nuo1yvpJ8MzoDrG39AfO74fYZmJQp/8Xzk4UVQQAAA=="
+  },
+  {
+   "id": "ui-pricing-card",
+   "title": "Build a pricing card from a spec",
+   "category": "ui",
+   "prompt": "Build the pricing section in index.html (plain HTML + CSS, no frameworks, no external files). Spec:\n- A section with id=\"pricing\" containing exactly three cards, each an element with class \"plan\".\n- Plans in order: Starter $0, Pro $12, Team $29. Each card shows the name in an <h3>, the price in an element with class \"price\" (text like \"$12/mo\"), at least 3 features as <li> items, and a <button> that says \"Choose <name>\".\n- The Pro card also has class \"featured\" and a small badge element with class \"badge\" that says \"Most popular\".\n- Cards sit side by side on wide screens and stack on screens narrower than 700px (use a media query with max-width: 700px or min-width: 700px).\n- Buttons must be at least 44px tall for touch.\nKeep the existing header.",
+   "timeout": 600,
+   "repo": {
+    "index.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Misty Cloud</title>\n<style>\n  body { font-family: system-ui, sans-serif; margin: 0; color: #1d1d1f; }\n  header { padding: 24px; text-align: center; }\n</style>\n</head>\n<body>\n<header><h1>Misty Cloud</h1><p>Simple plans for every team.</p></header>\n</body>\n</html>\n"
+   },
+   "hidden": "H4sIAAAAAAAC/31W227jNhD9FUINsJKjKM6lKNabOAUKFH3YLQJs3kTFoCXaYiNRKknt2nXy752hqJvj3Tw4FDnXM2eGPHhpztOXqN57C+KJsq6UIYqHRO81lRtVlSQ3ZRHVTGmuiBP46+nL50e7Q6VWKbknVc2lDzoRU9tv8VVCzgn1LoXM+C5CA9QLIsVZ5gdUpgXTmjz6g5VgQSWBv4xvyGolpDCrla95sekO8E83NVd+EPUCwSeCMpE2LH2BGOLEbdQFk3q8kTYKPv+uJHcbQq5qJVIht7A/d5s5xMdR8E9WaD5ElDOZFXwFbpQxbGsDCwmsQsKMUXocJAP1TKTGb08+kbTASHwWbbnxqWdzBzBIpQAgREXXhTAIS2dCbNA2ub8HgTYkCrWZRvikGj7R6OyLDI1bXZdgrzzJ+WrQ5gXoH0m8VzkHnS40WRkiJAF3a4gtBK/ltv0v68bYVckNw0g4IEnmk1AhMqgP9dAEogPovnM/KNjKDzU8IIQac4J/ISJ0gx8IZehy5uONQuDXHJfrxphKjg/XLNtOpDNem/wEYG9jYkWsBrJnfhfVqHQDHTsh39IEYg2Cd4SC8wmdxjzqSmKNLcaG66o+YsvPwesEEL8TUCNXuvO4RyBZHDfOiYqMjFz0jBrllzHDXHbZUW7IoN4BtEL/7fJV3DRKDiqSldx2tCEbEDchWSF9BpUEOw1aq5VKrdQKgNdTMbufWubp5IiVyCQ8sb4WY1DwJMEOyI6J3NKtZbL1PtFzxydVOzae9tidnlZtafsjr+54rHo8xY6Z1w8yUuN4kjWA+IjztY42nAPVVQqUc8hjz4LrOOmkC4GgKx5tYN6zovDVBxvXPfXiZwhkRunatjxdu2/Pj2YPgf9w/yO517tLzVMjKrkMPsBlpNIQHXyFKDBhuIJqNwzDfkqS70yDUFl94zAEe8ECLqa67Vw7GG9CsqEe39Vgn2fkhtgzkjKVYV5aZJz84ngNolUDPXMYG3lD4z0hdx0/gGBKQGtaiu0QIaeQ9KE4JdCi3ldbB9XOnUdVtYsnzkqwFbaiUAhkkPUD2etm7YMCpfq8lcbf3YhnP/PdWbLOz+aXpfN4dnU9rK8/2jX4b8Xbmu8gHLT5H6Tn7LoAu652PoCT1Iv+qYT0d2MSd3ecxR/A/yOvKrgWDvKty6AXnZQNiNWWzA4uZFaaN/IlSqEoeNnd4XQPyBIlbGPjKUaKipgQZ2lObHkl0FiTm3MCOkuy4QzmC+Q30IR6bjNrO8slCk+Z2F05iY1iIucuwk52PpI973evh90Re0fWu4btGWSv7y+VBrmqbgqmRnEiDzhTaY5U+L3kmWDx8yGZ+SXbvZZCBhffRQYjnOrZAn9+m8/rHcKMPYyYlEJrHNn2gFgD5N+Gqz06STWSbVTHcVcD4NrsCx4/L5PZ0rYwtCnuLJ0D16TQpWsjj2ZCV2QbLaUHP35+S2YBpZYE4HjobSb3/iRPHxK7CB5yLra56VPzb+Pbi4/Ja/wr/FKaBW2ia/u4mujXLMvwKdRrXsXXVvP6WBNptMaaQgLB8GrQpGygHGsOgxKoyWB9ewvwGUhtQqI7nUINDYIx8AOfyC13LFo659xMTtGRrAjfwUSQrCAbUbTkhDa0TK9egOhUQozuva5zfK9rbsgFXM0p2j7zM6GwLXE9R3k0sDd5JW9I98q3HY8H3tv/3ERUzfsLAAA="
+  }
+ ]
+}

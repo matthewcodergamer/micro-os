@@ -10,13 +10,17 @@ import 'linux_runtime.dart';
 /// Installing writes into the guest's `~/.config/opencode/`:
 /// - skills (`skills/misty-*/SKILL.md`): detailed methods loaded on demand;
 /// - a marked section of global rules in `AGENTS.md` (always loaded);
-/// - two subagents (`agents/`): a fresh-eyes reviewer and a web researcher;
+/// - subagents (`agents/`): fresh-eyes reviewer, web researcher, architect,
+///   security auditor, performance investigator, visual QA and tester;
 /// - slash commands (`commands/`): /deep, /research, /fresh-eyes, /ci, /shot,
-///   /remember;
-/// - a plugin (`plugins/`) that shows Playwright screenshots in the Misty
-///   Terminal and keeps the user's asks through context compaction;
-/// - MCP tools in `misty-smart-mode.json`: misty-think (step-by-step thinking,
-///   a local Node server in `mcp/`) and Context7 (current library docs);
+///   /remember, /recall, /reference, /eval, /learn;
+/// - a plugin (`plugins/`) that gives every request the memory of earlier
+///   sessions and the skills that fit it, shows Playwright screenshots in the
+///   Misty Terminal and keeps the user's asks through context compaction;
+/// - MCP tools in `misty-smart-mode.json`: misty (thinking, memory, task list
+///   and code map; a local Node server in `mcp/`) and Context7 (library docs);
+/// - Misty Eval Lab (`evals/`): coding tasks with hidden checks that measure
+///   whether Smart Mode makes the agent better (`misty-eval`);
 /// and `/etc/profile.d/misty-smart-mode.sh`, which loads that file, raises
 /// the output-token cap so long reasoning is not cut off, and turns on
 /// OpenCode's websearch tool. The reasoning effort itself stays the user's
@@ -44,9 +48,24 @@ class OpenCodePack {
     'misty-context-economy',
     'misty-big-changes',
     'misty-environment',
+    'misty-reference-match',
+    'misty-performance',
+    'misty-security',
+    'misty-flutter',
+    'misty-architecture',
+    'misty-experiment',
+    'misty-eval',
   ];
 
-  static const List<String> agents = <String>['misty-reviewer', 'misty-researcher'];
+  static const List<String> agents = <String>[
+    'misty-reviewer',
+    'misty-researcher',
+    'misty-architect',
+    'misty-auditor',
+    'misty-perf',
+    'misty-visual-qa',
+    'misty-tester',
+  ];
 
   static const List<String> commands = <String>[
     'deep',
@@ -55,12 +74,22 @@ class OpenCodePack {
     'ci',
     'shot',
     'remember',
+    'recall',
+    'reference',
+    'eval',
+    'learn',
   ];
 
   static const List<String> plugins = <String>['misty-smart-mode.js'];
 
   /// Local MCP servers (Node, no dependencies) under `mcp/`.
-  static const List<String> mcpServers = <String>['misty-think.mjs'];
+  static const List<String> mcpServers = <String>['misty-mind.mjs'];
+
+  /// Misty Eval Lab: the runner and the task collection, under `evals/`.
+  static const List<String> evalFiles = <String>['misty-eval.mjs', 'suite.json'];
+
+  /// Files earlier versions wrote that this one replaced; removed on install.
+  static const List<String> legacyFiles = <String>['$_configDir/mcp/misty-think.mjs'];
 
   static const String _configDir = '/root/.config/opencode';
   static const String _profileGuest = '/etc/profile.d/misty-smart-mode.sh';
@@ -88,6 +117,8 @@ class OpenCodePack {
           ('assets/opencode-pack/plugins/$plugin', '$_configDir/plugins/$plugin'),
         for (final server in mcpServers)
           ('assets/opencode-pack/mcp/$server', '$_configDir/mcp/$server'),
+        for (final file in evalFiles)
+          ('assets/opencode-pack/evals/$file', '$_configDir/evals/$file'),
         ('assets/opencode-pack/smart-mode.json', '$_configDir/misty-smart-mode.json'),
         ('assets/opencode-pack/profile.sh', _profileGuest),
       ];
@@ -137,6 +168,12 @@ class OpenCodePack {
       await file.parent.create(recursive: true);
       await file.writeAsString(await bundle.loadString(asset));
     }
+    for (final guest in legacyFiles) {
+      final host = hostPath(guest);
+      if (host == null) continue;
+      final file = File(host);
+      if (await file.exists()) await file.delete();
+    }
     final agentsHost = hostPath('$_configDir/AGENTS.md');
     if (agentsHost == null) return;
     final rules = await bundle.loadString('assets/opencode-pack/AGENTS.md');
@@ -150,7 +187,7 @@ class OpenCodePack {
 
   /// Removes exactly the files and rules section that [installInto] wrote.
   static Future<void> removeFrom(String? Function(String guestPath) hostPath) async {
-    for (final (_, guest) in files) {
+    for (final guest in [for (final (_, guest) in files) guest, ...legacyFiles]) {
       final host = hostPath(guest);
       if (host == null) continue;
       final file = File(host);

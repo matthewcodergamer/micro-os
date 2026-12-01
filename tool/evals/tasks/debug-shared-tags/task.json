@@ -1,0 +1,7 @@
+{
+  "id": "debug-shared-tags",
+  "title": "Tags leak between items",
+  "category": "debugging",
+  "prompt": "Bug report: after tagging one item, newly created items already have that tag. Example: tag(new_item(\"a\"), \"sale\") then new_item(\"b\").tags shows [\"sale\"]. Find and fix the cause in inventory.py.",
+  "timeout": 600
+}

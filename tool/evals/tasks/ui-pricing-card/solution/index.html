@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Misty Cloud</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; color: #1d1d1f; }
+  header { padding: 24px; text-align: center; }
+  #pricing { display: flex; gap: 20px; padding: 24px; max-width: 960px; margin: 0 auto; }
+  .plan { flex: 1; border-radius: 16px; padding: 24px; background: #f5f5f7; position: relative; }
+  .plan.featured { background: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+  .badge { position: absolute; top: 12px; right: 12px; font-size: 12px; background: #0071e3; color: #fff; padding: 2px 8px; border-radius: 99px; }
+  .price { font-size: 32px; font-weight: 700; }
+  .plan button { min-height: 44px; width: 100%; border: 0; border-radius: 10px; background: #0071e3; color: #fff; font-size: 16px; }
+  @media (max-width: 700px) { #pricing { flex-direction: column; } }
+</style>
+</head>
+<body>
+<header><h1>Misty Cloud</h1><p>Simple plans for every team.</p></header>
+<section id="pricing">
+  <div class="plan"><h3>Starter</h3><p class="price">$0/mo</p><ul><li>1 project</li><li>1 GB storage</li><li>Community help</li></ul><button>Choose Starter</button></div>
+  <div class="plan featured"><span class="badge">Most popular</span><h3>Pro</h3><p class="price">$12/mo</p><ul><li>Unlimited projects</li><li>100 GB storage</li><li>Email help</li></ul><button>Choose Pro</button></div>
+  <div class="plan"><h3>Team</h3><p class="price">$29/mo</p><ul><li>Everything in Pro</li><li>Shared spaces</li><li>Priority help</li></ul><button>Choose Team</button></div>
+</section>
+</body>
+</html>

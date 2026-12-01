@@ -1,0 +1,11 @@
+import assert from "node:assert/strict"
+const { parseCsvLine: p } = await import(process.argv[2] + "/csv.js")
+assert.deepEqual(p("a,b,c"), ["a", "b", "c"])
+assert.deepEqual(p('"Smith, John",42'), ["Smith, John", "42"])
+assert.deepEqual(p('"say ""hi""",x'), ['say "hi"', "x"])
+assert.deepEqual(p("a,,c,"), ["a", "", "c", ""])
+assert.deepEqual(p('""'), [""])
+assert.deepEqual(p(""), [""])
+assert.deepEqual(p('x,"",y'), ["x", "", "y"])
+assert.deepEqual(p('"a,b","c""d",e'), ["a,b", 'c"d', "e"])
+console.log("ok")

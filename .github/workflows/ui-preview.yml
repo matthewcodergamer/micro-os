@@ -37,6 +37,26 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
+      - name: Smart Mode checks
+        id: smart
+        continue-on-error: true
+        run: |
+          mkdir -p build/report
+          set -o pipefail
+          {
+            # Eval Lab: tasks are generated from make_tasks.py, every hidden
+            # check must fail on the starting repo and pass with the reference
+            # solution, and the shipped suite.json must match the tasks.
+            python3 tool/evals/make_tasks.py
+            git diff --exit-code --stat -- tool/evals/tasks
+            python3 tool/evals/validate.py
+            python3 tool/evals/build_suite.py --check
+            node --check assets/opencode-pack/plugins/misty-smart-mode.js
+            node --check assets/opencode-pack/mcp/misty-mind.mjs
+            node --check assets/opencode-pack/evals/misty-eval.mjs
+            node tool/evals/smart_mode_test.mjs
+          } 2>&1 | tee build/report/smart-mode.txt
+
       - name: Analyze
         id: analyze
         continue-on-error: true
@@ -77,6 +97,7 @@ jobs:
             echo "analyze=${{ steps.analyze.outcome }}"
             echo "unit_tests=${{ steps.unit.outcome }}"
             echo "screenshots=${{ steps.screens.outcome }}"
+            echo "smart_mode=${{ steps.smart.outcome }}"
             echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$OUT/SOURCE.txt"
           cd "$OUT"
@@ -89,7 +110,7 @@ jobs:
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/ui-screenshots
 
       - name: Fail when a check failed
-        if: steps.analyze.outcome == 'failure' || steps.unit.outcome == 'failure' || steps.screens.outcome == 'failure'
+        if: steps.analyze.outcome == 'failure' || steps.unit.outcome == 'failure' || steps.screens.outcome == 'failure' || steps.smart.outcome == 'failure'
         run: |
-          echo "analyze=${{ steps.analyze.outcome }} unit=${{ steps.unit.outcome }} screenshots=${{ steps.screens.outcome }}"
+          echo "analyze=${{ steps.analyze.outcome }} unit=${{ steps.unit.outcome }} screenshots=${{ steps.screens.outcome }} smart_mode=${{ steps.smart.outcome }}"
           exit 1

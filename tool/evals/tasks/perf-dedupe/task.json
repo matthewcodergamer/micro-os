@@ -1,0 +1,7 @@
+{
+  "id": "perf-dedupe",
+  "title": "Dedupe is far too slow",
+  "category": "performance",
+  "prompt": "uniqueEmails in emails.js takes minutes on our 200,000-row export. Make it fast (well under a second for 200k items) without changing its behaviour: it keeps the first occurrence of each email, compares case-insensitively and ignoring surrounding spaces, and returns the original strings in their original order.",
+  "timeout": 600
+}

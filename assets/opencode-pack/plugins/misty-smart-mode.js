@@ -1,16 +1,23 @@
 // Misty OS Smart Mode plugin for OpenCode.
 //
-// 1. Screenshots taken with the Playwright browser tools appear in the Misty
-//    Terminal straight away (stacked thumbnails under the terminal, tap to
-//    view), through the misty-show command.
-// 2. Context compaction keeps the user's asks, decisions and open todos, so a
+// 1. Memory: every request starts with what earlier sessions saved (project
+//    notes, lessons, the open task list), so the agent does not relearn the
+//    project each time. Requests and final answers are kept day by day in
+//    .misty/history/, searchable with the misty_recall tool.
+// 2. Screenshots taken with the Playwright browser tools appear in the Misty
+//    Terminal straight away, through the misty-show command.
+// 3. Context compaction keeps the user's asks, decisions and open todos, so a
 //    long session does not forget what it was doing.
+// 4. Skill routing: each request names the few Misty skills that fit it, so
+//    the agent loads the specialised method (performance, security, matching
+//    a reference image...) instead of guessing or loading everything.
 //
 // Installed by Misty OS Settings > Smart Mode and removed when it is turned
 // off. It only uses Node built-ins, and every hook swallows its own errors so
 // it can never break a tool call.
 import { execFile } from "node:child_process"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 
 const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i
@@ -31,7 +38,138 @@ const COMPACTION_NOTE = [
   "4. Commands that build, test or run the project, and their last result.",
   "5. Open problems: the exact error text, what was tried, what was ruled out.",
   "6. The next concrete step.",
+  "Before the summary replaces the conversation, save anything a future session",
+  "needs with misty_remember, and keep misty_task up to date for long work.",
 ].join("\n")
+
+// ------------------------------------------------------------------ memory
+
+const HOME = process.env.HOME || homedir()
+const GLOBAL_DIR = join(HOME, ".misty")
+const cache = new Map()
+
+/** File text, re-read only when it changes. */
+function cached(file) {
+  try {
+    const stat = statSync(file)
+    const hit = cache.get(file)
+    if (hit && hit.mtime === stat.mtimeMs) return hit.text
+    const text = readFileSync(file, "utf8")
+    cache.set(file, { mtime: stat.mtimeMs, text })
+    return text
+  } catch {
+    return ""
+  }
+}
+
+/** The last [max] characters, cut at a line start. */
+function tail(text, max) {
+  const trimmed = text.trim()
+  if (trimmed.length <= max) return trimmed
+  const cut = trimmed.slice(-max)
+  return "…\n" + cut.slice(cut.indexOf("\n") + 1)
+}
+
+function memoryBlock(root) {
+  const parts = []
+  const notes = cached(join(root, ".misty", "notes.md"))
+  const lessons = cached(join(GLOBAL_DIR, "lessons.md"))
+  const task = cached(join(root, ".misty", "task.md"))
+  if (notes.trim()) parts.push(`Project notes (.misty/notes.md):\n${tail(notes, 2400)}`)
+  if (lessons.trim() && join(root, ".misty") !== GLOBAL_DIR) parts.push(`Lessons from all projects (~/.misty/lessons.md):\n${tail(lessons, 1400)}`)
+  else if (lessons.trim()) parts.push(`Lessons (~/.misty/lessons.md):\n${tail(lessons, 1400)}`)
+  if (/^- \[( |~|!)\]/m.test(task)) parts.push(`Unfinished task (.misty/task.md), continue it unless the user asks for something else:\n${tail(task, 1200)}`)
+  if (parts.length === 0) return ""
+  return [
+    "## Misty memory from earlier sessions",
+    "Use it, but verify anything that may have changed. Search older sessions with misty_recall; save new durable facts with misty_remember.",
+    ...parts,
+  ].join("\n\n")
+}
+
+function ensureHistoryDir(root) {
+  const dir = join(root, ".misty", "history")
+  mkdirSync(dir, { recursive: true })
+  const ignore = join(root, ".misty", ".gitignore")
+  if (!existsSync(ignore)) writeFileSync(ignore, "# Misty Smart Mode memory. Delete this file to commit notes.md.\n*\n")
+  return dir
+}
+
+let pruned = false
+
+/** Appends to today's history file; keeps 60 days and 300 KB per day. */
+function logHistory(root, who, text) {
+  const body = String(text || "").trim()
+  if (!body) return
+  const dir = ensureHistoryDir(root)
+  const now = new Date()
+  const file = join(dir, `${now.toLocaleDateString("sv")}.md`)
+  try {
+    if (statSync(file).size > 300_000) return
+  } catch {}
+  const clip = body.length > 2000 ? `${body.slice(0, 2000)}\n…` : body
+  appendFileSync(file, `\n### ${now.toTimeString().slice(0, 5)} ${who}\n${clip}\n`)
+  if (!pruned) {
+    pruned = true
+    const names = readdirSync(dir).filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).sort()
+    for (const old of names.slice(0, Math.max(0, names.length - 60))) {
+      try {
+        unlinkSync(join(dir, old))
+      } catch {}
+    }
+  }
+}
+
+// ------------------------------------------------------------------ routing
+
+const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(HOME, ".config"), "opencode")
+
+// [skill, why, pattern]. Specialised skills come first: they help most, and
+// only the first few matches are suggested.
+const ROUTES = [
+  ["misty-reference-match", "the user gave a reference to match", /\b(reference|mock-?up|looks? (exactly )?like (this|the|that)|match (this|the|that|my)|same as (this|the) (screenshot|image|design)|pixel[- ]perfect|from (this|the) (screenshot|image|design))\b/],
+  ["misty-performance", "speed or memory", /\b(slow|slower|faster|speed( up)?|lag(gy|s)?|perf(ormance)?|optimi[sz]e|fps|jank|stutter|freez|memory (leak|use)|ram|startup time|takes? (too )?long|instant(ly)?|lightning)\b/],
+  ["misty-security", "security-sensitive work", /\b(secur(e|ity)|vulnerab|exploit|cve|secret|password|credential|api key|token|auth(entication|orization)?|login|inject(ion)?|xss|csrf|sanitiz|escap(e|ing) input|path traversal|permission|encrypt)\b/],
+  ["misty-flutter", "Flutter/Dart code", /\b(flutter|dart|widget|pubspec|riverpod|bloc|cupertino|material ?3?)\b/],
+  ["misty-architecture", "a design or structural decision", /\b(architect(ure)?|system design|design (the|a|an) (system|api|schema|database)|restructur|re-?architect|modulari[sz]|monorepo|layering|boundar(y|ies)|data model|schema design)\b/],
+  ["misty-experiment", "several options to try and measure", /\b(experiment|prototype|spike|try (out )?(a few|several|different)|which (one )?is (faster|better)|benchmark|a\/b|compare (approaches|options|libraries))\b/],
+  ["misty-eval", "measuring the agent itself", /\b(misty-eval|eval(uation)?s?|agent (benchmark|score)|smarter|regression suite|test collection)\b/],
+  ["misty-debugging", "something is broken", /\b(bug|error|crash(es|ed|ing)?|broken|fails?|failing|failure|exception|traceback|stack ?trace|not working|doesn'?t work|won'?t (start|open|run|build)|wrong|white (box|screen)|stuck|hang(s|ing)?)\b/],
+  ["misty-ui-polish", "visual/UI work", /\b(ui|ux|design|layout|css|style|styling|theme|animation|animate|button|screen|page|ugly|beautiful|polish|macos|ios|windows 11|figma|dark mode|light mode|icon)\b/],
+  ["misty-tdd", "tests", /\b(tests?|testing|coverage|regression|tdd|unit test|integration test)\b/],
+  ["misty-big-changes", "a large change", /\b(refactor|migrat(e|ion)|rewrite|rename across|upgrade (to|the)|port (it|this|to))\b/],
+  ["misty-research", "facts to look up", /\b(research|look up|which (library|tool|framework|package)|best (way|library|tool|practice)|latest|current version|documentation|docs for|release notes|is there a)\b/],
+  ["misty-git-github", "GitHub or CI", /\b(github|pull request|\bpr\b|ci|actions|workflow|merge|commit|push|branch|release|apk build)\b/],
+]
+const PAST = /\b(last time|yesterday|earlier|before|previous(ly)?|we (did|discussed|decided|tried)|you (said|did|made|told)|like (we|you) did|again|remember)\b/
+
+const skillExists = new Map()
+function installed(skill) {
+  if (!skillExists.has(skill)) skillExists.set(skill, existsSync(join(CONFIG_DIR, "skills", skill, "SKILL.md")))
+  return skillExists.get(skill)
+}
+
+/** The routing note for one user message, or "" when nothing stands out. */
+function routeNote(text, imageCount) {
+  const lower = text.toLowerCase()
+  const picks = []
+  const add = (skill, why) => {
+    if (picks.length < 4 && !picks.some((p) => p[0] === skill) && installed(skill)) picks.push([skill, why])
+  }
+  if (imageCount > 0 && /\b(like|match|same|copy|reference|design|look|style|this)\b/.test(lower)) add("misty-reference-match", "images were attached as a reference")
+  for (const [skill, why, pattern] of ROUTES) if (pattern.test(lower)) add(skill, why)
+  const asks = lower.split(/\n|(?<=[.?!])\s+/).filter((s) => s.trim().length > 12).length
+  if (text.length > 700 || asks >= 6) add("misty-think", "a long request with many asks")
+  const lines = []
+  if (picks.length) {
+    lines.push("## Skills that fit this request")
+    lines.push("Load these with the skill tool before you start (skip any that turn out not to fit; do not load unrelated skills):")
+    for (const [skill, why] of picks) lines.push(`- ${skill}: ${why}`)
+  }
+  if (imageCount > 0) lines.push(`The user attached ${imageCount} image${imageCount > 1 ? "s" : ""}: look at every one closely before deciding anything.`)
+  if (PAST.test(lower)) lines.push("The user refers to earlier work: search it with misty_recall before answering from guesswork.")
+  return lines.join("\n")
+}
 
 /** Image files a screenshot tool reported, resolved against [directory]. */
 function screenshotFiles(text, directory) {
@@ -90,8 +228,58 @@ function show(files, source) {
 
 export const MistySmartMode = async (input) => {
   const directory = input?.directory || process.cwd()
+  const root = input?.worktree && input.worktree !== "/" ? input.worktree : directory
   const shown = new Set()
+  const texts = new Map() // messageID -> latest text of an assistant message
+  const roles = new Map() // messageID -> role
+  const sessionOf = new Map() // messageID -> sessionID
+  const routes = new Map() // sessionID -> routing note for its latest request
   return {
+    "experimental.chat.system.transform": async (call, output) => {
+      try {
+        if (!call?.sessionID || !Array.isArray(output?.system)) return
+        // Tells the misty MCP tools which project this session is in.
+        mkdirSync(GLOBAL_DIR, { recursive: true })
+        writeFileSync(join(GLOBAL_DIR, "last-project"), root)
+        const block = memoryBlock(root)
+        if (block) output.system.push(block)
+        const note = routes.get(call.sessionID)
+        if (note) output.system.push(note)
+      } catch {
+        // Memory is a bonus; never block a request.
+      }
+    },
+    "chat.message": async (call, output) => {
+      try {
+        const parts = output?.parts ?? []
+        const text = parts
+          .filter((part) => part?.type === "text" && !part.synthetic && typeof part.text === "string")
+          .map((part) => part.text)
+          .join("\n")
+        const images = parts.filter((part) => part?.type === "file" && /^image\//.test(String(part.mime || ""))).length
+        if (call?.sessionID && (text.trim() || images)) routes.set(call.sessionID, routeNote(text, images))
+        if (text.trim()) logHistory(root, "user", text)
+      } catch {}
+    },
+    event: async ({ event }) => {
+      try {
+        const props = event?.properties ?? {}
+        if (event?.type === "message.updated" && props.info?.id) {
+          roles.set(props.info.id, props.info.role)
+          sessionOf.set(props.info.id, props.info.sessionID)
+        } else if (event?.type === "message.part.updated" && props.part?.type === "text" && props.part.messageID) {
+          texts.set(props.part.messageID, props.part.text ?? "")
+          if (props.part.sessionID) sessionOf.set(props.part.messageID, props.part.sessionID)
+        } else if (event?.type === "session.idle" && props.sessionID) {
+          let last = ""
+          for (const [id, text] of texts) {
+            if (sessionOf.get(id) === props.sessionID && roles.get(id) !== "user" && text.trim()) last = text
+          }
+          for (const [id] of texts) if (sessionOf.get(id) === props.sessionID) texts.delete(id)
+          if (last) logHistory(root, "agent", last)
+        }
+      } catch {}
+    },
     "tool.execute.after": async (call, result) => {
       try {
         if (!/screenshot/i.test(String(call?.tool ?? ""))) return

@@ -1,7 +1,7 @@
 ---
-description: Save a fact to this project's memory (.misty/notes.md)
+description: Save something to Misty memory (project notes, or lessons for every project)
 ---
 
-Add this to the project memory as one dated line in `.misty/notes.md` (create the folder and file if needed; never store secrets): $ARGUMENTS
+Save this with the `misty_remember` tool, choosing the right kind (fact, decision, lesson, bug, command, preference, failed) and scope (global for lessons that apply to every project). Never store secrets: $ARGUMENTS
 
 Then confirm in one line.
