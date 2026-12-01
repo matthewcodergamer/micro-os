@@ -67,6 +67,7 @@ flutter:
     - assets/opencode-pack/skills/misty-big-changes/
     - assets/opencode-pack/skills/misty-environment/
     - assets/opencode-pack/skills/misty-reference-match/
+    - assets/opencode-pack/skills/misty-ocr/
     - assets/opencode-pack/skills/misty-performance/
     - assets/opencode-pack/skills/misty-security/
     - assets/opencode-pack/skills/misty-flutter/
