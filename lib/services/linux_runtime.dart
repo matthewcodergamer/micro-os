@@ -92,7 +92,7 @@ class LinuxRuntime extends ChangeNotifier {
   static const String _readyMarker = 'root/.microos/ready';
   // Bump this whenever the bundled Linux image changes. It forces upgrades to
   // replace an older extracted rootfs instead of silently reusing stale files.
-  static const String _rootfsVersion = '20';
+  static const String _rootfsVersion = '21';
   static const String _imageVersionPath = 'root/.microos/image-version';
 
   /// Real application artwork copied into the guest for the X11 desktop.
@@ -979,7 +979,7 @@ class LinuxRuntime extends ChangeNotifier {
           // The guest may still be creating the socket.
         }
       }
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     return false;
   }

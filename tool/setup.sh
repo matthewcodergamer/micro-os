@@ -281,8 +281,12 @@ if [ -L "$CHROMIUM_LOCK" ]; then
     ''|*[!0-9]*) ;;
     *)
       if kill -0 "$LOCK_PID" 2>/dev/null; then
-        LOCK_EXE="$(readlink "/proc/$LOCK_PID/exe" 2>/dev/null || true)"
-        case "$LOCK_EXE" in
+        # Under PRoot /proc/<pid>/exe often names the proot loader instead of
+        # Chromium, so the first argument of the command line is the reliable
+        # identity here.
+        LOCK_ARGV0=""
+        IFS= read -r -d '' LOCK_ARGV0 <"/proc/$LOCK_PID/cmdline" 2>/dev/null || true
+        case "$LOCK_ARGV0" in
           */chromium|*/chrome) LOCK_ALIVE=1 ;;
         esac
       fi
@@ -321,6 +325,20 @@ if download.get("default_directory") != "/mnt/android/Download":
     changed = True
 if download.get("prompt_for_download", True):
     download["prompt_for_download"] = False
+    changed = True
+# A browser killed by Android (or by the X session restarting) leaves
+# exit_type=Crashed behind. Chromium then offers "Restore pages?" and rebuilds
+# the previous session before showing the window. Treat every start as clean:
+# the tab the user asked for is opened by the command line below.
+profile = preferences.get("profile")
+if not isinstance(profile, dict):
+    profile = {}
+    preferences["profile"] = profile
+if profile.get("exit_type") != "Normal":
+    profile["exit_type"] = "Normal"
+    changed = True
+if profile.get("exited_cleanly") is not True:
+    profile["exited_cleanly"] = True
     changed = True
 # Pin Misty's GitHub extension to the toolbar once. The marker file keeps a
 # later unpin by the user from being undone on the next launch.
@@ -376,9 +394,11 @@ fi
 # Ensure the shared X11 session has only one browser engine at a time.
 # pkill -u cannot be used here: PRoot maps the guest user to an Android UID,
 # so the name lookup never matches the real Chromium processes.
-pkill -x firefox 2>/dev/null || true
-pkill -f '/usr/lib/firefox' 2>/dev/null || true
-sleep 0.4
+if pgrep -x firefox >/dev/null 2>&1; then
+  pkill -x firefox 2>/dev/null || true
+  pkill -f '/usr/lib/firefox' 2>/dev/null || true
+  sleep 0.4
+fi
 # Xvfb inside PRoot has no GPU: the Android GPU driver is not reachable from
 # the guest. Forcing "GPU" rendering there (--ignore-gpu-blocklist,
 # OOP canvas rasterization) only routes every frame through a software GL
@@ -429,8 +449,13 @@ fi
 EXISTING_BROWSER=""
 for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
   [ -r "/proc/$pid/cmdline" ] || continue
-  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
-  case "$exe" in */chromium) ;; *) continue ;; esac
+  # /proc/<pid>/exe is unreliable under PRoot (it can name the proot loader
+  # for a browser started from another session), which is exactly how a second
+  # Chromium used to take over the profile and raise "Something went wrong
+  # when opening your profile". The command-line identity does not lie.
+  argv0=""
+  IFS= read -r -d '' argv0 <"/proc/$pid/cmdline" 2>/dev/null || true
+  case "$argv0" in */chromium|*/chrome) ;; *) continue ;; esac
   if tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '^--type='; then
     continue
   fi
@@ -445,8 +470,25 @@ if [ -n "$EXISTING_BROWSER" ]; then
       http://*|https://*|file://*|chrome://*) TARGET_URL="$arg"; break ;;
     esac
   done
+  FOCUS_WINDOW=""
   if command -v xdotool >/dev/null 2>&1; then
-    if timeout 3 env DISPLAY="$DISPLAY" xdotool search --onlyvisible --class chromium windowactivate --sync >/dev/null 2>&1; then
+    # The browser owns a 10x10 helper window as well as the real one. Focus the
+    # largest visible window so the tap always raises the page, not an icon.
+    FOCUS_AREA=0
+    for wid in $(timeout 3 env DISPLAY="$DISPLAY" xdotool search --onlyvisible --class chromium 2>/dev/null); do
+      geometry="$(timeout 3 env DISPLAY="$DISPLAY" xdotool getwindowgeometry --shell "$wid" 2>/dev/null || true)"
+      width="$(printf '%s\n' "$geometry" | awk -F= '$1=="WIDTH"{print $2}')"
+      height="$(printf '%s\n' "$geometry" | awk -F= '$1=="HEIGHT"{print $2}')"
+      case "$width:$height" in ''|*[!0-9:]*) continue ;; esac
+      area=$((width * height))
+      if [ "$area" -gt "$FOCUS_AREA" ]; then
+        FOCUS_AREA="$area"
+        FOCUS_WINDOW="$wid"
+      fi
+    done
+    if [ -n "$FOCUS_WINDOW" ]; then
+      timeout 3 env DISPLAY="$DISPLAY" xdotool windowactivate --sync "$FOCUS_WINDOW" >/dev/null 2>&1 || true
+      timeout 3 env DISPLAY="$DISPLAY" xdotool windowraise "$FOCUS_WINDOW" >/dev/null 2>&1 || true
       if [ -n "$TARGET_URL" ]; then
         sleep 0.3
         timeout 3 env DISPLAY="$DISPLAY" xdotool key --clearmodifiers ctrl+l >/dev/null 2>&1 || true
@@ -461,6 +503,15 @@ fi
 
 # TMPDIR moves the singleton socket out of Android's cache directory (which
 # the system is free to trim at any time) and into the guest's /tmp.
+# Chromium refuses to make its window narrower than 500 DIP. On the 480 px
+# phone screen that clipped the close button and 20 px of every page, so scale
+# the UI by the small factor needed to fit the actual display.
+SCREEN_WIDTH="$(xdpyinfo -display "$DISPLAY" 2>/dev/null | awk '/dimensions:/ {split($2, size, "x"); print size[1]; exit}')"
+if [ -n "${SCREEN_WIDTH:-}" ] && [ "$SCREEN_WIDTH" -ge 320 ] && [ "$SCREEN_WIDTH" -lt 500 ]; then
+  CHROMIUM_EXTRA_ARGS+=(--force-device-scale-factor="$(awk -v width="$SCREEN_WIDTH" 'BEGIN {printf "%.3f", width / 500}')")
+else
+  CHROMIUM_EXTRA_ARGS+=(--force-device-scale-factor=1)
+fi
 exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
   "${CHROMIUM_EXTRA_ARGS[@]}" \
   --no-sandbox \
@@ -473,11 +524,12 @@ exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_S
   --disable-backgrounding-occluded-windows \
   --autoplay-policy=no-user-gesture-required \
   --enable-quic \
-  --force-device-scale-factor=1 \
   --renderer-process-limit="$CHROMIUM_RENDERERS" \
   --js-flags="--max-old-space-size=512" \
   --disable-dev-shm-usage --no-first-run \
   --disable-crash-reporter \
+  --disable-session-crashed-bubble --hide-crash-restore-bubble \
+  --password-store=basic \
   --disable-low-res-tiling \
   --disk-cache-size=67108864 --media-cache-size=16777216 \
   --start-maximized \
@@ -1101,13 +1153,30 @@ AUDIO_SOCKET=/tmp/microos-audio.sock
 AUDIO_FIFO=/tmp/microos-audio.pcm
 LOG=/tmp/.microos
 mkdir -p "$LOG" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
+STATE="$XDG_RUNTIME_DIR/desktop.state"
 
 desktop_healthy() {
-  pgrep -x Xvfb >/dev/null 2>&1 || return 1
-  pgrep -x openbox >/dev/null 2>&1 || return 1
-  pgrep -f '^microos-xbridge .*--socket /tmp/microos-x11\.sock' >/dev/null 2>&1 || return 1
+  # The supervisor records the three session PIDs it started. kill -0 is a
+  # builtin, so the common "reuse the open desktop" path costs one xset call
+  # instead of four pgrep scans (about 0.7 s on a phone).
+  if [ -r "$STATE" ]; then
+    # shellcheck disable=SC1090
+    . "$STATE"
+    [ -n "${STATE_XVFB:-}" ] && kill -0 "$STATE_XVFB" 2>/dev/null || return 1
+    [ -n "${STATE_OPENBOX:-}" ] && kill -0 "$STATE_OPENBOX" 2>/dev/null || return 1
+    [ -n "${STATE_BRIDGE:-}" ] && kill -0 "$STATE_BRIDGE" 2>/dev/null || return 1
+  else
+    pgrep -x Xvfb >/dev/null 2>&1 || return 1
+    pgrep -x openbox >/dev/null 2>&1 || return 1
+    pgrep -f '^microos-xbridge .*--socket /tmp/microos-x11\.sock' >/dev/null 2>&1 || return 1
+  fi
   [ -S "$SOCKET" ] || return 1
   xset -display "$DISPLAY" q >/dev/null 2>&1 || return 1
+}
+
+write_state() {
+  printf 'STATE_XVFB=%s\nSTATE_OPENBOX=%s\nSTATE_BRIDGE=%s\n' \
+    "$XVFB_PID" "$OPENBOX_PID" "$BRIDGE_PID" >"$STATE" 2>/dev/null || true
 }
 
 announce_ready() {
@@ -1140,6 +1209,7 @@ fi
 
 # Only a broken session reaches this point. Remove every piece of it, including
 # bridges orphaned by an earlier crash that would otherwise keep the socket.
+rm -f "$STATE"
 for process in microos-audio microos-xbridge pulseaudio openbox pcmanfm Xvfb; do
   pkill -9 -x "$process" 2>/dev/null || true
 done
@@ -1233,7 +1303,6 @@ if command -v pcmanfm >/dev/null 2>&1; then
   DISPLAY="$DISPLAY" pcmanfm --desktop --profile=default --wallpaper-mode=color \
     >"$LOG/pcmanfm.log" 2>&1 &
   PCMANFM_PID=$!
-  sleep 0.8
 fi
 if [ ! -x /usr/local/bin/microos-xbridge ]; then
   echo "[microos] ERROR: native X11 bridge is missing" >&2
@@ -1251,6 +1320,7 @@ if [ ! -S "$SOCKET" ] || ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   cat "$LOG/xbridge.log" >&2 || true
   exit 1
 fi
+write_state
 
 # The session is ready: let a concurrent launch reuse it instead of waiting.
 flock -u 9
@@ -1278,9 +1348,11 @@ while :; do
       [ -S "$SOCKET" ] && kill -0 "$BRIDGE_PID" 2>/dev/null && break
       sleep 0.25
     done
+    write_state
   fi
   sleep 2
 done
+rm -f "$STATE"
 echo "[microos] ERROR: native X11 process exited; inspect $LOG/*.log" >&2
 exit 1
 EOF

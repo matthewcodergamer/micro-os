@@ -194,6 +194,25 @@ double? zramCompressionRatio({
   return origBytes / comprBytes;
 }
 
+/// ZRAM counters from `/sys/block/zram0/mm_stat`.
+///
+/// Most Android kernels keep the per-attribute counters behind SELinux (the
+/// directory listing and `orig_data_size` fail) but leave the combined
+/// `mm_stat` file readable. Its first three fields are the original size, the
+/// compressed size and the physical memory in use, in bytes.
+({int origBytes, int comprBytes, int usedBytes})? parseZramMmStat(String text) {
+  final fields = text
+      .split(RegExp(r'\s+'))
+      .where((field) => field.isNotEmpty)
+      .toList();
+  if (fields.length < 3) return null;
+  final orig = int.tryParse(fields[0]);
+  final compr = int.tryParse(fields[1]);
+  final used = int.tryParse(fields[2]);
+  if (orig == null || compr == null || used == null) return null;
+  return (origBytes: orig, comprBytes: compr, usedBytes: used);
+}
+
 /// Linear-interpolated percentile over an unsorted sample list.
 double percentile(List<double> samples, double p) {
   if (samples.isEmpty) return 0;
@@ -360,12 +379,33 @@ class PerformanceMonitor extends ChangeNotifier {
   }
 
   Future<({double? ratio, int? usedMb})> _readZram() async {
-    Future<int?> readInt(String path) async {
+    Future<String?> readText(String path) async {
       try {
-        final raw = (await File(path).readAsString()).trim();
-        return int.tryParse(raw);
+        return await File(path).readAsString();
       } catch (_) {
         return null;
+      }
+    }
+
+    Future<int?> readInt(String path) async {
+      final raw = await readText(path);
+      return raw == null ? null : int.tryParse(raw.trim());
+    }
+
+    // Kernels that hide the individual counters usually still expose
+    // mm_stat; use it first so the ratio and compressed size are real numbers
+    // instead of "unavailable".
+    final mmStat = await readText('/sys/block/zram0/mm_stat');
+    if (mmStat != null) {
+      final counters = parseZramMmStat(mmStat);
+      if (counters != null) {
+        return (
+          ratio: zramCompressionRatio(
+            origBytes: counters.origBytes,
+            comprBytes: counters.comprBytes,
+          ),
+          usedMb: counters.usedBytes ~/ (1024 * 1024),
+        );
       }
     }
 

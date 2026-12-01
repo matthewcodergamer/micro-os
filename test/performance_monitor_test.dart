@@ -93,6 +93,25 @@ void main() {
     });
   });
 
+  group('parseZramMmStat', () {
+    test('reads the first three mm_stat counters', () {
+      final stats = parseZramMmStat(
+        '1765163008 517490994 600293376 0 733282304 3104 187175 11314 115140\n',
+      );
+
+      expect(stats, isNotNull);
+      expect(stats!.origBytes, 1765163008);
+      expect(stats.comprBytes, 517490994);
+      expect(stats.usedBytes, 600293376);
+    });
+
+    test('returns null when the counters are missing or not numbers', () {
+      expect(parseZramMmStat(''), isNull);
+      expect(parseZramMmStat('100 200'), isNull);
+      expect(parseZramMmStat('a b c'), isNull);
+    });
+  });
+
   group('percentile', () {
     test('interpolates between samples', () {
       final samples = [4.0, 1.0, 3.0, 2.0];

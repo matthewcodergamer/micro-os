@@ -2113,9 +2113,10 @@ class _PerformancePageState extends State<_PerformancePage> {
                     value: memory.readable ? _mb(memory.usedMb) : 'unavailable',
                   ),
                   const Text(
-                    'zram0 counters are readable on most Android kernels; when '
-                    'SELinux hides them the ratio stays unavailable rather than '
-                    'being guessed.',
+                    'Compression comes from zram0 mm_stat (or the individual '
+                    'counters when the kernel exposes them). Android reports '
+                    'ZRAM as the system swap device, so the Memory card shows '
+                    'the bytes actually swapped in or out.',
                     style: TextStyle(
                       color: Sequoia.labelTertiary,
                       fontSize: 11,
