@@ -8,6 +8,7 @@ import '../app_scope.dart';
 import '../core/ai_agents.dart';
 import '../core/desktop_input.dart';
 import '../core/linux_apps.dart';
+import '../core/macos_design.dart';
 import '../core/opencode_themes.dart';
 import '../core/shell_mode.dart';
 import '../core/terminal_profiles.dart';
@@ -488,7 +489,10 @@ class _DesktopScreenState extends State<DesktopScreen>
                   desktop: desktop,
                   screen: size,
                   mobile: mobile,
-                  light: _lightWindow(window, settings),
+                  light: _lightWindow(window, settings) ||
+                      (!mobile && window.app == AppId.files),
+                  unified: !mobile && window.app == AppId.files,
+                  sidebarWidth: Sequoia.finderSidebarWidth,
                   child: _contentFor(window, scope, mobile: mobile),
                 ),
 

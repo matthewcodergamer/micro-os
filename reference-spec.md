@@ -1,4 +1,4 @@
-# Reference spec — iOS Control Center
+# Reference spec — iOS Control Center and macOS Finder
 
 Measured from `/root/Pictures/Pasted/pasted-2026-12-01-141603.png`
 (948×1348, iPadOS Control Center, light wallpaper) and the phone crop
@@ -7,8 +7,12 @@ Measured from `/root/Pictures/Pasted/pasted-2026-12-01-141603.png`
 The two 720×1600 files (`pasted-2026-12-01-144917.png` and
 `pasted-2026-12-01-145133.png`) are the same Google Images result showing
 Apple's Control Center **edit** screen; they are used for tile/group anatomy,
-not as a screen to reproduce. **No Finder screenshot was attached**; the
-Finder part of the request is blocked on a reference image.
+not as a screen to reproduce.
+
+Finder is measured from `pasted-2026-12-01-150656.png` (1650×1112, macOS
+Finder light, Documents in icon view) and `pasted-2026-12-01-150720.png`
+(1208×715, older Finder light, Macintosh HD in icon view with tab bar and
+path bar).
 
 ## Control Center — iPad, light wallpaper (primary)
 
@@ -76,3 +80,54 @@ part of the UI.
 | Dark Mode / Voice Memo | Battery / Memory status |
 | Timer/Calculator/Record/Camera | Settings / Desktop / Lock / Close |
 | Edit Controls | Opens a small show/hide sheet for Battery + Memory |
+
+## Finder — Documents, icon view (primary, 150656)
+
+Window box: x 97 → 1551 (1455 px), y 66 → 984 (919 px), corner radius 10.
+Measured at 2×; a 720×470 Misty window is 0.495× the width, so every size
+below is shown both in reference pixels and in the 720 px window.
+
+| Element | ref x,y | ref w×h | 720 px window | colour | radius | type |
+|---|---|---|---|---|---|---|
+| Window body | 97,66 | 1455×919 | 720×455 | #FFFFFF | 10 | — |
+| Sidebar | 97,66 | 250×919 | 124×455 | #E3E1E2 | — | — |
+| Sidebar hairline | 346 | 1 | 0.6 | #D6D4D5 | — | — |
+| Toolbar | 347,66 | 1205×89 | 596×44 | #FFFFFF | — | no bottom border |
+| Traffic lights | +35,+35 | 20 ⌀, gap 16 | +17,+17 | #FF5F57 / #FEBC2E / #28C840 | 10 | 3 lights |
+| Sidebar header | +26,+94 | — | +13,+47 | #8A8A8E | — | 11 w600 |
+| Sidebar row | +0,+128 | 250×50 | 124×25 | — | — | — |
+| Sidebar row content | +26,+0 | — | +13 | icon 17, text 13 | — | gap 10 |
+| Sidebar selection | +17,+8 | 232×46 | +8, 4 | #CBC9CE | 6 | 8 px side insets |
+| Sidebar icon | +26,+? | 17 | 8.5 | #2E86C8 (blue) | — | SF Symbol weight |
+| Back / forward | +293,+34 | 20 | +145,+17 | #8E8E93 | — | 20 px chevrons |
+| Title "Documents" | +404,+36 | 137×17 | +200,+18 | #333333 | — | 13 w600 |
+| Toolbar buttons | right side | 20 | — | #4A4A4C | — | grid/list/share/tag/more/search |
+| Search field | — | — | 160×22 | #EFEFEF | 5 | 12 px hint |
+| Grid area | +250,+89 | 1205×830 | 596×411 | #FFFFFF | — | — |
+| Grid cell | +306,+145 | 198×225 | 98×111 | — | — | 6 columns at 720 |
+| Folder icon | +306,+145 | 103×86 | 51×43 | macOS blue folder art | — | no tile |
+| Label | +306,+254 | ≤198×22 | ≤98×11 | #333333 | — | 13, centred, 2 lines |
+| Icon → label gap | — | 11 | 5.5 | — | — | — |
+| Path bar (150720) | bottom | 35 | 24 | #FFFFFF, top hairline | — | breadcrumb + drive |
+
+Absent: sidebar header backgrounds, toolbar borders, shadows inside the
+window, row separators in icon view, selection colour on unselected items.
+The window is inactive in the shot (traffic lights bright, selection grey).
+
+## Finder — Macintosh HD, icon view (secondary, 150720)
+
+Confirms: 160 px sidebar, 50 px toolbar, 28 px tab bar under the toolbar,
+35 px path bar at the bottom, 8-column icon grid on a 1074 px window,
+#EEEEEE sidebar, #F3F3F3 toolbar, white content and path bar.
+
+## Implementation mapping (Misty content, reference geometry)
+
+| Reference element | Misty element |
+|---|---|
+| Sidebar Favourites | Home, Documents, Downloads, Pictures, Desktop |
+| Sidebar iCloud / Locations | Phone storage, Linux root, Trash |
+| Toolbar back/forward + title | Files navigation and current folder |
+| Toolbar view switch | Icon / list switch |
+| Toolbar actions | New folder, paste image, hidden files, search |
+| Path bar | Breadcrumb + item count / status |
+| Tab bar (secondary ref) | Not implemented: our Files has one window per tab need |

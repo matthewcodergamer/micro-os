@@ -22,6 +22,8 @@ class WindowFrame extends StatelessWidget {
     required this.child,
     this.mobile = false,
     this.light = false,
+    this.unified = false,
+    this.sidebarWidth = Sequoia.sidebarWidth,
   });
 
   final ManagedWindow window;
@@ -33,6 +35,12 @@ class WindowFrame extends StatelessWidget {
   /// The content is light (the Terminal's white Basic profile): use the
   /// macOS/iOS light-appearance chrome so title bar and content match.
   final bool light;
+
+  /// Finder draws one row: traffic lights over the sidebar, the app's own
+  /// toolbar in the content column. The child then fills the whole window and
+  /// [sidebarWidth] tells the transparent drag strip how wide it is.
+  final bool unified;
+  final double sidebarWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -78,26 +86,46 @@ class WindowFrame extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Column(
-                        children: [
-                          if (mobile)
-                            _MobileTitleBar(
-                              window: window,
-                              desktop: desktop,
-                              focused: focused,
-                              light: light,
-                            )
-                          else
-                            _TitleBar(
-                              window: window,
-                              desktop: desktop,
-                              screen: screen,
-                              focused: focused,
-                              light: light,
-                            ),
-                          Expanded(child: RepaintBoundary(child: child)),
-                        ],
-                      ),
+                      if (unified && !mobile)
+                        Positioned.fill(
+                          child: RepaintBoundary(child: child),
+                        )
+                      else
+                        Column(
+                          children: [
+                            if (mobile)
+                              _MobileTitleBar(
+                                window: window,
+                                desktop: desktop,
+                                focused: focused,
+                                light: light,
+                              )
+                            else
+                              _TitleBar(
+                                window: window,
+                                desktop: desktop,
+                                screen: screen,
+                                focused: focused,
+                                light: light,
+                              ),
+                            Expanded(child: RepaintBoundary(child: child)),
+                          ],
+                        ),
+                      if (unified && !mobile)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          width: sidebarWidth,
+                          height: Sequoia.finderToolbarHeight,
+                          child: _TitleBar(
+                            window: window,
+                            desktop: desktop,
+                            screen: screen,
+                            focused: focused,
+                            light: light,
+                            unified: true,
+                          ),
+                        ),
                       // The hairline rim macOS draws around every window:
                       // light on dark windows, dark on light ones.
                       if (!maxed)
@@ -157,7 +185,7 @@ class WindowFrame extends StatelessWidget {
     return [
       Positioned(
         left: 0,
-        top: Sequoia.titleBarHeight,
+        top: unified ? Sequoia.finderToolbarHeight : Sequoia.titleBarHeight,
         bottom: 24,
         width: 6,
         child: edge(
@@ -167,7 +195,7 @@ class WindowFrame extends StatelessWidget {
       ),
       Positioned(
         right: 0,
-        top: Sequoia.titleBarHeight,
+        top: unified ? Sequoia.finderToolbarHeight : Sequoia.titleBarHeight,
         bottom: 24,
         width: 6,
         child: edge(
@@ -360,6 +388,7 @@ class _TitleBar extends StatefulWidget {
     required this.screen,
     required this.focused,
     this.light = false,
+    this.unified = false,
   });
 
   final ManagedWindow window;
@@ -367,6 +396,10 @@ class _TitleBar extends StatefulWidget {
   final Size screen;
   final bool focused;
   final bool light;
+
+  /// Transparent strip over the sidebar: only the traffic lights and the drag
+  /// gesture, so Finder's sidebar background runs to the window's top edge.
+  final bool unified;
 
   @override
   State<_TitleBar> createState() => _TitleBarState();
@@ -425,6 +458,13 @@ class _TitleBarState extends State<_TitleBar> {
       fontSize: 13,
       fontWeight: FontWeight.w600,
     );
+    final lights = _TrafficLights(
+      focused: focused,
+      light: light,
+      onClose: () => desktop.close(window.id),
+      onMinimize: () => desktop.minimize(window.id),
+      onZoom: () => desktop.toggleMaximize(window.id, widget.screen),
+    );
     return MouseRegion(
       cursor: SystemMouseCursors.basic,
       child: GestureDetector(
@@ -433,7 +473,15 @@ class _TitleBarState extends State<_TitleBar> {
         onPanUpdate: _onPanUpdate,
         onPanEnd: (_) => _onPanEnd(),
         onPanCancel: _onPanEnd,
-        child: Container(
+        child: widget.unified
+            ? Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 17, top: 16),
+                  child: lights,
+                ),
+              )
+            : Container(
           height: Sequoia.titleBarHeight,
           // macOS dark windows: a flat title bar one step lighter than the
           // content, a hairline under it, and no gradient.
@@ -453,13 +501,7 @@ class _TitleBarState extends State<_TitleBar> {
           padding: const EdgeInsets.symmetric(horizontal: 13),
           child: Row(
             children: [
-              _TrafficLights(
-                focused: focused,
-                light: light,
-                onClose: () => desktop.close(window.id),
-                onMinimize: () => desktop.minimize(window.id),
-                onZoom: () => desktop.toggleMaximize(window.id, widget.screen),
-              ),
+              lights,
               const SizedBox(width: 10),
               Expanded(
                 // Terminal.app puts the working folder's proxy icon in

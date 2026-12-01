@@ -301,8 +301,8 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
             child: _Press(
               onTap: () => _showEditSheet(settings),
               child: Container(
+                width: 140 * s,
                 height: 31 * s,
-                padding: EdgeInsets.symmetric(horizontal: 17 * s),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.18),

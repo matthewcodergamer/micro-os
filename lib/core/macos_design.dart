@@ -27,6 +27,11 @@ class Sequoia {
   /// Touch-sized title bar. A 28pt desktop title bar is impossible to hit with
   /// a finger, so Misty uses 40 for the drag zone and keeps the 12pt lights.
   static const double titleBarHeight = 40;
+
+  /// Finder's unified title bar: the traffic lights float over the sidebar and
+  /// the toolbar sits in the content column, all on one 44 px row.
+  static const double finderToolbarHeight = 44;
+  static const double finderSidebarWidth = 124;
   static const double menuBarHeight = 28;
   static const double trafficLightSize = 12;
   static const double trafficLightGap = 8;

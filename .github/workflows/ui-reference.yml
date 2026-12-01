@@ -31,10 +31,10 @@ jobs:
       - name: Dependencies
         run: flutter pub get
 
-      - name: Reference screenshot
+      - name: Reference screenshots
         run: |
           mkdir -p build/screenshots
-          flutter test test_screens/control_center_reference_test.dart --reporter expanded
+          flutter test test_screens/control_center_reference_test.dart test_screens/finder_reference_test.dart --reporter expanded
 
       - name: Upload
         if: always()

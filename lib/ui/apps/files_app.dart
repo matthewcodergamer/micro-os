@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 
 import '../../core/format.dart';
+import '../../core/macos_design.dart';
 import '../../core/theme.dart';
 import '../../services/file_ops.dart';
 import '../../services/image_clipboard.dart';
@@ -26,6 +27,28 @@ const Color _hairline = Color(0x24FFFFFF);
 const Color _secondary = Color(0x99EBEBF5);
 const Color _tertiary = Color(0x4DEBEBF5);
 const Color _red = Color(0xFFFF453A);
+
+/// Finder colours. The desktop window follows macOS' light appearance (the
+/// supplied references); the phone presentation stays the dark iOS Files
+/// look that matches the rest of the mobile shell.
+class _FinderPalette {
+  const _FinderPalette(this.light);
+
+  final bool light;
+
+  Color get fg => light ? const Color(0xFF1D1D1F) : Colors.white;
+  Color get fgSecondary => light ? const Color(0xFF6E6E73) : _secondary;
+  Color get fgTertiary => light ? const Color(0xFF8A8A8E) : _tertiary;
+  Color get surface => light ? const Color(0xFFFFFFFF) : _content;
+  Color get bar => light ? const Color(0xFFF6F5F6) : _bar;
+  Color get sidebar => light ? const Color(0xFFE3E1E2) : const Color(0xFF1E1E22);
+  Color get line => light ? const Color(0x1A000000) : _hairline;
+  Color get selected => light ? const Color(0xFFCBC9CE) : const Color(0x21FFFFFF);
+  Color get field => light ? const Color(0x0D000000) : const Color(0x1FFFFFFF);
+  Color get zebra => light ? const Color(0x06000000) : const Color(0x0AFFFFFF);
+  Color get toolIcon => light ? const Color(0xFF4A4A4C) : Colors.white;
+  Color get sidebarIcon => light ? const Color(0xFF2E7CD6) : _accent;
+}
 
 /// A place in the sidebar (desktop) or the place strip (phone).
 class _Place {
@@ -64,6 +87,10 @@ class FilesApp extends StatefulWidget {
 }
 
 class _FilesAppState extends State<FilesApp> {
+  /// Set for every build from the available width. Only the desktop window
+  /// uses the light palette.
+  _FinderPalette _palette = const _FinderPalette(false);
+
   String _path = '/root';
   List<_FileEntry> _entries = const [];
   bool _loading = true;
@@ -891,8 +918,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 620;
+        _palette = _FinderPalette(wide);
         return ColoredBox(
-          color: _content,
+          color: _palette.surface,
           child: wide ? _desktopLayout() : _phoneLayout(constraints.maxWidth),
         );
       },
@@ -904,15 +932,21 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   Widget _desktopLayout() {
     return Row(
       children: [
-        SizedBox(width: 196, child: _sidebar()),
-        Container(width: 0.6, color: Colors.black.withValues(alpha: 0.5)),
+        SizedBox(
+          width: Sequoia.finderSidebarWidth,
+          child: ColoredBox(color: _palette.sidebar, child: _sidebar()),
+        ),
+        Container(width: 0.6, color: _palette.line),
         Expanded(
-          child: Column(
-            children: [
-              _toolbar(),
-              Expanded(child: _contentArea(wide: true, width: 0)),
-              _pathBar(),
-            ],
+          child: ColoredBox(
+            color: _palette.surface,
+            child: Column(
+              children: [
+                _toolbar(),
+                Expanded(child: _contentArea(wide: true, width: 0)),
+                _pathBar(),
+              ],
+            ),
           ),
         ),
       ],
@@ -920,61 +954,77 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _sidebar() {
-    return Glass(
-      tint: const Color(0xC21E1E22),
-      rim: false,
-      sheen: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-        children: [
-          _sidebarHeader('Favorites'),
-          for (final place in _availableFavorites) _sidebarRow(place),
-          const SizedBox(height: 12),
-          _sidebarHeader('Locations'),
-          for (final place in _locations) _sidebarRow(place),
-        ],
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        8,
+        _palette.light ? Sequoia.finderToolbarHeight + 2 : 14,
+        8,
+        12,
       ),
+      children: [
+        _sidebarHeader('Favourites'),
+        for (final place in _availableFavorites) _sidebarRow(place),
+        const SizedBox(height: 14),
+        _sidebarHeader('Locations'),
+        for (final place in _locations) _sidebarRow(place, secondary: true),
+      ],
     );
   }
 
   Widget _sidebarHeader(String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 5),
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 5),
       child: Text(
         label,
-        style: const TextStyle(color: _tertiary, fontSize: 11, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          color: _palette.fgTertiary,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
+        ),
       ),
     );
   }
 
-  Widget _sidebarRow(_Place place) {
+  Widget _sidebarRow(_Place place, {bool secondary = false}) {
     final selected = _path == place.path;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 1),
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: _folderDropTarget(
         folder: place.path,
-        radius: BorderRadius.circular(7),
+        radius: BorderRadius.circular(6),
         child: Material(
-          color: selected ? Colors.white.withValues(alpha: 0.13) : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          color: selected ? _palette.selected : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
           child: InkWell(
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(6),
             onTap: () => _navigate(place.path),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(place.icon, size: 17, color: _accent),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      place.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+            child: SizedBox(
+              height: 23,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      place.icon,
+                      size: 15,
+                      color: secondary ? _palette.fgSecondary : _palette.sidebarIcon,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        place.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _palette.fg,
+                          fontSize: 13,
+                          fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -984,25 +1034,30 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _toolbar() {
+    final light = _palette.light;
     return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: const BoxDecoration(
-        color: _bar,
-        border: Border(bottom: BorderSide(color: _hairline, width: 0.6)),
+      height: light ? Sequoia.finderToolbarHeight : 50,
+      padding: EdgeInsets.fromLTRB(light ? 6 : 8, 0, 8, 0),
+      decoration: BoxDecoration(
+        color: light ? _palette.surface : _palette.bar,
+        border: light
+            ? null
+            : Border(bottom: BorderSide(color: _palette.line, width: 0.6)),
       ),
       child: Row(
         children: [
           _ToolButton(
             icon: Icons.chevron_left_rounded,
             tooltip: 'Back',
-            iconSize: 24,
+            iconSize: light ? 20 : 24,
+            color: _palette.toolIcon,
             onTap: _back.isEmpty ? null : _goBack,
           ),
           _ToolButton(
             icon: Icons.chevron_right_rounded,
             tooltip: 'Forward',
-            iconSize: 24,
+            iconSize: light ? 20 : 24,
+            color: _palette.toolIcon,
             onTap: _forward.isEmpty ? null : _goForward,
           ),
           const SizedBox(width: 6),
@@ -1011,38 +1066,54 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               _titleFor(_path),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: _palette.fg,
+                fontSize: light ? 13.5 : 15,
+                fontWeight: light ? FontWeight.w600 : FontWeight.w700,
+                letterSpacing: -0.15,
+              ),
             ),
           ),
           _ToolButton(
             icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
             tooltip: _showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
             iconSize: 17,
+            color: _palette.toolIcon,
             onTap: () => setState(() => _showHidden = !_showHidden),
           ),
           const SizedBox(width: 2),
-          _ViewSwitch(list: _listView, onChanged: (list) => setState(() => _listView = list)),
+          _ViewSwitch(
+            list: _listView,
+            light: light,
+            onChanged: (list) => setState(() => _listView = list),
+          ),
           const SizedBox(width: 4),
           if (_inTrash)
             _PillButton(
               label: 'Empty',
               destructive: true,
+              color: _palette.fg,
               onTap: _loading || _entries.isEmpty ? null : _emptyTrash,
             )
           else
             _ToolButton(
               icon: Icons.create_new_folder_outlined,
               tooltip: 'New Folder',
+              color: _palette.toolIcon,
               onTap: _loading ? null : _createFolder,
             ),
           if (!_inTrash)
             _ToolButton(
               icon: Icons.content_paste_rounded,
               tooltip: 'Paste Image',
+              color: _palette.toolIcon,
               onTap: _loading ? null : _pasteImage,
             ),
           const SizedBox(width: 6),
-          SizedBox(width: 180, child: _searchField(compact: true)),
+          SizedBox(
+            width: light ? 150 : 180,
+            child: _searchField(compact: true),
+          ),
         ],
       ),
     );
@@ -1051,11 +1122,11 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   Widget _pathBar() {
     final crumbs = _crumbs(_path);
     return Container(
-      height: 28,
+      height: 24,
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: const BoxDecoration(
-        color: _bar,
-        border: Border(top: BorderSide(color: _hairline, width: 0.6)),
+      decoration: BoxDecoration(
+        color: _palette.light ? _palette.surface : _palette.bar,
+        border: Border(top: BorderSide(color: _palette.line, width: 0.6)),
       ),
       child: Row(
         children: [
@@ -1067,9 +1138,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                 children: [
                   for (var i = 0; i < crumbs.length; i++) ...[
                     if (i > 0)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 2),
-                        child: Icon(Icons.chevron_right_rounded, size: 14, color: _tertiary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          size: 14,
+                          color: _palette.fgTertiary,
+                        ),
                       ),
                     InkWell(
                       borderRadius: BorderRadius.circular(4),
@@ -1084,7 +1159,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                             Text(
                               crumbs[i].label,
                               style: TextStyle(
-                                color: i == crumbs.length - 1 ? Colors.white : _secondary,
+                                color: i == crumbs.length - 1
+                                    ? _palette.fg
+                                    : _palette.fgSecondary,
                                 fontSize: 11.5,
                               ),
                             ),
@@ -1098,32 +1175,42 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             ),
           ),
           const SizedBox(width: 10),
-          Text(_statusText, style: const TextStyle(color: _secondary, fontSize: 11)),
+          Text(
+            _statusText,
+            style: TextStyle(color: _palette.fgSecondary, fontSize: 11),
+          ),
         ],
       ),
     );
   }
 
   Widget _searchField({required bool compact}) {
+    final light = _palette.light;
+    final radius = light ? 5.0 : (compact ? 8.0 : 11.0);
+    final height = compact ? (light ? 24.0 : 30.0) : 38.0;
     return SizedBox(
-      height: compact ? 30 : 38,
+      height: height,
       child: TextField(
         controller: _searchController,
         onChanged: (value) => setState(() => _search = value),
-        style: TextStyle(color: Colors.white, fontSize: compact ? 13 : 15),
+        style: TextStyle(color: _palette.fg, fontSize: compact ? 12.5 : 15),
         cursorColor: _accent,
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
           hintText: 'Search',
-          hintStyle: TextStyle(color: _secondary, fontSize: compact ? 13 : 15),
-          prefixIcon: Icon(Icons.search_rounded, size: compact ? 17 : 20, color: _secondary),
-          prefixIconConstraints: BoxConstraints(minWidth: compact ? 30 : 36),
+          hintStyle: TextStyle(color: _palette.fgSecondary, fontSize: compact ? 12.5 : 15),
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            size: compact ? (light ? 14 : 17) : 20,
+            color: _palette.fgSecondary,
+          ),
+          prefixIconConstraints: BoxConstraints(minWidth: compact ? (light ? 24 : 30) : 36),
           suffixIcon: _search.isEmpty
               ? null
               : IconButton(
                   tooltip: 'Clear search',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.cancel_rounded, size: 16, color: _secondary),
+                  icon: Icon(Icons.cancel_rounded, size: 16, color: _palette.fgSecondary),
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _search = '');
@@ -1132,17 +1219,17 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           isDense: true,
           contentPadding: EdgeInsets.zero,
           filled: true,
-          fillColor: const Color(0x1FFFFFFF),
+          fillColor: _palette.field,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
+            borderRadius: BorderRadius.circular(radius),
             borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
+            borderRadius: BorderRadius.circular(radius),
             borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
+            borderRadius: BorderRadius.circular(radius),
             borderSide: const BorderSide(color: _accent, width: 1.2),
           ),
         ),
@@ -1293,13 +1380,24 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   // --------------------------------------------------------------- content
 
   Widget _contentArea({required bool wide, required double width}) {
+    final light = _palette.light;
     if (_loading) {
-      return const Center(child: CupertinoActivityIndicator(color: Colors.white70, radius: 12));
+      return Center(
+        child: CupertinoActivityIndicator(
+          color: light ? const Color(0xFF8A8A8E) : Colors.white70,
+          radius: 12,
+        ),
+      );
     }
     final error = _error;
     if (error != null) {
       return _Placeholder(
-        icon: const Icon(Icons.folder_off_rounded, color: _secondary, size: 54),
+        light: light,
+        icon: Icon(
+          Icons.folder_off_rounded,
+          color: light ? const Color(0xFF8A8A8E) : _secondary,
+          size: 54,
+        ),
         title: 'Can’t open this folder',
         message: error,
         action: OutlinedButton.icon(
@@ -1313,19 +1411,26 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     if (entries.isEmpty) {
       if (_search.trim().isNotEmpty) {
         return _Placeholder(
-          icon: const Icon(Icons.search_off_rounded, color: _secondary, size: 54),
+          light: light,
+          icon: Icon(
+            Icons.search_off_rounded,
+            color: light ? const Color(0xFF8A8A8E) : _secondary,
+            size: 54,
+          ),
           title: 'No Results',
           message: 'Nothing here matches “${_search.trim()}”.',
         );
       }
       if (_inTrash) {
         return _Placeholder(
+          light: light,
           icon: Image.asset('assets/icons/apps/trash.png', width: 96, height: 96),
           title: 'Trash is empty',
           message: 'Items you move to the Trash appear here until you empty it.',
         );
       }
       return _Placeholder(
+        light: light,
         icon: FinderItemIcon(kind: 'folder', name: _titleFor(_path), size: 80),
         title: 'This folder is empty',
         message: wide ? 'Drop files here to move them in.' : null,
@@ -1336,13 +1441,14 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _grid(List<_FileEntry> entries, {required bool wide, required double width}) {
-    const iconSize = 58.0;
+    final light = _palette.light;
+    final iconSize = wide ? 60.0 : 58.0;
     final delegate = wide
         ? const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 112,
-            childAspectRatio: 0.84,
-            crossAxisSpacing: 6,
-            mainAxisSpacing: 8,
+            maxCrossAxisExtent: 99,
+            childAspectRatio: 99 / 112,
+            crossAxisSpacing: 0,
+            mainAxisSpacing: 0,
           )
         : SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: width < 360 ? 3 : 4,
@@ -1352,7 +1458,12 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           );
     return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: EdgeInsets.fromLTRB(wide ? 14 : 10, 14, wide ? 14 : 10, 24),
+      padding: EdgeInsets.fromLTRB(
+        wide ? 4 : 10,
+        wide ? 13 : 14,
+        wide ? 4 : 10,
+        24,
+      ),
       gridDelegate: delegate,
       itemCount: entries.length,
       itemBuilder: (context, i) {
@@ -1363,6 +1474,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             entry: entry,
             hostPath: _hostPath(entry),
             iconSize: iconSize,
+            light: light,
             subtitle: _inTrash
                 ? _trashOrigin(entry)
                 : entry.isDirectory
@@ -1387,14 +1499,20 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   /// macOS list view: Name, Date Modified, Size, Kind, with zebra rows.
   Widget _columnsList(List<_FileEntry> entries) {
-    const header = TextStyle(color: _secondary, fontSize: 11, fontWeight: FontWeight.w600);
+    final header = TextStyle(
+      color: _palette.fgSecondary,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+    );
     return Column(
       children: [
         Container(
           height: 26,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _hairline, width: 0.6))),
-          child: const Row(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: _palette.line, width: 0.6)),
+          ),
+          child: Row(
             children: [
               Expanded(flex: 5, child: Text('Name', style: header)),
               Expanded(flex: 3, child: Text('Date Modified', style: header)),
@@ -1409,12 +1527,12 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             itemExtent: 30,
             itemBuilder: (context, i) {
               final entry = entries[i];
-              const cell = TextStyle(color: Colors.white, fontSize: 12.5);
-              const dim = TextStyle(color: _secondary, fontSize: 12);
+              final cell = TextStyle(color: _palette.fg, fontSize: 12.5);
+              final dim = TextStyle(color: _palette.fgSecondary, fontSize: 12);
               return _withDrop(
                 entry,
                 Material(
-                  color: i.isOdd ? const Color(0x0AFFFFFF) : Colors.transparent,
+                  color: i.isOdd ? _palette.zebra : Colors.transparent,
                   child: InkWell(
                     onTap: () => _open(entry),
                     onSecondaryTap: () => _showEntryActions(entry),
@@ -1573,6 +1691,7 @@ class _GridTile extends StatefulWidget {
     required this.onTap,
     required this.onSecondaryTap,
     this.subtitle,
+    this.light = false,
   });
 
   final _FileEntry entry;
@@ -1581,6 +1700,7 @@ class _GridTile extends StatefulWidget {
   final String? subtitle;
   final VoidCallback onTap;
   final VoidCallback onSecondaryTap;
+  final bool light;
 
   @override
   State<_GridTile> createState() => _GridTileState();
@@ -1592,6 +1712,7 @@ class _GridTileState extends State<_GridTile> {
   @override
   Widget build(BuildContext context) {
     final subtitle = widget.subtitle;
+    final light = widget.light;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
@@ -1607,7 +1728,9 @@ class _GridTileState extends State<_GridTile> {
             duration: const Duration(milliseconds: 90),
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: _pressed ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+              color: _pressed
+                  ? (light ? const Color(0x12000000) : Colors.white.withValues(alpha: 0.14))
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
             child: SizedBox(
@@ -1621,7 +1744,7 @@ class _GridTileState extends State<_GridTile> {
           const SizedBox(height: 3),
           AnimatedContainer(
             duration: const Duration(milliseconds: 90),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            padding: EdgeInsets.symmetric(horizontal: light ? 3 : 4, vertical: 1),
             decoration: BoxDecoration(
               color: _pressed ? _accent : Colors.transparent,
               borderRadius: BorderRadius.circular(4),
@@ -1631,7 +1754,13 @@ class _GridTileState extends State<_GridTile> {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 11.5, height: 1.2),
+              style: TextStyle(
+                color: _pressed
+                    ? Colors.white
+                    : (light ? const Color(0xFF333333) : Colors.white),
+                fontSize: light ? 13 : 11.5,
+                height: 1.2,
+              ),
             ),
           ),
           if (subtitle != null)
@@ -1639,7 +1768,10 @@ class _GridTileState extends State<_GridTile> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _secondary, fontSize: 10),
+              style: TextStyle(
+                color: light ? const Color(0xFF8A8A8E) : _secondary,
+                fontSize: 10,
+              ),
             ),
         ],
       ),
@@ -1681,10 +1813,11 @@ class _ToolButton extends StatelessWidget {
 
 /// Icons / List segmented control, as in Finder's toolbar.
 class _ViewSwitch extends StatelessWidget {
-  const _ViewSwitch({required this.list, required this.onChanged});
+  const _ViewSwitch({required this.list, required this.onChanged, this.light = false});
 
   final bool list;
   final ValueChanged<bool> onChanged;
+  final bool light;
 
   @override
   Widget build(BuildContext context) {
@@ -1696,13 +1829,30 @@ class _ViewSwitch extends StatelessWidget {
           onTap: () => onChanged(value),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            width: 32,
-            height: 24,
+            width: light ? 30 : 32,
+            height: light ? 20 : 24,
             decoration: BoxDecoration(
-              color: selected ? Colors.white.withValues(alpha: 0.2) : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              color: light
+                  ? (selected ? Colors.white : Colors.transparent)
+                  : (selected ? Colors.white.withValues(alpha: 0.2) : Colors.transparent),
+              borderRadius: BorderRadius.circular(light ? 4 : 6),
+              boxShadow: light && selected
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x1A000000),
+                        blurRadius: 2,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
-            child: Icon(icon, size: 15, color: selected ? Colors.white : _secondary),
+            child: Icon(
+              icon,
+              size: light ? 14 : 15,
+              color: light
+                  ? (selected ? const Color(0xFF3A3A3C) : const Color(0xFF6E6E73))
+                  : (selected ? Colors.white : _secondary),
+            ),
           ),
         ),
       );
@@ -1711,8 +1861,8 @@ class _ViewSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(8),
+        color: light ? const Color(0xFFE9E7E8) : Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(light ? 6 : 8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1726,17 +1876,23 @@ class _ViewSwitch extends StatelessWidget {
 }
 
 class _PillButton extends StatelessWidget {
-  const _PillButton({required this.label, required this.onTap, this.destructive = false});
+  const _PillButton({
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+    this.color = Colors.white,
+  });
 
   final String label;
   final VoidCallback? onTap;
   final bool destructive;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final color = destructive ? _red : Colors.white;
+    final fg = destructive ? _red : color;
     return Material(
-      color: Colors.white.withValues(alpha: onTap == null ? 0.04 : 0.1),
+      color: fg.withValues(alpha: onTap == null ? 0.04 : 0.09),
       borderRadius: BorderRadius.circular(7),
       child: InkWell(
         borderRadius: BorderRadius.circular(7),
@@ -1746,7 +1902,7 @@ class _PillButton extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: onTap == null ? color.withValues(alpha: 0.35) : color,
+              color: onTap == null ? fg.withValues(alpha: 0.35) : fg,
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
             ),
@@ -1798,12 +1954,19 @@ class _PlacePill extends StatelessWidget {
 /// Centered icon, title and message for empty folders, the empty Trash,
 /// searches with no results and errors.
 class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.icon, required this.title, this.message, this.action});
+  const _Placeholder({
+    required this.icon,
+    required this.title,
+    this.message,
+    this.action,
+    this.light = false,
+  });
 
   final Widget icon;
   final String title;
   final String? message;
   final Widget? action;
+  final bool light;
 
   @override
   Widget build(BuildContext context) {
@@ -1820,14 +1983,22 @@ class _Placeholder extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: light ? const Color(0xFF333333) : Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (message != null) ...[
               const SizedBox(height: 6),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: _secondary, fontSize: 13.5, height: 1.35),
+                style: TextStyle(
+                  color: light ? const Color(0xFF6E6E73) : _secondary,
+                  fontSize: 13.5,
+                  height: 1.35,
+                ),
               ),
             ],
             if (action != null) ...[
