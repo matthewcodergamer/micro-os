@@ -267,14 +267,28 @@ install -d -o microos-browser -g microos-browser -m 700 "$BROWSER_HOME" "$BROWSE
 CHROMIUM_PREFS="$BROWSER_HOME/.config/chromium/Default/Preferences"
 # Chromium refuses to start when its profile lock names another computer
 # ("The profile appears to be in use by another Chromium process on another
-# computer"). A lock left by the image build, or by a browser that was killed
-# before the device hostname changed, would block the browser for good, so
-# drop a lock whose host is not this one. Same-host locks are left to
-# Chromium, which already recovers them when their process is gone.
+# computer"). A lock left by the image build, or by a browser killed before the
+# device hostname changed, would block the browser for good, so drop a lock
+# whose owner is gone. A lock whose process is still alive is always kept:
+# deleting it lets a second browser take over the profile, which is how four
+# Chromium instances ended up running at once.
 CHROMIUM_LOCK="$BROWSER_HOME/.config/chromium/SingletonLock"
 if [ -L "$CHROMIUM_LOCK" ]; then
   LOCK_TARGET="$(readlink "$CHROMIUM_LOCK" 2>/dev/null || true)"
-  if [ "${LOCK_TARGET%-*}" != "$(uname -n)" ]; then
+  LOCK_PID="${LOCK_TARGET##*-}"
+  LOCK_ALIVE=0
+  case "$LOCK_PID" in
+    ''|*[!0-9]*) ;;
+    *)
+      if kill -0 "$LOCK_PID" 2>/dev/null; then
+        LOCK_EXE="$(readlink "/proc/$LOCK_PID/exe" 2>/dev/null || true)"
+        case "$LOCK_EXE" in
+          */chromium|*/chrome) LOCK_ALIVE=1 ;;
+        esac
+      fi
+      ;;
+  esac
+  if [ "$LOCK_ALIVE" = 0 ]; then
     rm -f "$CHROMIUM_LOCK" "$BROWSER_HOME/.config/chromium/SingletonCookie" \
       "$BROWSER_HOME/.config/chromium/SingletonSocket"
   fi
@@ -360,7 +374,10 @@ BOOKMARKS
 fi
 
 # Ensure the shared X11 session has only one browser engine at a time.
-pkill -u microos-browser -f '[f]irefox' 2>/dev/null || true
+# pkill -u cannot be used here: PRoot maps the guest user to an Android UID,
+# so the name lookup never matches the real Chromium processes.
+pkill -x firefox 2>/dev/null || true
+pkill -f '/usr/lib/firefox' 2>/dev/null || true
 sleep 0.4
 # Xvfb inside PRoot has no GPU: the Android GPU driver is not reachable from
 # the guest. Forcing "GPU" rendering there (--ignore-gpu-blocklist,
@@ -402,7 +419,49 @@ MEM_KB="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
 if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 4400000 ]; then
   CHROMIUM_RENDERERS=2
 fi
-exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
+# Chromium's own single-instance handshake is unreliable here: its
+# SingletonSocket lived under Android's cache directory, which the system may
+# trim, and when the socket is unreachable the next process takes over the
+# profile and starts a second full browser. Tapping Chrome then waited for that
+# duplicate instead of reusing the open window. Reuse the running browser,
+# focus it, and stay alive for as long as it runs so the caller's session has
+# the same lifetime as a normal launch.
+EXISTING_BROWSER=""
+for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
+  [ -r "/proc/$pid/cmdline" ] || continue
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+  case "$exe" in */chromium) ;; *) continue ;; esac
+  if tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '^--type='; then
+    continue
+  fi
+  EXISTING_BROWSER="$pid"
+  break
+done
+if [ -n "$EXISTING_BROWSER" ]; then
+  echo "[microos] Chromium is already running (pid $EXISTING_BROWSER); focusing it"
+  TARGET_URL=""
+  for arg in "$@"; do
+    case "$arg" in
+      http://*|https://*|file://*|chrome://*) TARGET_URL="$arg"; break ;;
+    esac
+  done
+  if command -v xdotool >/dev/null 2>&1; then
+    if timeout 3 env DISPLAY="$DISPLAY" xdotool search --onlyvisible --class chromium windowactivate --sync >/dev/null 2>&1; then
+      if [ -n "$TARGET_URL" ]; then
+        sleep 0.3
+        timeout 3 env DISPLAY="$DISPLAY" xdotool key --clearmodifiers ctrl+l >/dev/null 2>&1 || true
+        timeout 3 env DISPLAY="$DISPLAY" xdotool type --clearmodifiers --delay 15 -- "$TARGET_URL" >/dev/null 2>&1 || true
+        timeout 3 env DISPLAY="$DISPLAY" xdotool key --clearmodifiers Return >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
+  while kill -0 "$EXISTING_BROWSER" 2>/dev/null; do sleep 2; done
+  exit 0
+fi
+
+# TMPDIR moves the singleton socket out of Android's cache directory (which
+# the system is free to trim at any time) and into the guest's /tmp.
+exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
   "${CHROMIUM_EXTRA_ARGS[@]}" \
   --no-sandbox \
   --disable-gpu-sandbox \
@@ -1042,14 +1101,55 @@ AUDIO_SOCKET=/tmp/microos-audio.sock
 AUDIO_FIFO=/tmp/microos-audio.pcm
 LOG=/tmp/.microos
 mkdir -p "$LOG" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
-for process in microos-audio microos-xbridge pulseaudio openbox Xvfb; do
+
+desktop_healthy() {
+  pgrep -x Xvfb >/dev/null 2>&1 || return 1
+  pgrep -x openbox >/dev/null 2>&1 || return 1
+  pgrep -f '^microos-xbridge .*--socket /tmp/microos-x11\.sock' >/dev/null 2>&1 || return 1
+  [ -S "$SOCKET" ] || return 1
+  xset -display "$DISPLAY" q >/dev/null 2>&1 || return 1
+}
+
+announce_ready() {
+  local size
+  size="$(xdpyinfo -display "$DISPLAY" 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
+  echo "[microos] native display $DISPLAY ready (${size:-${DESKTOP_WIDTH}x${DESKTOP_HEIGHT}} of $MAX_GEOMETRY, Openbox, socket $SOCKET, audio $AUDIO_SOCKET)"
+}
+
+# Launching a GUI app runs this script. A healthy desktop must be reused:
+# tearing it down (the old behaviour) made every launch wait for a full X
+# restart and left orphaned bridges holding the socket, so the app waited
+# forever for a screen that would never arrive. Print the same ready line the
+# app already watches for, then leave the existing session untouched.
+if desktop_healthy; then
+  announce_ready
+  exit 0
+fi
+
+# Serialise the startup path only. The lock is released once the session is
+# ready, so a crashed supervisor never blocks the next launch.
+exec 9>"$LOG/desktop.lock"
+if ! flock -w 60 9; then
+  echo "[microos] ERROR: another desktop launch is still starting" >&2
+  exit 1
+fi
+if desktop_healthy; then
+  announce_ready
+  exit 0
+fi
+
+# Only a broken session reaches this point. Remove every piece of it, including
+# bridges orphaned by an earlier crash that would otherwise keep the socket.
+for process in microos-audio microos-xbridge pulseaudio openbox pcmanfm Xvfb; do
   pkill -9 -x "$process" 2>/dev/null || true
 done
 # Chromium/Firefox keep separate processes and a singleton profile lock. Kill
 # them with the old X server so a restarted desktop always gets a fresh window.
-pkill -9 -u microos-browser -f 'chromium|firefox' 2>/dev/null || true
+pkill -9 -f 'user-data-dir=/home/microos-browser' 2>/dev/null || true
+pkill -9 -x firefox 2>/dev/null || true
 sleep 0.5
 rm -f "$SOCKET" "$AUDIO_SOCKET" "$AUDIO_FIFO" /tmp/microos-pulse.sock
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 
 # Audio comes up first: the bridge creates the FIFO, then PulseAudio opens its
 # pipe sink. This order prevents the sink from blocking on a missing reader.
@@ -1151,9 +1251,36 @@ if [ ! -S "$SOCKET" ] || ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   cat "$LOG/xbridge.log" >&2 || true
   exit 1
 fi
-if ! pgrep -u microos-browser -f 'chromium|firefox' >/dev/null 2>&1; then /usr/local/bin/start-browser.sh --new-window chrome://newtab/ >"$LOG/chromium.log" 2>&1 & fi
-echo "[microos] native display $DISPLAY ready (${DESKTOP_WIDTH}x${DESKTOP_HEIGHT} of $MAX_GEOMETRY, Openbox, socket $SOCKET, audio $AUDIO_SOCKET)"
-while kill -0 "$XVFB_PID" 2>/dev/null && kill -0 "$BRIDGE_PID" 2>/dev/null && kill -0 "$OPENBOX_PID" 2>/dev/null; do sleep 2; done
+
+# The session is ready: let a concurrent launch reuse it instead of waiting.
+flock -u 9
+exec 9>&-
+
+# Opening the browser is opt-in. Doing it on every desktop start spawned a
+# fresh Chromium after each restart, and the duplicates ate the phone's RAM.
+if [ "${MICROOS_AUTOSTART_CHROME:-0}" = "1" ] && ! pgrep -f 'user-data-dir=/home/microos-browser' >/dev/null 2>&1; then
+  /usr/local/bin/start-browser.sh --new-window chrome://newtab/ >"$LOG/chromium.log" 2>&1 &
+fi
+announce_ready
+while :; do
+  if ! kill -0 "$XVFB_PID" 2>/dev/null || ! kill -0 "$OPENBOX_PID" 2>/dev/null; then
+    break
+  fi
+  # A dead bridge alone loses the app's screen; restart it without destroying
+  # the X server and every window that is already open.
+  if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+    echo "[microos] WARN: bridge exited; restarting it" >&2
+    rm -f "$SOCKET"
+    microos-xbridge --display "$DISPLAY" --socket "$SOCKET" \
+      --resize-helper /usr/local/bin/microos-resize >>"$LOG/xbridge.log" 2>&1 &
+    BRIDGE_PID=$!
+    for _ in $(seq 1 80); do
+      [ -S "$SOCKET" ] && kill -0 "$BRIDGE_PID" 2>/dev/null && break
+      sleep 0.25
+    done
+  fi
+  sleep 2
+done
 echo "[microos] ERROR: native X11 process exited; inspect $LOG/*.log" >&2
 exit 1
 EOF
@@ -1167,7 +1294,10 @@ pkill -x pulseaudio 2>/dev/null || true
 pkill -x microos-xbridge 2>/dev/null || true
 pkill -x openbox 2>/dev/null || true
 pkill -x Xvfb 2>/dev/null || true
+pkill -9 -f 'user-data-dir=/home/microos-browser' 2>/dev/null || true
+pkill -9 -x firefox 2>/dev/null || true
 rm -f /tmp/microos-x11.sock /tmp/microos-audio.sock /tmp/microos-audio.pcm /tmp/microos-pulse.sock
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 echo "[microos] display and audio stopped"
 EOF
 chmod 755 /root/.microos/stop-gui.sh

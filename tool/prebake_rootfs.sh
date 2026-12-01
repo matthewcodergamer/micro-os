@@ -424,7 +424,7 @@ PYBRIDGE
     # names this build container, and Chromium would refuse to start on the
     # phone with "profile in use on another computer").
     rm -f /home/microos-browser/.config/chromium/Singleton*
-    printf "19\n" > /root/.microos/image-version
+    printf "20\n" > /root/.microos/image-version
     touch /root/.microos/ready
     echo "==> Pre-baked guest ready"
   '

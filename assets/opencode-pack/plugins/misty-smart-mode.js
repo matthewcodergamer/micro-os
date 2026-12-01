@@ -190,19 +190,25 @@ function screenshotFiles(text, directory) {
 function resultParts(result) {
   const texts = []
   const images = []
-  if (typeof result?.output === "string") texts.push(result.output)
-  // MCP tools (Playwright) return the raw MCP content array.
-  for (const part of Array.isArray(result?.content) ? result.content : []) {
-    if (part?.type === "text" && typeof part.text === "string") texts.push(part.text)
-    if (part?.type === "image" && typeof part.data === "string") {
-      images.push({ mime: String(part.mimeType || "image/png"), data: part.data })
-    }
+  const addText = (value) => {
+    if (typeof value === "string" && value) texts.push(value)
   }
-  // Built-in tools attach images as data: URLs.
-  for (const part of Array.isArray(result?.attachments) ? result.attachments : []) {
-    const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(typeof part?.url === "string" ? part.url : "")
+  const addImage = (part) => {
+    const mime = String(part?.mimeType ?? part?.mime ?? part?.mediaType ?? "image/png")
+    if (typeof part?.data === "string" && /^image\//.test(mime)) images.push({ mime, data: part.data })
+    const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(String(part?.url ?? part?.uri ?? ""))
     if (match) images.push({ mime: match[1], data: match[2] })
   }
+  addText(result)
+  addText(result?.output)
+  addText(typeof result?.content === "string" ? result.content : "")
+  // MCP tools (Playwright) return the raw MCP content array.
+  for (const part of Array.isArray(result?.content) ? result.content : []) {
+    if (part?.type === "text") addText(part.text)
+    if (part?.type === "image" || part?.type === "file") addImage(part)
+  }
+  // Built-in tools attach images as data: URLs.
+  for (const part of Array.isArray(result?.attachments) ? result.attachments : []) addImage(part)
   return { text: texts.join("\n"), images }
 }
 
@@ -226,66 +232,90 @@ function show(files, source) {
   })
 }
 
-export const MistySmartMode = async (input) => {
-  const directory = input?.directory || process.cwd()
-  const root = input?.worktree && input.worktree !== "/" ? input.worktree : directory
-  const shown = new Set()
-  const texts = new Map() // messageID -> latest text of an assistant message
-  const roles = new Map() // messageID -> role
-  const sessionOf = new Map() // messageID -> sessionID
-  const routes = new Map() // sessionID -> routing note for its latest request
-  return {
-    "experimental.chat.system.transform": async (call, output) => {
+export default {
+  id: "misty.smart-mode",
+  async setup(ctx) {
+    const directory = ctx?.location?.directory || process.cwd()
+    const root = ctx?.location?.worktree && ctx.location.worktree !== "/" ? ctx.location.worktree : directory
+    const shown = new Set()
+    const texts = new Map() // messageID -> latest text of an assistant message
+    const roles = new Map() // messageID -> role
+    const sessionOf = new Map() // messageID -> sessionID
+    const routes = new Map() // sessionID -> routing note for its latest request
+
+    // Tells the misty MCP tools which project this session is in.
+    try {
+      mkdirSync(GLOBAL_DIR, { recursive: true })
+      writeFileSync(join(GLOBAL_DIR, "last-project"), root)
+    } catch {}
+
+    await ctx.session.hook("context", (event) => {
       try {
-        if (!call?.sessionID || !Array.isArray(output?.system)) return
-        // Tells the misty MCP tools which project this session is in.
-        mkdirSync(GLOBAL_DIR, { recursive: true })
-        writeFileSync(join(GLOBAL_DIR, "last-project"), root)
         const block = memoryBlock(root)
-        if (block) output.system.push(block)
-        const note = routes.get(call.sessionID)
-        if (note) output.system.push(note)
+        if (block) event.system.push({ type: "text", text: block })
+        const note = routes.get(event.sessionID)
+        if (note) event.system.push({ type: "text", text: note })
       } catch {
         // Memory is a bonus; never block a request.
       }
-    },
-    "chat.message": async (call, output) => {
+    })
+
+    await ctx.session.hook("compaction", (event) => {
       try {
-        const parts = output?.parts ?? []
-        const text = parts
-          .filter((part) => part?.type === "text" && !part.synthetic && typeof part.text === "string")
-          .map((part) => part.text)
-          .join("\n")
-        const images = parts.filter((part) => part?.type === "file" && /^image\//.test(String(part.mime || ""))).length
-        if (call?.sessionID && (text.trim() || images)) routes.set(call.sessionID, routeNote(text, images))
+        event.system.push({ type: "text", text: COMPACTION_NOTE })
+      } catch {
+        // Keep the default compaction if anything goes wrong.
+      }
+    })
+
+    await ctx.session.hook("prompt", (event) => {
+      try {
+        const text = String(event?.prompt?.text ?? "")
+        const files = Array.isArray(event?.prompt?.files) ? event.prompt.files : []
+        const images = files.filter(
+          (file) =>
+            /^image\//.test(String(file?.mime ?? file?.mediaType ?? "")) ||
+            /^data:image\//.test(String(file?.uri ?? file?.url ?? "")),
+        ).length
+        if (event?.sessionID && (text.trim() || images)) routes.set(event.sessionID, routeNote(text, images))
         if (text.trim()) logHistory(root, "user", text)
       } catch {}
-    },
-    event: async ({ event }) => {
+    })
+
+    const controller = new AbortController()
+    void (async () => {
       try {
-        const props = event?.properties ?? {}
-        if (event?.type === "message.updated" && props.info?.id) {
-          roles.set(props.info.id, props.info.role)
-          sessionOf.set(props.info.id, props.info.sessionID)
-        } else if (event?.type === "message.part.updated" && props.part?.type === "text" && props.part.messageID) {
-          texts.set(props.part.messageID, props.part.text ?? "")
-          if (props.part.sessionID) sessionOf.set(props.part.messageID, props.part.sessionID)
-        } else if (event?.type === "session.idle" && props.sessionID) {
-          let last = ""
-          for (const [id, text] of texts) {
-            if (sessionOf.get(id) === props.sessionID && roles.get(id) !== "user" && text.trim()) last = text
+        for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
+          const data = event?.data ?? event?.properties ?? {}
+          if (event?.type === "message.updated" && data.info?.id) {
+            roles.set(data.info.id, data.info.role)
+            sessionOf.set(data.info.id, data.info.sessionID ?? data.sessionID)
+          } else if (event?.type === "message.part.updated" && data.part?.type === "text" && data.part.messageID) {
+            texts.set(data.part.messageID, data.part.text ?? "")
+            if (data.part.sessionID) sessionOf.set(data.part.messageID, data.part.sessionID)
+            else if (data.sessionID) sessionOf.set(data.part.messageID, data.sessionID)
+          } else if (event?.type === "session.idle" && (data.sessionID ?? data.sessionId)) {
+            const sessionID = data.sessionID ?? data.sessionId
+            let last = ""
+            for (const [id, text] of texts) {
+              if (sessionOf.get(id) === sessionID && roles.get(id) !== "user" && text.trim()) last = text
+            }
+            for (const [id] of texts) if (sessionOf.get(id) === sessionID) texts.delete(id)
+            if (last) logHistory(root, "agent", last)
           }
-          for (const [id] of texts) if (sessionOf.get(id) === props.sessionID) texts.delete(id)
-          if (last) logHistory(root, "agent", last)
         }
-      } catch {}
-    },
-    "tool.execute.after": async (call, result) => {
+      } catch {
+        // The subscription ends when the plugin unloads.
+      }
+    })()
+
+    await ctx.tool.hook("execute.after", async (event) => {
       try {
-        if (!/screenshot/i.test(String(call?.tool ?? ""))) return
-        const { text, images } = resultParts(result)
+        if (!/screenshot/i.test(String(event?.tool ?? ""))) return
+        if (event?.status && event.status !== "completed") return
+        const { text, images } = resultParts(event?.result)
         let files = screenshotFiles(text, directory)
-        if (files.length === 0) files = writeImages(images, call?.callID)
+        if (files.length === 0) files = writeImages(images, event?.callID ?? event?.id)
         files = files.filter((file) => !shown.has(file))
         if (files.length === 0) return
         for (const file of files) shown.add(file)
@@ -293,13 +323,8 @@ export const MistySmartMode = async (input) => {
       } catch {
         // Showing a screenshot must never break the tool call.
       }
-    },
-    "experimental.session.compacting": async (_session, output) => {
-      try {
-        if (Array.isArray(output?.context)) output.context.push(COMPACTION_NOTE)
-      } catch {
-        // Keep the default compaction if anything goes wrong.
-      }
-    },
-  }
+    })
+
+    return () => controller.abort()
+  },
 }
