@@ -14,6 +14,7 @@ import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
+import '../services/display_brightness.dart';
 import '../services/image_clipboard.dart';
 import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
@@ -685,6 +686,20 @@ class _DesktopScreenState extends State<DesktopScreen>
                           : const SizedBox.expand(key: ValueKey('desktop-ready')),
                 ),
               ),
+            ),
+            // Control Center's Display slider. A black layer over the shell is
+            // the closest a Flutter view can get to the panel backlight; it
+            // never reaches full black and never swallows touches.
+            ValueListenableBuilder<double>(
+              valueListenable: DisplayBrightness.level,
+              builder: (context, level, _) {
+                if (level >= 0.999) return const SizedBox.shrink();
+                return IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 1 - level),
+                  ),
+                );
+              },
             ),
           ],
           ),

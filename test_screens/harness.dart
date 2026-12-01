@@ -91,6 +91,15 @@ class DeviceProfile {
     bottomGesture: 14,
   );
 
+  /// Same pixel box as the iPadOS Control Center reference
+  /// (`pasted-2026-12-01-141603.png`, 948×1348) so tiles can be compared 1:1.
+  static const reference = DeviceProfile(
+    name: 'reference',
+    size: Size(948, 1348),
+    pixelRatio: 1,
+    topInset: 11,
+  );
+
   void apply(WidgetTester tester) {
     tester.view.devicePixelRatio = pixelRatio;
     tester.view.physicalSize = size * pixelRatio;

@@ -1,0 +1,45 @@
+name: UI reference
+
+# One screenshot at the reference resolution, for the visual match loop.
+# The full UI preview runs every scene and does not fit a short timeout.
+
+on:
+  push:
+    branches: ["ui/**", "reference/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          architecture: x64
+          cache: true
+
+      - name: Fetch fonts
+        run: bash tool/fetch_fonts.sh
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Reference screenshot
+        run: |
+          mkdir -p build/screenshots
+          flutter test test_screens/control_center_reference_test.dart --reporter expanded
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-reference
+          path: build/screenshots/
+          if-no-files-found: warn

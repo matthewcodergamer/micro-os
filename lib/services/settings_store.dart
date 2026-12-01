@@ -36,6 +36,8 @@ class SettingsStore extends ChangeNotifier {
   static const _kDockRemoved = 'dock.removed';
   static const _kDockAdded = 'dock.added';
   static const _kHomeHidden = 'home.hidden';
+  static const _kCcBattery = 'control_center.battery';
+  static const _kCcMemory = 'control_center.memory';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -83,6 +85,10 @@ class SettingsStore extends ChangeNotifier {
   /// Apps dragged off the phone home screen (still in Launchpad / search).
   Set<String> homeHidden = <String>{};
 
+  /// Control Center modules the user kept in `Edit Controls`.
+  bool ccBattery = true;
+  bool ccMemory = true;
+
   bool get hasPassword =>
       loginPasswordStorageUnavailable ||
       (loginPassword != null && loginPassword!.isNotEmpty);
@@ -126,6 +132,8 @@ class SettingsStore extends ChangeNotifier {
     dockRemoved = (prefs.getStringList(_kDockRemoved) ?? const <String>[]).toSet();
     dockAdded = prefs.getStringList(_kDockAdded) ?? <String>[];
     homeHidden = (prefs.getStringList(_kHomeHidden) ?? const <String>[]).toSet();
+    ccBattery = prefs.getBool(_kCcBattery) ?? true;
+    ccMemory = prefs.getBool(_kCcMemory) ?? true;
 
     // Migrate older installations that kept the password in plain preferences.
     final legacyPassword = prefs.getString(_kLoginPassword);
@@ -329,6 +337,22 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kCursorMode, value);
+  }
+
+  Future<void> setCcBattery(bool value) async {
+    if (ccBattery == value) return;
+    ccBattery = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCcBattery, value);
+  }
+
+  Future<void> setCcMemory(bool value) async {
+    if (ccMemory == value) return;
+    ccMemory = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCcMemory, value);
   }
 
   Future<void> setLinuxDisplayScale(double value) async {
