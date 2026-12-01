@@ -22,6 +22,20 @@ def read_tree(base):
     return dict(sorted(files.items()))
 
 
+def pack(data):
+    """gzip + base64 with every header byte pinned.
+
+    mtime=0 already fixes the timestamp, but zlib also writes the build
+    platform's OS code into byte 9 (Unix on CI, unknown on Python 3.11), so the
+    same task packed on two machines produced different files and --check
+    failed with no task changed. Pin the OS byte to unknown (255).
+    """
+    raw = bytearray(gzip.compress(data, mtime=0))
+    if len(raw) > 9:
+        raw[9] = 255
+    return base64.b64encode(bytes(raw)).decode()
+
+
 def build():
     tasks = []
     for task_id in sorted(os.listdir(TASKS)):
@@ -32,8 +46,7 @@ def build():
             "id": meta["id"], "title": meta["title"], "category": meta["category"],
             "prompt": meta["prompt"], "timeout": meta["timeout"],
             "repo": read_tree(os.path.join(base, "repo")),
-            # mtime=0 keeps the output identical between builds.
-            "hidden": base64.b64encode(gzip.compress(hidden, mtime=0)).decode(),
+            "hidden": pack(hidden),
         })
     return json.dumps({"version": 1, "tasks": tasks}, indent=1, sort_keys=False) + "\n"
 
