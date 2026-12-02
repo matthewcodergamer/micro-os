@@ -38,6 +38,10 @@ class SettingsStore extends ChangeNotifier {
   static const _kHomeHidden = 'home.hidden';
   static const _kCcBattery = 'control_center.battery';
   static const _kCcMemory = 'control_center.memory';
+  static const _kPermissionsOnboarded = 'permissions.onboarded';
+  static const _kPermissionsPromptedAt = 'permissions.prompted_at';
+  static const _kPermissionsPromptCount = 'permissions.prompt_count';
+  static const _kVpnWireGuardTunnel = 'vpn.wireguard_tunnel';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -89,6 +93,16 @@ class SettingsStore extends ChangeNotifier {
   bool ccBattery = true;
   bool ccMemory = true;
 
+  /// The first-run Android permission setup has been shown and dismissed.
+  bool permissionsOnboarded = false;
+
+  /// When Misty OS last asked for a missing permission again.
+  DateTime? permissionsPromptedAt;
+  int permissionsPromptCount = 0;
+
+  /// Named WireGuard tunnel the Control Center VPN tile can switch.
+  String vpnWireGuardTunnel = '';
+
   bool get hasPassword =>
       loginPasswordStorageUnavailable ||
       (loginPassword != null && loginPassword!.isNotEmpty);
@@ -134,6 +148,11 @@ class SettingsStore extends ChangeNotifier {
     homeHidden = (prefs.getStringList(_kHomeHidden) ?? const <String>[]).toSet();
     ccBattery = prefs.getBool(_kCcBattery) ?? true;
     ccMemory = prefs.getBool(_kCcMemory) ?? true;
+    permissionsOnboarded = prefs.getBool(_kPermissionsOnboarded) ?? false;
+    permissionsPromptedAt =
+        DateTime.tryParse(prefs.getString(_kPermissionsPromptedAt) ?? '');
+    permissionsPromptCount = prefs.getInt(_kPermissionsPromptCount) ?? 0;
+    vpnWireGuardTunnel = prefs.getString(_kVpnWireGuardTunnel) ?? '';
 
     // Migrate older installations that kept the password in plain preferences.
     final legacyPassword = prefs.getString(_kLoginPassword);
@@ -408,6 +427,50 @@ class SettingsStore extends ChangeNotifier {
     if (shellMode == ShellMode.desktop && cursorMode) return Experience.desktop;
     if (shellMode == ShellMode.mobile && !cursorMode) return Experience.mobile;
     return null;
+  }
+
+  /// Stores that the Android permission setup has been shown, and starts the
+  /// clock for the occasional reminder if something was left denied.
+  Future<void> completePermissionsOnboarding() async {
+    permissionsOnboarded = true;
+    permissionsPromptedAt = DateTime.now();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kPermissionsOnboarded, true);
+    await prefs.setString(
+      _kPermissionsPromptedAt,
+      permissionsPromptedAt!.toIso8601String(),
+    );
+  }
+
+  /// Reminders are occasional: no more than once a week, and never before the
+  /// first setup has been dismissed.
+  bool permissionsReminderDue({DateTime? now}) {
+    if (!permissionsOnboarded) return false;
+    final last = permissionsPromptedAt;
+    if (last == null) return true;
+    return (now ?? DateTime.now()).difference(last).inDays >= 7;
+  }
+
+  Future<void> notePermissionsPrompt() async {
+    permissionsPromptedAt = DateTime.now();
+    permissionsPromptCount++;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kPermissionsPromptedAt,
+      permissionsPromptedAt!.toIso8601String(),
+    );
+    await prefs.setInt(_kPermissionsPromptCount, permissionsPromptCount);
+  }
+
+  Future<void> setVpnWireGuardTunnel(String value) async {
+    final next = value.trim();
+    if (vpnWireGuardTunnel == next) return;
+    vpnWireGuardTunnel = next;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kVpnWireGuardTunnel, next);
   }
 
   Future<void> markInstalled() async {

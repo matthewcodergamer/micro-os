@@ -102,6 +102,7 @@ class Dock extends StatefulWidget {
             AppId.claude,
             AppId.desktop,
             AppId.notes,
+            AppId.torrents,
             AppId.settings,
           ]
         : const <AppId>[

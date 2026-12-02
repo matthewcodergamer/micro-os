@@ -10,6 +10,7 @@ import '../../core/shell_mode.dart';
 import '../../core/terminal_profiles.dart';
 import '../../services/github_auth.dart';
 import '../../services/linux_runtime.dart';
+import '../../services/permissions_service.dart';
 import '../../services/opencode_pack.dart';
 import '../../services/performance_monitor.dart';
 import '../../services/settings_store.dart';
@@ -1245,7 +1246,9 @@ class _LinuxPage extends StatelessWidget {
   final LinuxRuntime runtime;
 
   Future<void> _requestStorage(BuildContext context) async {
-    final status = await Permission.manageExternalStorage.request();
+    final permissions = PermissionsService.instance;
+    await permissions.load();
+    final status = await permissions.request(SetupAccess.files);
     if (!context.mounted) return;
     if (!status.isGranted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1256,7 +1259,9 @@ class _LinuxPage extends StatelessWidget {
           ),
         ),
       );
-      if (status.isPermanentlyDenied) await openAppSettings();
+      if (status.isPermanentlyDenied) {
+        await permissions.openSettings(SetupAccess.files);
+      }
     } else {
       ScaffoldMessenger.of(
         context,

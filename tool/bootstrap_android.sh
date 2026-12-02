@@ -32,6 +32,15 @@ install -m 644 \
 install -m 644 \
   tool/android-src/com/matthewcodergamer/micro_os/MicroOSAudio.java \
   "$X11_VIEW_DIR/MicroOSAudio.java"
+install -m 644 \
+  tool/android-src/com/matthewcodergamer/micro_os/MicroOSBluetooth.java \
+  "$X11_VIEW_DIR/MicroOSBluetooth.java"
+install -m 644 \
+  tool/android-src/com/matthewcodergamer/micro_os/MicroOSImport.java \
+  "$X11_VIEW_DIR/MicroOSImport.java"
+install -m 644 \
+  tool/android-src/com/matthewcodergamer/micro_os/MicroOSVpn.java \
+  "$X11_VIEW_DIR/MicroOSVpn.java"
 
 # ---- Stream large bundled assets through Android AssetManager ---------------
 # Flutter's rootBundle.load() materializes a whole asset in Dart memory. The
@@ -63,6 +72,9 @@ class MainActivity : FlutterActivity() {
     private val assetCopyExecutor = Executors.newSingleThreadExecutor()
     private val clipboardExecutor = Executors.newSingleThreadExecutor()
     private var audio: MicroOSAudio? = null
+    private var bluetooth: MicroOSBluetooth? = null
+    private var importer: MicroOSImport? = null
+    private var vpn: MicroOSVpn? = null
 
     /**
      * The picture on the Android clipboard, if any. Apps put images there as a
@@ -94,6 +106,10 @@ class MainActivity : FlutterActivity() {
             MicroOSX11View.Factory(flutterEngine.dartExecutor.binaryMessenger),
         )
         audio = MicroOSAudio(flutterEngine.dartExecutor.binaryMessenger)
+        bluetooth = MicroOSBluetooth(this, flutterEngine.dartExecutor.binaryMessenger)
+        bluetooth?.start()
+        importer = MicroOSImport(this, flutterEngine.dartExecutor.binaryMessenger)
+        vpn = MicroOSVpn(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "microos/rootfs")
             .setMethodCallHandler { call, result ->
                 if (call.method == "assetRange") {
@@ -274,9 +290,22 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        // The Android document picker owns its own request codes. Everything
+        // else goes back to Flutter's plugin registry.
+        if (importer?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
         audio?.dispose()
         audio = null
+        bluetooth?.dispose()
+        bluetooth = null
+        importer?.dispose()
+        importer = null
+        vpn?.dispose()
+        vpn = null
         assetCopyExecutor.shutdown()
         clipboardExecutor.shutdown()
         super.onDestroy()
@@ -383,11 +412,43 @@ permissions = """    <uses-permission android:name="android.permission.INTERNET"
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="com.wireguard.android.permission.CONTROL_TUNNELS"/>
 """
 if "MANAGE_EXTERNAL_STORAGE" not in xml:
     xml = re.sub(r"(<manifest[^>]*>)", r"\1\n" + permissions, xml, count=1)
+
+# Control Center's Bluetooth tile talks to the real radio (state + enable
+# dialog). Android 12+ needs the runtime BLUETOOTH_CONNECT permission.
+if "BLUETOOTH_CONNECT" not in xml:
+    bluetooth = """    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+"""
+    xml = re.sub(r"(<manifest[^>]*>)", r"\1\n" + bluetooth, xml, count=1)
+
+# VPN apps are invisible to queryIntentServices without package visibility.
+# The queries also let the Control Center list every installed VpnService.
+if "<queries>" not in xml:
+    queries = """    <queries>
+        <intent>
+            <action android:name="android.net.VpnService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <package android:name="com.wireguard.android"/>
+        <package android:name="ch.protonvpn.android"/>
+        <package android:name="net.openvpn.openvpn"/>
+        <package android:name="com.tailscale.ipn"/>
+    </queries>
+"""
+    xml = re.sub(r"(<manifest[^>]*>)", r"\1\n" + queries, xml, count=1)
 
 # Keep the native session service in every generated Android project.
 if "MicroOSSessionService" not in xml:
@@ -443,7 +504,16 @@ else:
 if "usesCleartextTraffic" not in xml:
     xml = xml.replace(
         "<application",
-        '<application\n        android:usesCleartextTraffic="true"\n        android:largeHeap="true"',
+        '<application\n        android:usesCleartextTraffic="true"\n        android:largeHeap="true"\n        android:requestLegacyExternalStorage="true"',
+        1,
+    )
+
+# Legacy storage access is what lets the guest and Finder read shared storage
+# with targetSdk 28. Keep it even when an older manifest already has cleartext.
+if "requestLegacyExternalStorage" not in xml:
+    xml = xml.replace(
+        "<application",
+        '<application\n        android:requestLegacyExternalStorage="true"',
         1,
     )
 

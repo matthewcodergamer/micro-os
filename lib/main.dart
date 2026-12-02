@@ -12,11 +12,13 @@ import 'core/misty_binding.dart';
 import 'core/theme.dart';
 import 'services/github_auth.dart';
 import 'services/linux_runtime.dart';
+import 'services/permissions_service.dart';
 import 'services/settings_store.dart';
 import 'services/system_stats.dart';
 import 'state/desktop_state.dart';
 import 'ui/desktop_cursor_overlay.dart';
 import 'ui/desktop_screen.dart';
+import 'ui/permissions_onboarding.dart';
 
 bool _appStarted = false;
 
@@ -332,8 +334,111 @@ class _MistyOSAppState extends State<MistyOSApp> {
             ),
           );
         },
-        home: const DesktopScreen(),
+        home: _PermissionGate(
+          settings: widget.settings,
+          child: const DesktopScreen(),
+        ),
       ),
     );
+  }
+}
+
+/// First-run Android permission setup, then a once-a-week reminder if the
+/// important file access was left off. The desktop is built only after setup is
+/// dismissed, so no Linux install runs behind the permission dialogs.
+class _PermissionGate extends StatefulWidget {
+  const _PermissionGate({required this.settings, required this.child});
+
+  final SettingsStore settings;
+  final Widget child;
+
+  @override
+  State<_PermissionGate> createState() => _PermissionGateState();
+}
+
+class _PermissionGateState extends State<_PermissionGate> {
+  final PermissionsService _permissions = PermissionsService.instance;
+  late bool _setup;
+  bool _checkedReminder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _setup = Platform.isAndroid && !widget.settings.permissionsOnboarded;
+    if (Platform.isAndroid) unawaited(_prepare());
+  }
+
+  Future<void> _prepare() async {
+    await _permissions.load();
+    if (!mounted) return;
+    if (_setup) {
+      setState(() {});
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRemind());
+  }
+
+  Future<void> _finishSetup() async {
+    await widget.settings.completePermissionsOnboarding();
+    if (!mounted) return;
+    setState(() => _setup = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRemind());
+  }
+
+  Future<void> _maybeRemind() async {
+    if (_checkedReminder || !mounted || _setup) return;
+    _checkedReminder = true;
+    if (!Platform.isAndroid) return;
+    // The experience chooser is the first screen after setup. A permission
+    // dialog on top of it would be two decisions at once.
+    if (!widget.settings.experienceChosen) return;
+    if (!widget.settings.permissionsReminderDue()) return;
+
+    await _permissions.refresh();
+    if (!mounted || _permissions.isGranted(SetupAccess.files)) return;
+
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF23262C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Let Finder see your files?',
+          style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        content: const Text(
+          'Misty OS still does not have file access, so Phone, Downloads and '
+          'shared folders can look empty. Android will open its “All files '
+          'access” screen; turn it on for Misty OS.',
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not Now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    await widget.settings.notePermissionsPrompt();
+    if (openSettings == true) {
+      await _permissions.request(SetupAccess.files);
+      await _permissions.refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_setup) {
+      return PermissionsOnboarding(
+        service: _permissions,
+        onDone: _finishSetup,
+      );
+    }
+    return widget.child;
   }
 }

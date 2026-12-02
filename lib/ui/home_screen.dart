@@ -530,6 +530,7 @@ const _homeApps = <AppId>[
   AppId.codex,
   AppId.gemini,
   AppId.notes,
+  AppId.torrents,
   AppId.calculator,
   AppId.settings,
   AppId.desktop,

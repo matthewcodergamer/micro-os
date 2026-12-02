@@ -22,6 +22,30 @@ class FileOps {
   /// Bumped after every change, so Finder and the Dock's Trash can refresh.
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
+  /// Bumped when the Finder clipboard changes (copy/cut/paste).
+  static final ValueNotifier<int> clipboardRevision = ValueNotifier<int>(0);
+
+  static List<String> _clipboard = const <String>[];
+  static bool _clipboardCut = false;
+
+  static List<String> get clipboard => _clipboard;
+  static bool get clipboardIsCut => _clipboardCut;
+  static bool get clipboardHasFiles => _clipboard.isNotEmpty;
+
+  static void putOnClipboard(List<String> paths, {required bool cut}) {
+    _clipboard = List<String>.unmodifiable(paths);
+    _clipboardCut = cut;
+    clipboardRevision.value++;
+  }
+
+  static void clearClipboard() {
+    if (_clipboard.isEmpty) return;
+    _clipboard = const <String>[];
+    _clipboardCut = false;
+    clipboardRevision.value++;
+  }
+
+
   static Future<void> _run(LinuxRuntime runtime, String script, List<String> args) async {
     final pty = runtime.startShell(
       argv: <String>['/bin/bash', '-lc', script, 'microos-files', ...args],
@@ -29,7 +53,7 @@ class FileOps {
     final output = BytesBuilder(copy: false);
     final subscription = pty.output.listen(output.add);
     try {
-      final code = await pty.exitCode.timeout(const Duration(seconds: 60));
+      final code = await pty.exitCode.timeout(const Duration(minutes: 10));
       final message = utf8.decode(output.takeBytes(), allowMalformed: true).trim();
       if (code != 0) {
         throw StateError(message.isEmpty ? 'The file operation failed.' : message);
@@ -85,6 +109,59 @@ for src in "$@"; do
   mv -- "$src" "$dest/$target"
 done
 ''', <String>[folder, ...sources]);
+  }
+
+  /// Copies [paths] into [folder], renaming ("name (2)") instead of replacing.
+  static Future<void> copyInto(LinuxRuntime runtime, List<String> paths, String folder) {
+    final sources = paths.where((p) => p != folder && !folder.startsWith('$p/')).toList();
+    if (sources.isEmpty) return Future<void>.value();
+    return _run(runtime, r'''
+set -e
+dest="$1"; shift
+[ -d "$dest" ] || { echo "Not a folder: $dest" >&2; exit 1; }
+for src in "$@"; do
+  [ -e "$src" ] || [ -L "$src" ] || continue
+  name="$(basename -- "$src")"
+  target="$name"
+  n=2
+  while [ -e "$dest/$target" ] || [ -L "$dest/$target" ]; do
+    base="${name%.*}"; ext="${name##*.}"
+    if [ "$base" != "$name" ] && [ -n "$base" ]; then target="$base ($n).$ext"; else target="$name ($n)"; fi
+    n=$((n + 1))
+  done
+  cp -a -- "$src" "$dest/$target"
+done
+''', <String>[folder, ...sources]);
+  }
+
+  /// Duplicates files or folders next to themselves, Finder-style.
+  static Future<void> duplicate(LinuxRuntime runtime, List<String> paths) {
+    if (paths.isEmpty) return Future<void>.value();
+    return _run(runtime, r'''
+set -e
+for src in "$@"; do
+  [ -e "$src" ] || [ -L "$src" ] || continue
+  dir="$(dirname -- "$src")"
+  name="$(basename -- "$src")"
+  base="${name%.*}"; ext="${name##*.}"
+  if [ "$base" != "$name" ] && [ -n "$base" ]; then stem="$base copy"; suffix=".$ext"; else stem="$name copy"; suffix=""; fi
+  target="$dir/$stem$suffix"
+  n=2
+  while [ -e "$target" ] || [ -L "$target" ]; do target="$dir/$stem $n$suffix"; n=$((n + 1)); done
+  cp -a -- "$src" "$target"
+done
+''', paths);
+  }
+
+  /// Creates an empty file, refusing to replace one that exists.
+  static Future<void> createFile(LinuxRuntime runtime, String path) {
+    return _run(runtime, r'''
+if [ -e "$1" ] || [ -L "$1" ]; then
+  echo "A file with that name already exists." >&2
+  exit 1
+fi
+: > "$1"
+''', <String>[path]);
   }
 
   /// Puts trashed items (names inside the Trash) back where they were

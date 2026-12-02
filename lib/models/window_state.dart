@@ -20,6 +20,7 @@ enum AppId {
   settings,
   calculator,
   notes,
+  torrents,
 }
 
 /// Apps that render a real, working surface today.
@@ -40,6 +41,7 @@ extension AppIdInfo on AppId {
         AppId.settings => 'System Settings',
         AppId.calculator => 'Calculator',
         AppId.notes => 'Notes',
+        AppId.torrents => 'Torrents',
       };
 
   /// Short name used under Dock and home-screen icons.
@@ -63,6 +65,7 @@ extension AppIdInfo on AppId {
         AppId.settings => 'Preferences',
         AppId.calculator => 'Quick maths',
         AppId.notes => 'Notes saved in ~/Notes',
+        AppId.torrents => 'qBittorrent downloads',
       };
 
   /// Sensible default window size on a tablet-sized screen.
@@ -79,6 +82,7 @@ extension AppIdInfo on AppId {
         AppId.settings => const Size(760, 540),
         AppId.calculator => const Size(300, 440),
         AppId.notes => const Size(680, 460),
+        AppId.torrents => const Size(860, 560),
       };
 }
 

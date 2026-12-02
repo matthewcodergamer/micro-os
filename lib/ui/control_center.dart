@@ -1,14 +1,19 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../core/macos_design.dart';
 import '../core/shell_mode.dart';
+import '../services/bluetooth_state.dart';
 import '../services/desktop_audio.dart';
 import '../services/display_brightness.dart';
 import '../services/linux_runtime.dart';
 import '../services/settings_store.dart';
 import '../services/system_stats.dart';
+import '../services/vpn_state.dart';
 import 'glass.dart';
 
 /// iOS 18-style Control Center.
@@ -54,6 +59,51 @@ class ControlCenterOverlay extends StatefulWidget {
 class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
   late double _brightness = DisplayBrightness.value;
   late double _sound = DesktopAudio.volume;
+
+  @override
+  void initState() {
+    super.initState();
+    BluetoothState.instance.addListener(_onBluetoothChanged);
+    BluetoothState.instance.init();
+    VpnState.instance.addListener(_onVpnChanged);
+    VpnState.instance.init(widget.settings);
+  }
+
+  @override
+  void dispose() {
+    BluetoothState.instance.removeListener(_onBluetoothChanged);
+    VpnState.instance.removeListener(_onVpnChanged);
+    super.dispose();
+  }
+
+  void _onBluetoothChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onVpnChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleBluetooth() async {
+    HapticFeedback.selectionClick();
+    final bluetooth = BluetoothState.instance;
+    if (bluetooth.isOn) {
+      await bluetooth.openSettings();
+      return;
+    }
+    if (!bluetooth.isAvailable) return;
+    if (Platform.isAndroid) {
+      final status = await Permission.bluetoothConnect.status;
+      if (status.isDenied) {
+        await Permission.bluetoothConnect.request();
+      }
+    }
+    final started = await bluetooth.requestEnable();
+    await bluetooth.refresh();
+    if (!started && bluetooth.state == 'unauthorized') {
+      await bluetooth.openSettings();
+    }
+  }
 
   void _setBrightness(double value) {
     final next = value.clamp(0.2, 1.0).toDouble();
@@ -377,37 +427,455 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
         Expanded(
           child: Row(
             children: [
-              _whiteCircle(
-                s,
-                88 * s,
-                icon: Icons.terminal_rounded,
-                color: ready
-                    ? Sequoia.green
-                    : busy
-                        ? Sequoia.orange
-                        : Sequoia.blue,
-                iconSize: 34 * s,
-                tooltip: 'Linux Desktop',
-                onTap: ready ? widget.onOpenDesktop : null,
-              ),
+              _bluetoothCircle(s),
               const Spacer(),
-              _whiteCircle(
-                s,
-                88 * s,
-                icon: widget.stats.charging
-                    ? Icons.battery_charging_full_rounded
-                    : Icons.battery_full_rounded,
-                color: widget.stats.batteryLevel <= 20
-                    ? Sequoia.red
-                    : Sequoia.blue,
-                iconSize: 34 * s,
-                tooltip: 'Battery ${widget.stats.batteryLevel}%',
-              ),
+              _vpnCircle(s),
             ],
           ),
         ),
       ],
     );
+  }
+
+  Widget _bluetoothCircle(double s) {
+    final bluetooth = BluetoothState.instance;
+    final on = bluetooth.isOn;
+    final tooltip = switch (bluetooth.state) {
+      'unauthorized' => 'Allow Bluetooth access',
+      'unsupported' => 'Bluetooth unavailable',
+      'turningOn' => 'Bluetooth turning on…',
+      'turningOff' => 'Bluetooth turning off…',
+      _ => on ? 'Bluetooth on — tap to manage' : 'Bluetooth off — tap to turn on',
+    };
+    return _whiteCircle(
+      s,
+      88 * s,
+      icon: Icons.bluetooth_rounded,
+      color: on ? Sequoia.blue : const Color(0xFF8A8A8E),
+      iconSize: 40 * s,
+      tooltip: tooltip,
+      onTap: bluetooth.isAvailable ? _toggleBluetooth : null,
+    );
+  }
+
+  Widget _vpnCircle(double s) {
+    final vpn = VpnState.instance;
+    final active = vpn.isActive;
+    return _whiteCircle(
+      s,
+      88 * s,
+      icon: active ? Icons.shield_rounded : Icons.shield_outlined,
+      color: active ? Sequoia.blue : const Color(0xFF8A8A8E),
+      iconSize: 38 * s,
+      tooltip: active ? 'VPN connected' : 'VPN off — tap to manage',
+      onTap: _showVpnSheet,
+    );
+  }
+
+  /// VPN status and the one tunnel Misty OS can genuinely switch.
+  ///
+  /// Android does not allow one app to toggle another app's VPN, so this sheet
+  /// is honest about it: it shows the real state, opens installed VPN apps, and
+  /// drives a named WireGuard tunnel through WireGuard's remote-control API.
+  Future<void> _showVpnSheet() async {
+    final vpn = VpnState.instance;
+    await vpn.refresh();
+    if (!mounted) return;
+    final controller = TextEditingController(text: vpn.wireGuardTunnel);
+    var saving = false;
+    String? error;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          void fail(Object value) {
+            if (!sheetContext.mounted) return;
+            setSheet(() => error = value is StateError ? value.message : '$value');
+          }
+
+          Future<void> toggle(bool up) async {
+            if (vpn.wireGuardTunnel.trim().isEmpty) {
+              if (!sheetContext.mounted) return;
+              setSheet(() => error = 'Type the tunnel name from WireGuard first.');
+              return;
+            }
+            if (!sheetContext.mounted) return;
+            setSheet(() {
+              saving = true;
+              error = null;
+            });
+            try {
+              final sent = await vpn.setWireGuard(up: up);
+              if (!sent) {
+                fail(StateError('WireGuard did not accept the command.'));
+              } else if (up && !vpn.isActive) {
+                fail(StateError(
+                  'WireGuard did not connect. Turn on “Allow remote control apps” in WireGuard, then try again.',
+                ));
+              }
+            } catch (failure) {
+              fail(failure);
+            } finally {
+              if (sheetContext.mounted) setSheet(() => saving = false);
+            }
+          }
+
+          return AnimatedBuilder(
+            animation: vpn,
+            builder: (context, _) {
+              final apps = vpn.apps;
+              final active = vpn.isActive;
+              final hasWireGuard = vpn.wireGuardInstalled;
+              return Container(
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xF21C1C1E),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    width: 0.8,
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: (active ? Sequoia.blue : Colors.white)
+                                      .withValues(alpha: active ? 0.22 : 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  active ? Icons.shield_rounded : Icons.shield_outlined,
+                                  color: active ? Sequoia.blue : Colors.white70,
+                                  size: 21,
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'VPN',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                    Text(
+                                      active ? 'Connected' : 'Not connected',
+                                      style: TextStyle(
+                                        color: active
+                                            ? Sequoia.green
+                                            : Colors.white.withValues(alpha: 0.6),
+                                        fontSize: 12.5,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Refresh',
+                                onPressed: vpn.refresh,
+                                icon: Icon(
+                                  Icons.refresh_rounded,
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          if (hasWireGuard) ...[
+                            Text(
+                              'WIREGUARD TUNNEL',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.45),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.5,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: controller,
+                                    onSubmitted: (value) async {
+                                      await vpn.setTunnel(value);
+                                      if (sheetContext.mounted) {
+                                        setSheet(() => error = null);
+                                      }
+                                    },
+                                    style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      hintText: 'Tunnel name from WireGuard',
+                                      hintStyle: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.35),
+                                        fontSize: 13,
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white.withValues(alpha: 0.07),
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 11,
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: BorderSide.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  tooltip: 'Save tunnel name',
+                                  onPressed: () async {
+                                    await vpn.setTunnel(controller.text);
+                                    if (sheetContext.mounted) {
+                                      setSheet(() => error = null);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.check_rounded, color: Colors.white70, size: 20),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            SwitchListTile.adaptive(
+                              value: active,
+                              onChanged: saving ? null : toggle,
+                              title: const Text(
+                                'WireGuard',
+                                style: TextStyle(color: Colors.white, fontSize: 14.5),
+                              ),
+                              subtitle: Text(
+                                saving
+                                    ? 'Talking to WireGuard…'
+                                    : vpn.wireGuardTunnel.trim().isEmpty
+                                        ? 'Save a tunnel name to switch it from here'
+                                        : 'One tap on or off for “${vpn.wireGuardTunnel}”',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  fontSize: 12,
+                                ),
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              activeTrackColor: Sequoia.blue,
+                            ),
+                            if (!vpn.wireGuardPermission)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: TextButton.icon(
+                                  onPressed: () async {
+                                    await vpn.requestWireGuardPermission();
+                                    await vpn.refresh();
+                                  },
+                                  icon: const Icon(Icons.lock_open_rounded, size: 16),
+                                  label: const Text('Allow Misty OS to control WireGuard'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Sequoia.blue,
+                                    alignment: Alignment.centerLeft,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                ),
+                              ),
+                            Text(
+                              'WireGuard must also have “Allow remote control apps” turned on in its settings.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.42),
+                                fontSize: 11,
+                                height: 1.35,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ] else ...[
+                            Container(
+                              padding: const EdgeInsets.all(13),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Install WireGuard to switch a tunnel from here',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'It is free, open source and works with Proton VPN, Mullvad and your own server.',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.55),
+                                      fontSize: 11.5,
+                                      height: 1.35,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  FilledButton(
+                                    onPressed: () => vpn.openApp('com.wireguard.android'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: const Color(0xFF15181E),
+                                      minimumSize: const Size.fromHeight(38),
+                                    ),
+                                    child: const Text(
+                                      'Get WireGuard',
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (error != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              error!,
+                              style: const TextStyle(
+                                color: Color(0xFFFF9F9A),
+                                fontSize: 12,
+                                height: 1.35,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          Text(
+                            'VPN APPS ON THIS PHONE',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.45),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.5,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          if (apps.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                'No VPN app found. Proton VPN Free is the best free option: unlimited data, no ads, and it keeps no activity logs.',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                            ),
+                          for (final app in apps)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              leading: Icon(
+                                Icons.shield_outlined,
+                                color: Colors.white.withValues(alpha: 0.75),
+                                size: 20,
+                              ),
+                              title: Text(
+                                app.label,
+                                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                              ),
+                              subtitle: app.vpnService
+                                  ? Text(
+                                      'Can provide a VPN',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.4),
+                                        fontSize: 11,
+                                      ),
+                                    )
+                                  : null,
+                              trailing: Icon(
+                                Icons.open_in_new_rounded,
+                                color: Colors.white.withValues(alpha: 0.4),
+                                size: 15,
+                              ),
+                              onTap: () => vpn.openApp(app.package),
+                            ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextButton(
+                                  onPressed: () => vpn.openApp('ch.protonvpn.android'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Sequoia.blue,
+                                    padding: EdgeInsets.zero,
+                                    alignment: Alignment.centerLeft,
+                                  ),
+                                  child: const Text(
+                                    'Get Proton VPN Free',
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: vpn.openSettings,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white70,
+                                  padding: EdgeInsets.zero,
+                                  alignment: Alignment.centerRight,
+                                ),
+                                child: const Text(
+                                  'Android VPN settings',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'Android only lets the VPN’s own app start or stop its tunnel, so Misty OS opens other VPN apps instead of pretending to switch them.',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              fontSize: 10.5,
+                              height: 1.35,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+    controller.dispose();
   }
 
   // ----------------------------------------------------------- top-right
@@ -569,10 +1037,17 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
         radius: 26 * s,
         onTap: onTap,
         child: Center(
-          child: Icon(
-            icon,
-            size: 30 * s,
-            color: Colors.white.withValues(alpha: active ? 1 : 0.82),
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(
+              end: active ? Sequoia.blue : Colors.white.withValues(alpha: 0.82),
+            ),
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            builder: (context, value, _) => Icon(
+              icon,
+              size: 30 * s,
+              color: value,
+            ),
           ),
         ),
       ),
@@ -717,7 +1192,29 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
         color: Colors.white.withValues(alpha: 0.94),
         shape: BoxShape.circle,
       ),
-      child: Icon(icon, size: iconSize, color: color),
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: color),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        builder: (context, value, _) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.86, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Icon(
+            icon,
+            key: ValueKey<IconData>(icon),
+            size: iconSize,
+            color: value,
+          ),
+        ),
+      ),
     );
     if (onTap != null) circle = _Press(onTap: onTap, child: circle);
     if (tooltip == null) return circle;
