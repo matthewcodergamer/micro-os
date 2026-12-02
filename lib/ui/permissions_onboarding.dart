@@ -34,10 +34,16 @@ class _PermissionsOnboardingState extends State<PermissionsOnboarding>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.service.addListener(_onPermissionsChanged);
+  }
+
+  void _onPermissionsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    widget.service.removeListener(_onPermissionsChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

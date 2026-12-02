@@ -128,7 +128,9 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
     // scaled with the panel, so the tablet layout is 1:1 and a phone shrinks
     // the same modules proportionally.
     final s = panelWidth / 432.0;
-    final top = widget.topPadding + (phone ? 6 : 8);
+    // The reference leaves a clear gap between the status bar and the first
+    // tile; 8 px put the panel too high.
+    final top = widget.topPadding + 22;
     final right = phone ? 12.0 : 14.0;
 
     return Stack(
@@ -258,8 +260,8 @@ class _ControlCenterOverlayState extends State<ControlCenterOverlay> {
             s,
             title: 'Display',
             value: _brightness,
-            leading: Icons.brightness_low_rounded,
-            trailing: Icons.brightness_high_rounded,
+            leading: Icons.wb_sunny_rounded,
+            trailing: Icons.wb_sunny_rounded,
             onChanged: _setBrightness,
           ),
         ),
@@ -1404,9 +1406,11 @@ class _CCSlider extends StatelessWidget {
   final IconData trailing;
   final ValueChanged<double> onChanged;
 
-  static const double _trackHeight = 18;
-  static const double _knobWidth = 48;
-  static const double _knobHeight = 26;
+  // Measured from the iOS reference panel: a thin track with a tall pill
+  // knob, and small sun/speaker glyphs sitting just outside each end.
+  static const double _trackHeight = 15;
+  static const double _knobWidth = 52;
+  static const double _knobHeight = 38;
 
   @override
   Widget build(BuildContext context) {
@@ -1420,10 +1424,10 @@ class _CCSlider extends StatelessWidget {
         children: [
           Icon(
             leading,
-            size: 15 * s,
+            size: 19 * s,
             color: Colors.white.withValues(alpha: 0.9),
           ),
-          SizedBox(width: 9 * s),
+          SizedBox(width: 8 * s),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -1487,10 +1491,10 @@ class _CCSlider extends StatelessWidget {
               },
             ),
           ),
-          SizedBox(width: 9 * s),
+          SizedBox(width: 8 * s),
           Icon(
             trailing,
-            size: 15 * s,
+            size: 19 * s,
             color: Colors.white.withValues(alpha: 0.9),
           ),
         ],

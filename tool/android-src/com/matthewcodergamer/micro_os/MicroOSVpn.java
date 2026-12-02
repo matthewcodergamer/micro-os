@@ -39,6 +39,7 @@ public final class MicroOSVpn implements MethodChannel.MethodCallHandler {
         "com.wireguard.android.model.TunnelManager$IntentReceiver";
     private static final String WIREGUARD_PERMISSION =
         "com.wireguard.android.permission.CONTROL_TUNNELS";
+    private static final int REQUEST_WIREGUARD_PERMISSION = 0x4D03;
 
     private static final String[] KNOWN_VPN_APPS = new String[]{
         "com.wireguard.android",
@@ -52,6 +53,7 @@ public final class MicroOSVpn implements MethodChannel.MethodCallHandler {
 
     private final Activity activity;
     private final MethodChannel channel;
+    private MethodChannel.Result pendingPermission;
 
     MicroOSVpn(Activity activity, BinaryMessenger messenger) {
         this.activity = activity;
@@ -60,6 +62,14 @@ public final class MicroOSVpn implements MethodChannel.MethodCallHandler {
     }
 
     void dispose() {
+        if (pendingPermission != null) {
+            try {
+                pendingPermission.error("DISPOSED", "The activity closed.", null);
+            } catch (Exception ignored) {
+                // The engine is already gone.
+            }
+            pendingPermission = null;
+        }
         channel.setMethodCallHandler(null);
     }
 
@@ -226,6 +236,15 @@ public final class MicroOSVpn implements MethodChannel.MethodCallHandler {
             result.error("NO_WIREGUARD", "WireGuard is not installed.", null);
             return;
         }
+        if (activity.checkSelfPermission(WIREGUARD_PERMISSION)
+                != PackageManager.PERMISSION_GRANTED) {
+            result.error(
+                "PERMISSION_REQUIRED",
+                "Allow Misty OS to control WireGuard first.",
+                null
+            );
+            return;
+        }
         try {
             Intent intent = new Intent(
                 up
@@ -244,14 +263,41 @@ public final class MicroOSVpn implements MethodChannel.MethodCallHandler {
     }
 
     private void requestWireGuardPermission(MethodChannel.Result result) {
+        if (activity.checkSelfPermission(WIREGUARD_PERMISSION)
+                == PackageManager.PERMISSION_GRANTED) {
+            result.success(true);
+            return;
+        }
+        if (pendingPermission != null) {
+            result.error("BUSY", "A permission dialog is already open.", null);
+            return;
+        }
+        pendingPermission = result;
         try {
             activity.requestPermissions(
                 new String[]{WIREGUARD_PERMISSION},
-                0x4D03
+                REQUEST_WIREGUARD_PERMISSION
             );
-            result.success(true);
         } catch (Exception error) {
+            pendingPermission = null;
             result.error("PERMISSION_FAILED", error.getMessage(), null);
         }
+    }
+
+    /**
+     * Answers the permission request started above. Returns true when the code
+     * belongs to this class so MainActivity can pass everything else to Flutter.
+     */
+    boolean onRequestPermissionsResult(int requestCode, int[] grantResults) {
+        if (requestCode != REQUEST_WIREGUARD_PERMISSION) return false;
+        MethodChannel.Result result = pendingPermission;
+        pendingPermission = null;
+        if (result != null) {
+            result.success(
+                grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            );
+        }
+        return true;
     }
 }

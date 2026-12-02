@@ -408,8 +408,8 @@ class _PermissionGateState extends State<_PermissionGate> {
         ),
         content: const Text(
           'Misty OS still does not have file access, so Phone, Downloads and '
-          'shared folders can look empty. Android will open its “All files '
-          'access” screen; turn it on for Misty OS.',
+          'shared folders can look empty. Android will ask for file access, '
+          'or open the app settings page if it was turned off before.',
           style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
         ),
         actions: [

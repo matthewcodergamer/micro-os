@@ -118,7 +118,9 @@ public final class MicroOSBluetooth {
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                // ACTION_STATE_CHANGED is sent by the Bluetooth stack, not our
+                // own app, so NOT_EXPORTED would silently drop every update.
+                activity.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
                 activity.registerReceiver(receiver, filter);
             }

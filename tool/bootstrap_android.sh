@@ -297,6 +297,17 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        // WireGuard's remote-control permission is requested by MicroOSVpn;
+        // answer its pending call before Flutter's plugins see the result.
+        if (vpn?.onRequestPermissionsResult(requestCode, grantResults) == true) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
         audio?.dispose()
         audio = null
@@ -422,6 +433,17 @@ if "MANAGE_EXTERNAL_STORAGE" not in xml:
 
 # Control Center's Bluetooth tile talks to the real radio (state + enable
 # dialog). Android 12+ needs the runtime BLUETOOTH_CONNECT permission.
+# WireGuard's CONTROL_TUNNELS is a dangerous permission, so the app must
+# declare it before Android will show the allow dialog. Check it on its own:
+# a reused local tree may already have the storage permissions above.
+if "com.wireguard.android.permission.CONTROL_TUNNELS" not in xml:
+    xml = re.sub(
+        r"(<manifest[^>]*>)",
+        r'\1\n    <uses-permission android:name="com.wireguard.android.permission.CONTROL_TUNNELS"/>',
+        xml,
+        count=1,
+    )
+
 if "BLUETOOTH_CONNECT" not in xml:
     bluetooth = """    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>

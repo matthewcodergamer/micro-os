@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,9 +57,17 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
     }
 
     void dispose() {
+        MethodChannel.Result waiting = pending;
+        pending = null;
+        if (waiting != null) {
+            try {
+                waiting.error("DISPOSED", "The activity closed.", null);
+            } catch (Exception ignored) {
+                // The engine is already gone.
+            }
+        }
         channel.setMethodCallHandler(null);
         executor.shutdown();
-        pending = null;
     }
 
     @Override
@@ -217,6 +226,9 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
         List<String> names = new ArrayList<>();
         for (String value : uris) {
             if (cancelled) throw new IOException("Import cancelled.");
+            if (progress.files + progress.folders > 500000) {
+                throw new IOException("Too many items to import.");
+            }
             Uri uri = Uri.parse(value);
             File created = null;
             try {
@@ -232,7 +244,7 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
                     }
                     progress.folders++;
                     names.add(folder.getName());
-                    copyTree(uri, documentId, folder, progress);
+                    copyTree(uri, documentId, folder, progress, 0);
                 } else {
                     String name = displayName(uri);
                     if (name == null || name.trim().isEmpty()) name = "Imported file";
@@ -260,8 +272,21 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
     }
 
     /** Copies one picked folder's children, recursing into subfolders. */
-    private void copyTree(Uri treeUri, String parentDocumentId, File target, Progress progress)
-            throws IOException {
+    private void copyTree(
+            Uri treeUri,
+            String parentDocumentId,
+            File target,
+            Progress progress,
+            int depth
+    ) throws IOException {
+        // A destination inside the source tree can otherwise recurse into its
+        // own copy until the disk fills. Real folders are never this deep.
+        if (depth > 64) {
+            throw new IOException("The folder is nested too deeply to import.");
+        }
+        if (progress.files + progress.folders > 500000) {
+            throw new IOException("The folder has too many items to import.");
+        }
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri,
             parentDocumentId
@@ -272,12 +297,17 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
             DocumentsContract.Document.COLUMN_MIME_TYPE,
         };
         try (Cursor cursor = resolver.query(childrenUri, projection, null, null, null)) {
-            if (cursor == null) return;
+            if (cursor == null) {
+                throw new IOException("Android did not list the folder's contents.");
+            }
             int idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
             int nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
             int typeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE);
             while (cursor.moveToNext()) {
                 if (cancelled) throw new IOException("Import cancelled.");
+                if (progress.files + progress.folders > 500000) {
+                    throw new IOException("Too many items to import.");
+                }
                 String documentId = idColumn >= 0 ? cursor.getString(idColumn) : null;
                 if (documentId == null) continue;
                 String name = nameColumn >= 0 ? cursor.getString(nameColumn) : null;
@@ -286,10 +316,11 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
                 if (type == null) type = resolver.getType(childUri);
                 File child = unique(target, sanitize(name == null ? "Imported" : name));
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(type)) {
-                    if (child.mkdirs()) {
-                        progress.folders++;
-                        copyTree(treeUri, documentId, child, progress);
+                    if (!child.mkdirs() && !child.isDirectory()) {
+                        throw new IOException("Could not create " + child.getName());
                     }
+                    progress.folders++;
+                    copyTree(treeUri, documentId, child, progress, depth + 1);
                 } else {
                     progress.files++;
                     progress.current = child.getName();
@@ -375,7 +406,25 @@ public final class MicroOSImport implements MethodChannel.MethodCallHandler {
         if (clean.isEmpty() || clean.equals(".") || clean.equals("..")) {
             return "Imported";
         }
-        return clean.length() > 180 ? clean.substring(0, 180) : clean;
+        // ext4 caps a name at 255 bytes, not characters. Leave room for the
+        // " (9999)" collision suffix, so CJK and emoji names stay valid.
+        return truncateUtf8(clean, 120);
+    }
+
+    private static String truncateUtf8(String value, int maxBytes) {
+        if (value.getBytes(StandardCharsets.UTF_8).length <= maxBytes) return value;
+        StringBuilder out = new StringBuilder();
+        int bytes = 0;
+        for (int index = 0; index < value.length(); ) {
+            int codePoint = value.codePointAt(index);
+            int length = new String(Character.toChars(codePoint))
+                    .getBytes(StandardCharsets.UTF_8).length;
+            if (bytes + length > maxBytes) break;
+            out.appendCodePoint(codePoint);
+            bytes += length;
+            index += Character.charCount(codePoint);
+        }
+        return out.length() == 0 ? "Imported" : out.toString();
     }
 
     private static void deleteRecursively(File target) {
