@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+// The status getters (isGranted, isPermanentlyDenied) are extension members
+// declared by permission_handler, so that library must be imported here too.
+import 'package:permission_handler/permission_handler.dart';
 
 import '../core/macos_design.dart';
 import '../core/wallpapers.dart';
