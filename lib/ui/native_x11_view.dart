@@ -35,7 +35,9 @@ class NativeX11View extends StatefulWidget {
     required this.cursorSpeed,
     this.externalPointer = false,
     this.desktopScale = 1.0,
+    this.logPath,
     this.onStatus,
+    this.onFrame,
     this.onThreeFingerTap,
   });
 
@@ -53,7 +55,14 @@ class NativeX11View extends StatefulWidget {
   /// the window's shape at this density.
   final double desktopScale;
 
+  /// Guest-visible file where the Android view writes its own diagnostics.
+  final String? logPath;
+
   final ValueChanged<NativeX11Status>? onStatus;
+
+  /// Fired about once a second while frames or cursor updates arrive.
+  final VoidCallback? onFrame;
+
   final VoidCallback? onThreeFingerTap;
 
   @override
@@ -122,6 +131,9 @@ class NativeX11ViewState extends State<NativeX11View> {
             frameSize: frameSize,
           ),
         );
+        break;
+      case 'frame':
+        widget.onFrame?.call();
         break;
       case 'threeFingerTap':
         widget.onThreeFingerTap?.call();
@@ -272,6 +284,7 @@ class NativeX11ViewState extends State<NativeX11View> {
           'socketPath': widget.socketPath,
           'desktopScale': widget.desktopScale,
           'pointerMode': _nativePointerMode,
+          'logPath': widget.logPath ?? '',
         },
         creationParamsCodec: const StandardMessageCodec(),
         onPlatformViewCreated: _onPlatformViewCreated,

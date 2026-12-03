@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -20,7 +21,7 @@ import '../native_x11_view.dart';
 /// Shows the guest's real X11 desktop on Misty OS's own native surface.
 ///
 /// The guest runs Xvfb + Openbox and a small MIT-licensed bridge. The Android
-/// side mirrors damaged X11 rectangles into a TextureView and sends touch,
+/// side mirrors damaged X11 rectangles into a native Android view and sends touch,
 /// pointer and keyboard events back over a Unix socket. There is no VNC,
 /// websockify or WebView in this path.
 class DesktopSessionApp extends StatefulWidget {
@@ -72,6 +73,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   bool _audioMuted = false;
   Timer? _watchdog;
   int _reconnectAttempts = 0;
+  DateTime? _lastActivityAt;
+  DateTime? _connectedAt;
+  bool _sawFrame = false;
+  DateTime _lastHealthAttemptAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _surfaceIssue;
+  String? _viewLogPath;
   SettingsStore? _settingsStore;
   bool _settingsInitialized = false;
   String _selectedBrowser = 'chromium';
@@ -117,26 +124,92 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     });
   }
 
+  /// A live desktop that lost its surface must come back even after the
+  /// launch screen has faded out. The old watchdog stopped once the first
+  /// frame was revealed, so a bridge restart could leave a black page that
+  /// never retried. This checks both the socket and real display activity.
+  void _checkHealth() {
+    if (!mounted || !_displayReady || _booting || _failed) return;
+    final now = DateTime.now();
+    final connectedAt = _connectedAt;
+    // A static desktop produces no damage rectangles, so "no frame in the
+    // last few seconds" is normal. Only treat a connection as broken when it
+    // has never produced a frame since it was made.
+    final healthy = _connected &&
+        (_sawFrame ||
+            (connectedAt != null &&
+                now.difference(connectedAt) < const Duration(seconds: 12)));
+    if (healthy) {
+      if (_reconnectAttempts != 0 || _surfaceIssue != null) {
+        setState(() {
+          _reconnectAttempts = 0;
+          _surfaceIssue = null;
+        });
+      }
+      return;
+    }
+
+    final backoff = Duration(
+      seconds: math.min(20, 4 + _reconnectAttempts * 2),
+    );
+    if (now.difference(_lastHealthAttemptAt) < backoff) return;
+    _lastHealthAttemptAt = now;
+    _reconnectAttempts++;
+
+    final socketPath = _socketPath;
+    final socketMissing = socketPath == null ||
+        FileSystemEntity.typeSync(socketPath) !=
+            FileSystemEntityType.unixDomainSock;
+    _logUi('health: connected=$_connected sawFrame=$_sawFrame '
+        'connectedAt=$connectedAt last=$_lastActivityAt '
+        'attempts=$_reconnectAttempts socketMissing=$socketMissing');
+    if (socketMissing) {
+      // Only a missing socket justifies restarting the guest display; a live
+      // desktop with a bad surface must not lose its running programs.
+      _attempts = 1;
+      unawaited(_boot());
+    } else {
+      _reconnectSurface();
+    }
+    if (mounted) {
+      setState(() {
+        _surfaceIssue = _connected
+            ? 'The display is connected but no frames are arriving.'
+            : 'The native display surface is not attaching.';
+      });
+    }
+  }
+
+  /// Called once a second by the Android view while frames or cursor updates
+  /// are flowing. Proves the visible stream is alive, not just the socket.
+  void _onNativeFrame() {
+    _lastActivityAt = DateTime.now();
+    _sawFrame = true;
+    _connectedAt ??= DateTime.now();
+    if (_surfaceIssue != null && mounted) {
+      setState(() => _surfaceIssue = null);
+    }
+  }
+
+  void _logUi(String message) {
+    final stamp = DateTime.now().toIso8601String();
+    debugPrint('[microos-ui] $message');
+    try {
+      final file = File('${widget.runtime.base.path}/tmp/microos-ui.log');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync('$stamp $message\n',
+          mode: FileMode.append, flush: true);
+    } catch (_) {
+      // Diagnostics must never break the desktop.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _audioMuted = DesktopAudio.volume <= 0.001;
     WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
-    _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || !_displayReady || _booting || _connected || _revealed) {
-        return;
-      }
-      if (_reconnectAttempts >= 4) return;
-      _reconnectAttempts++;
-      if (_reconnectAttempts.isEven) {
-        // The surface alone cannot recover a guest bridge that exited. Restart
-        // the whole display stack on every second failed reattach.
-        _attempts = 1;
-        unawaited(_boot());
-      } else {
-        _reconnectSurface();
-      }
-    });
+    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkHealth());
   }
 
   @override
@@ -213,10 +286,16 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         return;
       }
 
+      _logUi('boot start restart=${_attempts > 0}');
       setState(() {
         _failed = false;
         _displayReady = false;
         _connected = false;
+        _lastActivityAt = null;
+        _connectedAt = null;
+        _sawFrame = false;
+        _surfaceIssue = null;
+        _lastHealthAttemptAt = DateTime.now();
         _status = 'Starting the Linux display (Xvfb, Openbox)';
         _revealed = false;
       });
@@ -237,6 +316,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         return;
       }
       _attempts++;
+      _logUi('ensureDisplay up=$up');
       if (!mounted) return;
 
       if (!up) {
@@ -269,10 +349,21 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
 
       if (!mounted) return;
       unawaited(DesktopAudio.start(widget.runtime.audioSocketPath));
+      String? viewLog;
+      try {
+        viewLog = '${widget.runtime.base.path}/tmp/microos-x11-view.log';
+      } catch (_) {}
+      final socketPath = widget.runtime.displaySocketPath;
+      _logUi('surface ready socket=$socketPath viewLog=$viewLog');
       setState(() {
-        _socketPath = widget.runtime.displaySocketPath;
+        _socketPath = socketPath;
+        _viewLogPath = viewLog;
         _displayReady = true;
         _connected = false;
+        _lastActivityAt = null;
+        _connectedAt = null;
+        _sawFrame = false;
+        _lastHealthAttemptAt = DateTime.now();
         _reconnectAttempts = 0;
         _sessionGeneration++;
         _status = 'Attaching native X11 surface…';
@@ -293,8 +384,16 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   void _onNativeStatus(NativeX11Status status) {
     if (!mounted) return;
     final frame = status.frameSize;
+    final wasConnected = _connected;
     setState(() {
       _connected = status.connected;
+      if (status.connected && !wasConnected) {
+        _connectedAt = DateTime.now();
+        _sawFrame = false;
+      } else if (!status.connected) {
+        _connectedAt = null;
+        _sawFrame = false;
+      }
       if (frame != null) _frameSize = frame;
       if (status.connected) {
         _failed = false;
@@ -312,6 +411,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         _status = 'Waiting for the native X11 bridge…';
       }
     });
+    if (status.connected) {
+      _lastActivityAt = DateTime.now();
+      _logUi('status connected frame=$frame message=${status.message}');
+    } else {
+      _logUi('status disconnected frame=$frame message=${status.message}');
+    }
   }
 
   void _onThreeFingerTap() {
@@ -403,8 +508,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
 
   void _reconnectSurface() {
     if (!mounted) return;
+    _logUi('reconnect surface generation=${_sessionGeneration + 1}');
     setState(() {
       _connected = false;
+      _lastActivityAt = null;
+      _connectedAt = null;
+      _sawFrame = false;
       _sessionGeneration++;
       _status = 'Reconnecting to the native X11 bridge…';
     });
@@ -640,7 +749,9 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
             cursorSpeed: _cursorSpeed,
             externalPointer: _cursorMode,
             desktopScale: _displayScale,
+            logPath: _viewLogPath,
             onStatus: _onNativeStatus,
+            onFrame: _onNativeFrame,
             onThreeFingerTap: _onThreeFingerTap,
           ),
         if (ready && _revealed)
@@ -661,7 +772,93 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
             child: _launchScreen(),
           ),
         ),
+        // Never leave the user staring at an unexplained black rectangle.
+        if (_revealed && _surfaceIssue != null && !_failed)
+          Positioned(
+            left: 14,
+            right: 14,
+            top: 14,
+            child: _surfaceIssueCard(),
+          ),
       ],
+    );
+  }
+
+  Widget _surfaceIssueCard() {
+    return Material(
+      color: const Color(0xF21C1C1E),
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.desktop_windows_outlined,
+                    size: 17, color: Colors.orangeAccent),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'The Linux display is not responding',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Dismiss',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                      width: 28, height: 28),
+                  icon: const Icon(Icons.close,
+                      size: 16, color: Colors.white54),
+                  onPressed: () => setState(() => _surfaceIssue = null),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _surfaceIssue!,
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            if (_status.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                _status,
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () {
+                    _reconnectAttempts = 0;
+                    _lastHealthAttemptAt =
+                        DateTime.fromMillisecondsSinceEpoch(0);
+                    _reconnectSurface();
+                  },
+                  child: const Text('Reconnect'),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  onPressed: () {
+                    _reconnectAttempts = 0;
+                    _attempts = 1;
+                    unawaited(_boot());
+                  },
+                  child: const Text('Restart display'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 

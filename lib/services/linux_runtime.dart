@@ -942,10 +942,12 @@ class LinuxRuntime extends ChangeNotifier {
       }
     }
 
-    final socketExists =
-        FileSystemEntity.typeSync(displaySocketPath) ==
-            FileSystemEntityType.unixDomainSock;
-    if (!_displayRequested || restart || !socketExists) start();
+    // The supervisor is idempotent: it reuses a healthy desktop, restarts a
+    // dead bridge and clears a stale socket. Always ask it instead of probing
+    // the socket from Dart, because a probe looks like a display client and
+    // used to evict the real Android view from the single-client bridge.
+    _displayRequested = true;
+    start();
 
     var up = await _waitForDisplay(const Duration(seconds: 18));
     if (!up) {
@@ -964,20 +966,8 @@ class LinuxRuntime extends ChangeNotifier {
     while (DateTime.now().isBefore(deadline)) {
       if (FileSystemEntity.typeSync(displaySocketPath) ==
           FileSystemEntityType.unixDomainSock) {
-        try {
-          final socket = await Socket.connect(
-            InternetAddress(
-              displaySocketPath,
-              type: InternetAddressType.unix,
-            ),
-            0,
-            timeout: const Duration(milliseconds: 700),
-          );
-          socket.destroy();
-          return true;
-        } catch (_) {
-          // The guest may still be creating the socket.
-        }
+        // Do not connect here: the Android view is the only display client.
+        return true;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

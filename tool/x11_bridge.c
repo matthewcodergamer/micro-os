@@ -69,12 +69,12 @@
 #include <unistd.h>
 
 #define PROTOCOL_VERSION 1
-#define MAX_CLIENT_BACKLOG (32u * 1024u * 1024u)
+#define MAX_CLIENT_BACKLOG (16u * 1024u * 1024u)
 #define MAX_INPUT_BUFFER (1024u * 1024u)
 #define SCRATCH_SLOTS 48
 #define FRAME_INTERVAL_MS 16
 #define CURSOR_INTERVAL_MS 33
-#define MAX_PENDING_FRAME_BYTES (2u * 1024u * 1024u)
+#define MAX_PENDING_FRAME_BYTES (6u * 1024u * 1024u)
 #define MIN_SCREEN_DIMENSION 320
 #define MAX_SCREEN_DIMENSION 4096
 #define RESIZE_INTERVAL_MS 250
@@ -111,15 +111,44 @@ static int damage_error_base = -1;
 static Damage damage = 0;
 
 static int listen_fd = -1;
-static int client_fd = -1;
-static OutBuf out;
-/* Must be able to hold the largest accepted message (a long TEXT paste);
- * it used to be 64 KiB while up to 1 MiB was accepted, so a large paste
- * overflowed it. */
-static unsigned char input_buffer[MAX_INPUT_BUFFER];
-static size_t input_length;
+
+/*
+ * Several views can be alive at once: the Desktop window stays mounted
+ * behind a Browser window, and the runtime's readiness probe opens a socket
+ * too. The old bridge kept one global client_fd and closed it whenever
+ * another connection arrived, so every new view blacked out the previous
+ * one. Keep a small pool instead, with independent output and input buffers.
+ */
+#define MAX_CLIENTS 6
+
+typedef struct {
+    int fd;
+    OutBuf out;
+    /* Must be able to hold the largest accepted message (a long TEXT paste);
+     * it used to be 64 KiB while up to 1 MiB was accepted, so a large paste
+     * overflowed it. */
+    unsigned char input[MAX_INPUT_BUFFER];
+    size_t input_length;
+    /* Diagnostics: how long the view stayed attached and how much of the
+     * display it actually consumed. A probe connects and closes in a few
+     * milliseconds with no frames; a real view keeps the socket open. */
+    uint64_t accepted_ms;
+    uint64_t bytes_in;
+    uint64_t bytes_out;
+    uint64_t frames;
+} Client;
+
+static Client clients[MAX_CLIENTS];
 static int running = 1;
 static int need_full_frame;
+
+static int client_count(void) {
+    int count = 0;
+    for (int index = 0; index < MAX_CLIENTS; index++) {
+        if (clients[index].fd >= 0) count++;
+    }
+    return count;
+}
 
 static int pressed_buttons[8];
 static int pressed_keys[256];
@@ -192,35 +221,6 @@ static int out_append(OutBuf *buffer, const void *data, size_t length) {
     return 0;
 }
 
-static void close_client(void);
-
-static int queue_message(uint8_t type, const void *payload, uint32_t length) {
-    if (client_fd < 0) return 0;
-    if (out.sent == out.len) {
-        out.sent = 0;
-        out.len = 0;
-    }
-
-    unsigned char header[8];
-    header[0] = type;
-    header[1] = 0;
-    header[2] = 0;
-    header[3] = 0;
-    put_u32(header + 4, length);
-
-    if (out_append(&out, header, sizeof(header)) != 0 ||
-        (length > 0 && out_append(&out, payload, length) != 0)) {
-        close_client();
-        return -1;
-    }
-    return 0;
-}
-
-static void queue_notice(const char *text) {
-    if (client_fd < 0 || !text) return;
-    queue_message(MSG_NOTICE, text, (uint32_t)strlen(text));
-}
-
 static void release_all_input(void) {
     if (!dpy) return;
     for (int button = 1; button <= 7; button++) {
@@ -236,15 +236,107 @@ static void release_all_input(void) {
     XFlush(dpy);
 }
 
-static void close_client(void) {
-    if (client_fd >= 0) {
-        close(client_fd);
-        client_fd = -1;
+static void init_clients(void) {
+    for (int index = 0; index < MAX_CLIENTS; index++) {
+        clients[index].fd = -1;
+        clients[index].out.data = NULL;
+        clients[index].out.len = 0;
+        clients[index].out.sent = 0;
+        clients[index].out.cap = 0;
+        clients[index].input_length = 0;
+        clients[index].accepted_ms = 0;
+        clients[index].bytes_in = 0;
+        clients[index].bytes_out = 0;
+        clients[index].frames = 0;
     }
-    input_length = 0;
-    out.sent = 0;
-    out.len = 0;
+}
+
+static void close_client_at(int index) {
+    if (index < 0 || index >= MAX_CLIENTS) return;
+    Client *client = &clients[index];
+    if (client->fd >= 0) {
+        uint64_t lived = client->accepted_ms > 0
+                             ? now_ms() - client->accepted_ms
+                             : 0;
+        time_t wall = time(NULL);
+        struct tm clock_value;
+        localtime_r(&wall, &clock_value);
+        close(client->fd);
+        client->fd = -1;
+        fprintf(stderr,
+                "native X11 bridge: [%02d:%02d:%02d] client %d disconnected "
+                "after %llu ms, rx=%llu tx=%llu frames=%llu (%d left)\n",
+                clock_value.tm_hour, clock_value.tm_min, clock_value.tm_sec,
+                index, (unsigned long long)lived,
+                (unsigned long long)client->bytes_in,
+                (unsigned long long)client->bytes_out,
+                (unsigned long long)client->frames, client_count());
+    }
+    client->accepted_ms = 0;
+    client->bytes_in = 0;
+    client->bytes_out = 0;
+    client->frames = 0;
+    client->input_length = 0;
+    client->out.sent = 0;
+    client->out.len = 0;
+    free(client->out.data);
+    client->out.data = NULL;
+    client->out.cap = 0;
     release_all_input();
+}
+
+static void close_all_clients(void) {
+    for (int index = 0; index < MAX_CLIENTS; index++) close_client_at(index);
+}
+
+static void close_client_ptr(Client *client) {
+    for (int index = 0; index < MAX_CLIENTS; index++) {
+        if (&clients[index] == client) {
+            close_client_at(index);
+            return;
+        }
+    }
+}
+
+static int queue_message_to(Client *client, uint8_t type, const void *payload,
+                            uint32_t length) {
+    if (client == NULL || client->fd < 0) return 0;
+    if (client->out.sent == client->out.len) {
+        client->out.sent = 0;
+        client->out.len = 0;
+    }
+
+    unsigned char header[8];
+    header[0] = type;
+    header[1] = 0;
+    header[2] = 0;
+    header[3] = 0;
+    put_u32(header + 4, length);
+
+    if (out_append(&client->out, header, sizeof(header)) != 0 ||
+        (length > 0 && out_append(&client->out, payload, length) != 0)) {
+        close_client_ptr(client);
+        return -1;
+    }
+    return 0;
+}
+
+static void queue_message(uint8_t type, const void *payload, uint32_t length) {
+    for (int index = 0; index < MAX_CLIENTS; index++) {
+        if (clients[index].fd < 0) continue;
+        queue_message_to(&clients[index], type, payload, length);
+    }
+}
+
+
+static void send_hello_to(Client *client) {
+    unsigned char payload[12];
+    memcpy(payload, "MX11", 4);
+    put_u16(payload + 4, PROTOCOL_VERSION);
+    put_u16(payload + 6, (uint16_t)screen_width);
+    put_u16(payload + 8, (uint16_t)screen_height);
+    put_u16(payload + 10, (uint16_t)(screen_width * 4));
+    queue_message_to(client, MSG_HELLO, payload, sizeof(payload));
 }
 
 static void send_hello(void) {
@@ -518,60 +610,70 @@ static void handle_message(uint8_t type, const unsigned char *payload,
     }
 }
 
-static void read_client_input(void) {
+static void read_client_input(Client *client) {
+    if (client == NULL || client->fd < 0) return;
     unsigned char buffer[8192];
-    while (client_fd >= 0) {
-        ssize_t count = recv(client_fd, buffer, sizeof(buffer), 0);
+    while (client->fd >= 0) {
+        ssize_t count = recv(client->fd, buffer, sizeof(buffer), 0);
         if (count > 0) {
-            if (input_length + (size_t)count > MAX_INPUT_BUFFER) {
-                close_client();
+            if (client->input_length + (size_t)count > MAX_INPUT_BUFFER) {
+                close_client_ptr(client);
                 return;
             }
-            memcpy(input_buffer + input_length, buffer, (size_t)count);
-            input_length += (size_t)count;
+            memcpy(client->input + client->input_length, buffer,
+                   (size_t)count);
+            client->input_length += (size_t)count;
+            client->bytes_in += (uint64_t)count;
 
             size_t offset = 0;
-            while (input_length - offset >= 8) {
-                uint8_t type = input_buffer[offset];
-                uint32_t length = get_u32(input_buffer + offset + 4);
+            while (client->input_length - offset >= 8) {
+                uint8_t type = client->input[offset];
+                uint32_t length = get_u32(client->input + offset + 4);
                 if (length > MAX_INPUT_BUFFER - 8u) {
-                    close_client();
+                    close_client_ptr(client);
                     return;
                 }
-                if (input_length - offset - 8 < length) break;
-                handle_message(type, input_buffer + offset + 8, length);
+                if (client->input_length - offset - 8 < length) break;
+                handle_message(type, client->input + offset + 8, length);
+                if (client->fd < 0) return;
                 offset += 8 + length;
             }
             if (offset > 0) {
-                memmove(input_buffer, input_buffer + offset,
-                        input_length - offset);
-                input_length -= offset;
+                memmove(client->input, client->input + offset,
+                        client->input_length - offset);
+                client->input_length -= offset;
             }
             continue;
         }
         if (count == 0) {
-            close_client();
+            close_client_ptr(client);
             return;
         }
         if (errno == EAGAIN || errno == EWOULDBLOCK) return;
-        close_client();
+        close_client_ptr(client);
         return;
     }
 }
 
-static void flush_client_output(void) {
-    while (client_fd >= 0 && out.sent < out.len) {
-        ssize_t count = send(client_fd, out.data + out.sent,
-                             out.len - out.sent, MSG_NOSIGNAL);
+static void flush_client_output(Client *client) {
+    if (client == NULL) return;
+    while (client->fd >= 0 && client->out.sent < client->out.len) {
+        ssize_t count = send(client->fd, client->out.data + client->out.sent,
+                             client->out.len - client->out.sent,
+                             MSG_NOSIGNAL);
         if (count > 0) {
-            out.sent += (size_t)count;
+            client->out.sent += (size_t)count;
+            client->bytes_out += (uint64_t)count;
             continue;
         }
         if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
-        close_client();
+        close_client_ptr(client);
         return;
     }
-    if (out.sent == out.len) out.sent = out.len = 0;
+    if (client->out.sent == client->out.len) {
+        client->out.sent = 0;
+        client->out.len = 0;
+    }
 }
 
 typedef struct {
@@ -659,7 +761,7 @@ static int encode_jpeg(XImage *image, int width, int height,
 }
 
 static int send_frame_rect(int x, int y, int width, int height) {
-    if (client_fd < 0 || width <= 0 || height <= 0) return 0;
+    if (client_count() == 0 || width <= 0 || height <= 0) return 0;
     if (x < 0) {
         width += x;
         x = 0;
@@ -672,19 +774,6 @@ static int send_frame_rect(int x, int y, int width, int height) {
     if (y + height > screen_height) height = screen_height - y;
     if (width <= 0 || height <= 0) return 0;
 
-    /*
-     * Keep latency low on a phone that occasionally decodes slower than the
-     * guest produces video frames. Dropping a whole frame at a message boundary
-     * is safe; blocking here would add seconds of lag and eventually freeze the
-     * guest's X clients. The damage that was just consumed is recovered by a
-     * full-frame refresh once the socket drains, so the display cannot keep a
-     * stale rectangle.
-     */
-    if (out.len - out.sent > MAX_PENDING_FRAME_BYTES) {
-        need_full_frame = 1;
-        return 0;
-    }
-
     XImage *image = XGetImage(dpy, root, x, y, (unsigned)width,
                               (unsigned)height, AllPlanes, ZPixmap);
     if (!image) {
@@ -693,18 +782,13 @@ static int send_frame_rect(int x, int y, int width, int height) {
     }
 
     size_t pixel_bytes = (size_t)width * (size_t)height * 4u;
-    if (out.len + 16u + pixel_bytes > MAX_CLIENT_BACKLOG) {
-        XDestroyImage(image);
-        close_client();
-        return 0;
-    }
+    int delivered = 0;
 
     if ((long)width * (long)height >= 256L * 256L) {
         unsigned char *jpeg_data = NULL;
         unsigned long jpeg_size = 0;
         if (encode_jpeg(image, width, height, &jpeg_data, &jpeg_size) == 0 &&
-            jpeg_data != NULL && jpeg_size > 0 &&
-            jpeg_size + 16u <= MAX_CLIENT_BACKLOG - out.len) {
+            jpeg_data != NULL && jpeg_size > 0) {
             unsigned char jpeg_header[8];
             jpeg_header[0] = MSG_FRAME_JPEG;
             jpeg_header[1] = 0;
@@ -716,17 +800,43 @@ static int send_frame_rect(int x, int y, int width, int height) {
             put_u16(jpeg_rect + 2, (uint16_t)y);
             put_u16(jpeg_rect + 4, (uint16_t)width);
             put_u16(jpeg_rect + 6, (uint16_t)height);
-            if (out_append(&out, jpeg_header, sizeof(jpeg_header)) == 0 &&
-                out_append(&out, jpeg_rect, sizeof(jpeg_rect)) == 0 &&
-                out_append(&out, jpeg_data, (size_t)jpeg_size) == 0) {
-                free(jpeg_data);
-                XDestroyImage(image);
-                return 1;
+
+            for (int index = 0; index < MAX_CLIENTS; index++) {
+                Client *client = &clients[index];
+                if (client->fd < 0) continue;
+                /*
+                 * Keep latency low on a phone that occasionally decodes slower
+                 * than the guest produces video frames. Dropping a whole frame
+                 * at a message boundary is safe; blocking here would add
+                 * seconds of lag and eventually freeze the guest's X clients.
+                 * The damage is recovered by a full-frame refresh once the
+                 * socket drains, so the display cannot keep a stale rectangle.
+                 */
+                if (client->out.len - client->out.sent >
+                    MAX_PENDING_FRAME_BYTES) {
+                    need_full_frame = 1;
+                    continue;
+                }
+                if (client->out.len + 16u + jpeg_size >
+                    MAX_CLIENT_BACKLOG) {
+                    close_client_at(index);
+                    continue;
+                }
+                if (out_append(&client->out, jpeg_header,
+                               sizeof(jpeg_header)) != 0 ||
+                    out_append(&client->out, jpeg_rect,
+                               sizeof(jpeg_rect)) != 0 ||
+                    out_append(&client->out, jpeg_data,
+                               (size_t)jpeg_size) != 0) {
+                    close_client_at(index);
+                    continue;
+                }
+                client->frames++;
+                delivered = 1;
             }
             free(jpeg_data);
             XDestroyImage(image);
-            close_client();
-            return 0;
+            return delivered;
         }
         free(jpeg_data);
     }
@@ -743,51 +853,67 @@ static int send_frame_rect(int x, int y, int width, int height) {
     put_u16(rect + 4, (uint16_t)width);
     put_u16(rect + 6, (uint16_t)height);
 
-    if (out_append(&out, header, sizeof(header)) != 0 ||
-        out_append(&out, rect, sizeof(rect)) != 0) {
-        XDestroyImage(image);
-        close_client();
-        return 0;
-    }
+    for (int index = 0; index < MAX_CLIENTS; index++) {
+        Client *client = &clients[index];
+        if (client->fd < 0) continue;
+        if (client->out.len - client->out.sent > MAX_PENDING_FRAME_BYTES) {
+            need_full_frame = 1;
+            continue;
+        }
+        if (client->out.len + 16u + pixel_bytes > MAX_CLIENT_BACKLOG) {
+            close_client_at(index);
+            continue;
+        }
+        if (out_append(&client->out, header, sizeof(header)) != 0 ||
+            out_append(&client->out, rect, sizeof(rect)) != 0) {
+            close_client_at(index);
+            continue;
+        }
 
-    if (image->bits_per_pixel == 32 && image->byte_order == LSBFirst &&
-        image->bytes_per_line >= width * 4) {
-        /* Xvfb uses 32-bit ZPixmap: B, G, R, X in memory. */
-        for (int row = 0; row < height; row++) {
-            if (out_append(&out, image->data + (size_t)row * image->bytes_per_line,
-                           (size_t)width * 4u) != 0) {
-                XDestroyImage(image);
-                close_client();
-                return 0;
+        int failed = 0;
+        if (image->bits_per_pixel == 32 && image->byte_order == LSBFirst &&
+            image->bytes_per_line >= width * 4) {
+            /* Xvfb uses 32-bit ZPixmap: B, G, R, X in memory. */
+            for (int row = 0; row < height; row++) {
+                if (out_append(&client->out,
+                               image->data +
+                                   (size_t)row * image->bytes_per_line,
+                               (size_t)width * 4u) != 0) {
+                    failed = 1;
+                    break;
+                }
             }
-        }
-    } else {
-        unsigned char *row = malloc((size_t)width * 4u);
-        if (!row) {
-            XDestroyImage(image);
-            close_client();
-            return 0;
-        }
-        for (int py = 0; py < height; py++) {
-            for (int px = 0; px < width; px++) {
-                unsigned long pixel = XGetPixel(image, px, py);
-                unsigned char *target = row + (size_t)px * 4u;
-                target[0] = (unsigned char)(pixel & 0xff);
-                target[1] = (unsigned char)((pixel >> 8) & 0xff);
-                target[2] = (unsigned char)((pixel >> 16) & 0xff);
-                target[3] = 0;
-            }
-            if (out_append(&out, row, (size_t)width * 4u) != 0) {
+        } else {
+            unsigned char *row = malloc((size_t)width * 4u);
+            if (!row) {
+                failed = 1;
+            } else {
+                for (int py = 0; py < height && !failed; py++) {
+                    for (int px = 0; px < width; px++) {
+                        unsigned long pixel = XGetPixel(image, px, py);
+                        unsigned char *target = row + (size_t)px * 4u;
+                        target[0] = (unsigned char)(pixel & 0xff);
+                        target[1] = (unsigned char)((pixel >> 8) & 0xff);
+                        target[2] = (unsigned char)((pixel >> 16) & 0xff);
+                        target[3] = 0;
+                    }
+                    if (out_append(&client->out, row,
+                                   (size_t)width * 4u) != 0) {
+                        failed = 1;
+                    }
+                }
                 free(row);
-                XDestroyImage(image);
-                close_client();
-                return 0;
             }
         }
-        free(row);
+        if (failed) {
+            close_client_at(index);
+            continue;
+        }
+        client->frames++;
+        delivered = 1;
     }
     XDestroyImage(image);
-    return 1;
+    return delivered;
 }
 
 static int send_full_frame(void) {
@@ -795,7 +921,7 @@ static int send_full_frame(void) {
 }
 
 static void send_damage(void) {
-    if (client_fd < 0 || damage == 0) return;
+    if (client_count() == 0 || damage == 0) return;
 
     XserverRegion region = XFixesCreateRegion(dpy, NULL, 0);
     if (region == None) return;
@@ -839,7 +965,7 @@ static void send_damage(void) {
 }
 
 static void send_cursor(int force) {
-    if (client_fd < 0) return;
+    if (client_count() == 0) return;
     Window returned_root;
     Window returned_child;
     int root_x = 0;
@@ -866,24 +992,59 @@ static void send_cursor(int force) {
 }
 
 static void accept_client(void) {
-    int fd = accept4(listen_fd, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
-    if (fd < 0) return;
-    close_client();
-    client_fd = fd;
+    for (;;) {
+        int fd = accept4(listen_fd, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
+        if (fd < 0) {
+            if (errno == EINTR) continue;
+            return;
+        }
 
-    int size = 1 << 20;
-    setsockopt(client_fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size));
-    setsockopt(client_fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+        int slot = -1;
+        for (int index = 0; index < MAX_CLIENTS; index++) {
+            if (clients[index].fd < 0) {
+                slot = index;
+                break;
+            }
+        }
+        if (slot < 0) {
+            /* A stuck view must not block the desktop for the others. */
+            const char *busy = "Misty desktop is showing in too many windows\n";
+            send(fd, busy, strlen(busy), MSG_NOSIGNAL);
+            close(fd);
+            continue;
+        }
 
-    out.sent = 0;
-    out.len = 0;
-    input_length = 0;
-    last_cursor_x = -1;
-    last_cursor_y = -1;
-    need_full_frame = 1;
+        Client *client = &clients[slot];
+        client->fd = fd;
+        client->accepted_ms = now_ms();
+        client->bytes_in = 0;
+        client->bytes_out = 0;
+        client->frames = 0;
+        client->out.sent = 0;
+        client->out.len = 0;
+        client->input_length = 0;
 
-    send_hello();
-    queue_notice("native X11 bridge connected\n");
+        int size = 1 << 20;
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size));
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+
+        last_cursor_x = -1;
+        last_cursor_y = -1;
+        need_full_frame = 1;
+
+        send_hello_to(client);
+        const char *welcome = "native X11 bridge connected\n";
+        queue_message_to(client, MSG_NOTICE, welcome,
+                         (uint32_t)strlen(welcome));
+        time_t wall = time(NULL);
+        struct tm clock_value;
+        localtime_r(&wall, &clock_value);
+        fprintf(stderr,
+                "native X11 bridge: [%02d:%02d:%02d] client %d connected "
+                "(%d total)\n",
+                clock_value.tm_hour, clock_value.tm_min, clock_value.tm_sec,
+                slot, client_count());
+    }
 }
 
 static int open_listener(const char *socket_path) {
@@ -976,10 +1137,15 @@ static int handle_x_events(void) {
                         screen_width, screen_height);
                 last_cursor_x = -1;
                 last_cursor_y = -1;
-                if (client_fd >= 0) {
+                if (client_count() > 0) {
                     /* Drop queued frames for the old geometry, then restart
                      * the stream at the new size. */
-                    if (out.sent == 0) out.len = 0;
+                    for (int index = 0; index < MAX_CLIENTS; index++) {
+                        if (clients[index].fd >= 0 &&
+                            clients[index].out.sent == 0) {
+                            clients[index].out.len = 0;
+                        }
+                    }
                     send_hello();
                 }
                 need_full_frame = 1;
@@ -1039,6 +1205,7 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, SIG_IGN);
     signal(SIGTERM, SIG_IGN);
+    init_clients();
 
     bridge_display_name = display_name ? display_name : getenv("DISPLAY");
     dpy = XOpenDisplay(display_name);
@@ -1095,11 +1262,14 @@ int main(int argc, char **argv) {
             FD_SET(listen_fd, &read_set);
             if (listen_fd > max_fd) max_fd = listen_fd;
         }
-        if (client_fd >= 0) {
-            FD_SET(client_fd, &read_set);
-            if (client_fd > max_fd) max_fd = client_fd;
-            if (out.sent < out.len) {
-                FD_SET(client_fd, &write_set);
+        int active_clients = client_count();
+        for (int index = 0; index < MAX_CLIENTS; index++) {
+            Client *client = &clients[index];
+            if (client->fd < 0) continue;
+            FD_SET(client->fd, &read_set);
+            if (client->fd > max_fd) max_fd = client->fd;
+            if (client->out.sent < client->out.len) {
+                FD_SET(client->fd, &write_set);
             }
         }
 
@@ -1108,9 +1278,9 @@ int main(int argc, char **argv) {
         if (XEventsQueued(dpy, QueuedAlready) > 0) {
             timeout.tv_usec = 0;
         } else if (pending_resize_width > 0 ||
-            (client_fd >= 0 && (need_full_frame || damaged))) {
+            (active_clients > 0 && (need_full_frame || damaged))) {
             timeout.tv_usec = 16 * 1000;
-        } else if (client_fd >= 0) {
+        } else if (active_clients > 0) {
             timeout.tv_usec = 100 * 1000;
         } else {
             timeout.tv_usec = 500 * 1000;
@@ -1126,11 +1296,15 @@ int main(int argc, char **argv) {
             if (listen_fd >= 0 && FD_ISSET(listen_fd, &read_set)) {
                 accept_client();
             }
-            if (client_fd >= 0 && FD_ISSET(client_fd, &read_set)) {
-                read_client_input();
-            }
-            if (client_fd >= 0 && FD_ISSET(client_fd, &write_set)) {
-                flush_client_output();
+            for (int index = 0; index < MAX_CLIENTS; index++) {
+                Client *client = &clients[index];
+                if (client->fd < 0) continue;
+                if (FD_ISSET(client->fd, &read_set)) {
+                    read_client_input(client);
+                }
+                if (client->fd >= 0 && FD_ISSET(client->fd, &write_set)) {
+                    flush_client_output(client);
+                }
             }
         }
         /*
@@ -1145,7 +1319,7 @@ int main(int argc, char **argv) {
         apply_pending_resize();
 
         uint64_t current = now_ms();
-        if (client_fd >= 0 && need_full_frame &&
+        if (client_count() > 0 && need_full_frame &&
             current - last_frame >= FRAME_INTERVAL_MS) {
             if (damage != 0) {
                 XserverRegion region = XFixesCreateRegion(dpy, NULL, 0);
@@ -1161,26 +1335,28 @@ int main(int argc, char **argv) {
             last_frame = current;
             last_cursor = current;
             damaged = 0;
-        } else if (client_fd >= 0 && damaged &&
+        } else if (client_count() > 0 && damaged &&
                    current - last_frame >= FRAME_INTERVAL_MS) {
             send_damage();
             last_frame = current;
             damaged = 0;
         }
 
-        if (client_fd >= 0 && current - last_cursor >= CURSOR_INTERVAL_MS) {
+        if (client_count() > 0 &&
+            current - last_cursor >= CURSOR_INTERVAL_MS) {
             send_cursor(0);
             last_cursor = current;
         }
 
-        if (client_fd >= 0) flush_client_output();
+        for (int index = 0; index < MAX_CLIENTS; index++) {
+            if (clients[index].fd >= 0) flush_client_output(&clients[index]);
+        }
     }
 
-    close_client();
+    close_all_clients();
     if (damage != 0) XDamageDestroy(dpy, damage);
     if (listen_fd >= 0) close(listen_fd);
     if (socket_path && *socket_path) unlink(socket_path);
     if (dpy) XCloseDisplay(dpy);
-    free(out.data);
     return 0;
 }

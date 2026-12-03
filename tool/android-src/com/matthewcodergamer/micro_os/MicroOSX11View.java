@@ -9,7 +9,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.SurfaceTexture;
 import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.Handler;
@@ -20,7 +19,6 @@ import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.TextureView;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.inputmethod.BaseInputConnection;
@@ -57,8 +55,8 @@ import io.flutter.plugin.platform.PlatformViewFactory;
  * rectangles into a Bitmap, draws the pointer, and sends touch/keyboard input
  * back over the same socket. It does not embed Termux:X11 or any GPL code.
  */
-public final class MicroOSX11View extends TextureView
-        implements TextureView.SurfaceTextureListener, PlatformView {
+public final class MicroOSX11View extends android.view.View
+        implements PlatformView {
 
     public static final class Factory extends PlatformViewFactory {
         private final BinaryMessenger messenger;
@@ -128,7 +126,6 @@ public final class MicroOSX11View extends TextureView
     private final Object writeLock = new Object();
     private final LinkedBlockingQueue<byte[]> outgoing = new LinkedBlockingQueue<>(1024);
     private final Object bitmapLock = new Object();
-    private final Object drawLock = new Object();
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint cursorFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cursorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -144,7 +141,6 @@ public final class MicroOSX11View extends TextureView
     private volatile boolean running = true;
     private volatile boolean connected;
     private volatile String lastError;
-    private volatile boolean surfaceReady;
     private volatile int pointerMode = MODE_TRACKPAD;
     private volatile float cursorSpeed = 1.35f;
     private volatile int frameWidth;
@@ -170,13 +166,11 @@ public final class MicroOSX11View extends TextureView
     private byte[] tileBytes = new byte[0];
     private int[] tilePixels = new int[0];
 
-    private volatile boolean drawPosted;
-    private long lastDraw;
-    private final Runnable drawRunnable = () -> {
-        drawPosted = false;
-        lastDraw = SystemClock.uptimeMillis();
-        drawFrame();
-    };
+    private final String logPath;
+    private String lastConnectError;
+    private long lastConnectLogAt;
+    private long frameCount;
+    private long lastFrameLog;
 
     private int touchMode = TOUCH_IDLE;
     private float downX;
@@ -313,6 +307,8 @@ public final class MicroOSX11View extends TextureView
         if (scale instanceof Number) {
             desktopScale = clamp(((Number) scale).floatValue(), 0.6f, 2.5f);
         }
+        Object log = parameters.get("logPath");
+        this.logPath = log instanceof String ? (String) log : "";
         Object mode = parameters.get("pointerMode");
         if ("external".equals(mode)) {
             pointerMode = MODE_EXTERNAL;
@@ -326,7 +322,9 @@ public final class MicroOSX11View extends TextureView
         setFocusableInTouchMode(true);
         setKeepScreenOn(true);
         setBackgroundColor(Color.BLACK);
-        setSurfaceTextureListener(this);
+        setWillNotDraw(false);
+        log("view created socket=" + socketPath + " log=" + logPath
+                + " density=" + density);
 
         cursorFill.setStyle(Paint.Style.FILL);
         cursorFill.setColor(Color.WHITE);
@@ -649,16 +647,21 @@ public final class MicroOSX11View extends TextureView
                 }
                 connected = true;
                 lastError = null;
+                lastConnectError = null;
+                log("socket connected");
                 notifyStatus("connected", null);
                 readLoop();
             } catch (Exception error) {
                 lastError = error.getMessage();
                 if (lastError == null) lastError = error.getClass().getSimpleName();
+                logConnectFailure(lastError);
             } catch (OutOfMemoryError error) {
                 lastError = "Out of memory while reading the desktop stream";
                 Log.e(TAG, lastError, error);
             } finally {
                 closeSocket();
+                if (connected) log("socket disconnected: "
+                        + (lastError == null ? "closed" : lastError));
                 connected = false;
                 notifyStatus("disconnected", lastError);
             }
@@ -724,6 +727,7 @@ public final class MicroOSX11View extends TextureView
             throw new IOException("unsupported native X11 frame: "
                     + width + "x" + height + " v" + version);
         }
+        log("hello " + width + "x" + height);
         setFrameSize(width, height);
         mainHandler.post(this::requestDesktopResize);
     }
@@ -766,6 +770,7 @@ public final class MicroOSX11View extends TextureView
             }
         }
         requestDraw();
+        onFrameArrived();
     }
 
     private void readFrameJpeg(DataInputStream stream, int length)
@@ -808,6 +813,7 @@ public final class MicroOSX11View extends TextureView
             }
         }
         requestDraw();
+        onFrameArrived();
     }
 
     private Bitmap decodeJpegTile(int jpegLength, int width, int height) {
@@ -860,6 +866,7 @@ public final class MicroOSX11View extends TextureView
         cursorX = Math.max(0, Math.min(frameWidth - 1, x));
         cursorY = Math.max(0, Math.min(frameHeight - 1, y));
         requestDraw();
+        onFrameArrived();
     }
 
     private void setFrameSize(int width, int height) {
@@ -1077,53 +1084,71 @@ public final class MicroOSX11View extends TextureView
     }
 
     private void requestDraw() {
+        if (!running) return;
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            drawFrame();
-            return;
+            invalidate();
+        } else {
+            postInvalidateOnAnimation();
         }
-        if (drawPosted) return;
-        drawPosted = true;
-        long delay = 16 - (SystemClock.uptimeMillis() - lastDraw);
-        mainHandler.postDelayed(drawRunnable, Math.max(0, delay));
     }
 
-    private void drawFrame() {
-        try {
-            synchronized (drawLock) {
-                if (!surfaceReady || !running) return;
-                if (!isAvailable()) return;
-                Canvas canvas;
-                try {
-                    canvas = lockCanvas();
-                } catch (Exception error) {
-                    return;
-                }
-                if (canvas == null) return;
-                try {
-                    canvas.drawColor(0xff0b0e14);
-                    synchronized (bitmapLock) {
-                        Bitmap current = bitmap;
-                        if (current != null && !current.isRecycled()) {
-                            computeDestination(destination);
-                            if (!destination.isEmpty()) {
-                                canvas.drawBitmap(current, null, destination, bitmapPaint);
-                                if (pointerMode == MODE_TRACKPAD) {
-                                    drawCursor(canvas, destination);
-                                }
-                            }
-                        }
-                    }
-                } finally {
-                    try {
-                        unlockCanvasAndPost(canvas);
-                    } catch (Exception ignored) {
-                        // The surface can be torn down between lock and post.
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (!running) return;
+        canvas.drawColor(0xff0b0e14);
+        synchronized (bitmapLock) {
+            Bitmap current = bitmap;
+            if (current != null && !current.isRecycled()) {
+                computeDestination(destination);
+                if (!destination.isEmpty()) {
+                    canvas.drawBitmap(current, null, destination, bitmapPaint);
+                    if (pointerMode == MODE_TRACKPAD) {
+                        drawCursor(canvas, destination);
                     }
                 }
             }
-        } catch (Exception error) {
-            // A failed frame must never terminate the Android UI thread.
-            Log.w(TAG, "frame draw skipped", error);
+        }
+    }
+
+    private void onFrameArrived() {
+        frameCount++;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastFrameLog < 1000) return;
+        lastFrameLog = now;
+        log("frames=" + frameCount);
+        final long total = frameCount;
+        mainHandler.post(() -> {
+            try {
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("frames", total);
+                channel.invokeMethod("frame", payload);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void logConnectFailure(String message) {
+        long now = SystemClock.uptimeMillis();
+        if (message != null && message.equals(lastConnectError)
+                && now - lastConnectLogAt < 5000) {
+            return;
+        }
+        lastConnectError = message;
+        lastConnectLogAt = now;
+        log("connect failed: " + message);
+    }
+
+    private void log(String message) {
+        if (logPath == null || logPath.isEmpty()) return;
+        String line = new java.text.SimpleDateFormat("HH:mm:ss.SSS",
+                java.util.Locale.US).format(new java.util.Date())
+                + " " + message + "\n";
+        try (java.io.FileWriter writer =
+                     new java.io.FileWriter(logPath, true)) {
+            writer.write(line);
+        } catch (Exception ignored) {
+            // Diagnostics must never break the desktop.
         }
     }
 
@@ -1138,35 +1163,11 @@ public final class MicroOSX11View extends TextureView
     }
 
     @Override
-    public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface,
-                                          int width, int height) {
-        surfaceReady = true;
-        drawFrame();
-    }
-
-    @Override
-    public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surface,
-                                            int width, int height) {
-        surfaceReady = true;
-        requestDraw();
-        requestDesktopResize();
-    }
-
-    @Override
-    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+    protected void onSizeChanged(int width, int height, int oldWidth,
+                                 int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
+        log("view size " + width + "x" + height);
         requestDesktopResize();
-    }
-
-    @Override
-    public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surface) {
-        surfaceReady = false;
-        return true;
-    }
-
-    @Override
-    public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) {
-        // Frames are pushed by the reader thread through lockCanvas().
     }
 
     @Override
@@ -1569,6 +1570,7 @@ public final class MicroOSX11View extends TextureView
                 bitmap = null;
             }
         }
+        log("view disposed");
         channel.setMethodCallHandler(null);
     }
 }
