@@ -767,11 +767,14 @@ public final class MicroOSX11View extends android.view.View
             tilePixels[pixel] = 0xff000000 | (red << 16) | (green << 8) | blue;
         }
 
+        boolean applied;
         synchronized (bitmapLock) {
-            if (bitmap != null && !bitmap.isRecycled()) {
+            applied = bitmap != null && !bitmap.isRecycled();
+            if (applied) {
                 bitmap.setPixels(tilePixels, 0, width, x, y, width, height);
             }
         }
+        if (!applied) return;
         requestDraw();
         onFrameArrived();
     }
@@ -804,8 +807,10 @@ public final class MicroOSX11View extends android.view.View
         Bitmap decoded = decodeJpegTile(jpegLength, width, height);
         if (decoded == null || decoded.isRecycled()) return;
 
+        boolean applied;
         synchronized (bitmapLock) {
-            if (bitmap != null && frameCanvas != null && !bitmap.isRecycled()) {
+            applied = bitmap != null && frameCanvas != null && !bitmap.isRecycled();
+            if (applied) {
                 jpegDestination.set(x, y, x + width, y + height);
                 Rect source = null;
                 if (decoded.getWidth() != width || decoded.getHeight() != height) {
@@ -815,6 +820,7 @@ public final class MicroOSX11View extends android.view.View
                 frameCanvas.drawBitmap(decoded, source, jpegDestination, bitmapPaint);
             }
         }
+        if (!applied) return;
         requestDraw();
         onFrameArrived();
     }
