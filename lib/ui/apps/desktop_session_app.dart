@@ -417,6 +417,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         _status = 'Waiting for the native X11 bridge…';
       }
     });
+    if (status.frameReady) {
+      // getStatus can arrive after the first frame event was emitted. The
+      // native status includes this bit so that early frame delivery cannot
+      // strand the launch screen.
+      _onNativeFrame();
+    }
     if (status.connected) {
       _lastActivityAt = DateTime.now();
       _logUi('status connected frame=$frame message=${status.message}');
