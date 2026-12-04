@@ -287,6 +287,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   Future<void> _boot() async {
     if (_booting || !mounted) return;
     _booting = true;
+    // A retry starts a new display session. Do not let a delayed reveal from
+    // the previous session uncover the new surface before its first frame.
+    _revealTimer?.cancel();
+    _revealTimer = null;
+    _revealTimeout?.cancel();
+    _revealTimeout = null;
     try {
       if (!widget.runtime.isReady) {
         if (mounted) {
@@ -408,7 +414,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       }
       if (frame != null) _frameSize = frame;
       if (status.connected) {
-        _failed = false;
+        // Socket connectivity alone must not clear a no-frame failure. The
+        // first real bitmap update clears it in _onNativeFrame().
         _reconnectAttempts = 0;
         _status = _frameSize == null
             ? 'Connected to the X11 desktop'
