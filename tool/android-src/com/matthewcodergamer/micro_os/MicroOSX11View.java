@@ -865,8 +865,10 @@ public final class MicroOSX11View extends android.view.View
         int y = (short) readU16(payload, 2);
         cursorX = Math.max(0, Math.min(frameWidth - 1, x));
         cursorY = Math.max(0, Math.min(frameHeight - 1, y));
+        // Cursor movement redraws the pointer, but it is not evidence that
+        // the desktop bitmap has arrived. Only readFrame/readFrameJpeg may
+        // report first-frame readiness to Flutter.
         requestDraw();
-        onFrameArrived();
     }
 
     private void setFrameSize(int width, int height) {
