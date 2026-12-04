@@ -140,6 +140,7 @@ public final class MicroOSX11View extends android.view.View
 
     private volatile boolean running = true;
     private volatile boolean connected;
+    private volatile boolean hasFrame;
     private volatile String lastError;
     private volatile int pointerMode = MODE_TRACKPAD;
     private volatile float cursorSpeed = 1.35f;
@@ -645,6 +646,7 @@ public final class MicroOSX11View extends android.view.View
                             candidate.getInputStream(), 1 << 16));
                     output = new DataOutputStream(candidate.getOutputStream());
                 }
+                hasFrame = false;
                 connected = true;
                 lastError = null;
                 lastConnectError = null;
@@ -663,6 +665,7 @@ public final class MicroOSX11View extends android.view.View
                 if (connected) log("socket disconnected: "
                         + (lastError == null ? "closed" : lastError));
                 connected = false;
+                hasFrame = false;
                 notifyStatus("disconnected", lastError);
             }
             if (!running) break;
@@ -764,11 +767,14 @@ public final class MicroOSX11View extends android.view.View
             tilePixels[pixel] = 0xff000000 | (red << 16) | (green << 8) | blue;
         }
 
+        boolean applied;
         synchronized (bitmapLock) {
-            if (bitmap != null && !bitmap.isRecycled()) {
+            applied = bitmap != null && !bitmap.isRecycled();
+            if (applied) {
                 bitmap.setPixels(tilePixels, 0, width, x, y, width, height);
             }
         }
+        if (!applied) return;
         requestDraw();
         onFrameArrived();
     }
@@ -801,8 +807,10 @@ public final class MicroOSX11View extends android.view.View
         Bitmap decoded = decodeJpegTile(jpegLength, width, height);
         if (decoded == null || decoded.isRecycled()) return;
 
+        boolean applied;
         synchronized (bitmapLock) {
-            if (bitmap != null && frameCanvas != null && !bitmap.isRecycled()) {
+            applied = bitmap != null && frameCanvas != null && !bitmap.isRecycled();
+            if (applied) {
                 jpegDestination.set(x, y, x + width, y + height);
                 Rect source = null;
                 if (decoded.getWidth() != width || decoded.getHeight() != height) {
@@ -812,6 +820,7 @@ public final class MicroOSX11View extends android.view.View
                 frameCanvas.drawBitmap(decoded, source, jpegDestination, bitmapPaint);
             }
         }
+        if (!applied) return;
         requestDraw();
         onFrameArrived();
     }
@@ -865,8 +874,10 @@ public final class MicroOSX11View extends android.view.View
         int y = (short) readU16(payload, 2);
         cursorX = Math.max(0, Math.min(frameWidth - 1, x));
         cursorY = Math.max(0, Math.min(frameHeight - 1, y));
+        // Cursor movement redraws the pointer, but it is not evidence that
+        // the desktop bitmap has arrived. Only readFrame/readFrameJpeg may
+        // report first-frame readiness to Flutter.
         requestDraw();
-        onFrameArrived();
     }
 
     private void setFrameSize(int width, int height) {
@@ -1016,6 +1027,7 @@ public final class MicroOSX11View extends android.view.View
     private void notifyStatus(String state, @Nullable String message) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("state", state);
+        payload.put("frameReady", hasFrame);
         if (message != null) payload.put("message", message);
         if (frameWidth > 0) {
             payload.put("width", frameWidth);
@@ -1112,6 +1124,7 @@ public final class MicroOSX11View extends android.view.View
     }
 
     private void onFrameArrived() {
+        hasFrame = true;
         frameCount++;
         long now = SystemClock.uptimeMillis();
         if (now - lastFrameLog < 1000) return;
