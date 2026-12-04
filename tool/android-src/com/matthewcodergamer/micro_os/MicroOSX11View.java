@@ -646,6 +646,7 @@ public final class MicroOSX11View extends android.view.View
                             candidate.getInputStream(), 1 << 16));
                     output = new DataOutputStream(candidate.getOutputStream());
                 }
+                hasFrame = false;
                 connected = true;
                 lastError = null;
                 lastConnectError = null;
