@@ -140,6 +140,7 @@ public final class MicroOSX11View extends android.view.View
 
     private volatile boolean running = true;
     private volatile boolean connected;
+    private volatile boolean hasFrame;
     private volatile String lastError;
     private volatile int pointerMode = MODE_TRACKPAD;
     private volatile float cursorSpeed = 1.35f;
@@ -1018,6 +1019,7 @@ public final class MicroOSX11View extends android.view.View
     private void notifyStatus(String state, @Nullable String message) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("state", state);
+        payload.put("frameReady", hasFrame);
         if (message != null) payload.put("message", message);
         if (frameWidth > 0) {
             payload.put("width", frameWidth);
@@ -1114,6 +1116,7 @@ public final class MicroOSX11View extends android.view.View
     }
 
     private void onFrameArrived() {
+        hasFrame = true;
         frameCount++;
         long now = SystemClock.uptimeMillis();
         if (now - lastFrameLog < 1000) return;
