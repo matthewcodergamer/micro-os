@@ -106,20 +106,20 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     });
   }
 
-  /// Never leave the launch spinner over a desktop that is already running.
-  /// The native "connected" status is only a hint; if it never arrives (an
-  /// older surface, a missed channel message), show the desktop anyway after
-  /// a short grace period and let the frames catch up.
+  /// A connected socket is not proof that the user can see the desktop.
+  /// Keep the launch screen up until the native view has received and drawn a
+  /// real X11 frame. If that never happens, show a recoverable error instead
+  /// of revealing a black window.
   void _armRevealTimeout() {
     _revealTimeout?.cancel();
-    _revealTimeout = Timer(const Duration(seconds: 3), () {
-      if (!mounted || _revealed) return;
+    _revealTimeout = Timer(const Duration(seconds: 15), () {
+      if (!mounted || _revealed || _sawFrame) return;
       _revealTimeout = null;
       setState(() {
-        _revealed = true;
-        if (!_connected) {
-          _status = 'Desktop running · waiting for the display to attach';
-        }
+        _failed = true;
+        _status = _connected
+            ? 'The display connected, but no desktop frames arrived. Reconnect or restart the display.'
+            : 'The native display did not attach. Check Settings → Linux → Runtime log, then retry.';
       });
     });
   }
@@ -180,14 +180,26 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     }
   }
 
-  /// Called once a second by the Android view while frames or cursor updates
-  /// are flowing. Proves the visible stream is alive, not just the socket.
+  /// Called by the Android view after an actual X11 bitmap update. The
+  /// launch screen is dismissed only after pixels have reached the view.
   void _onNativeFrame() {
+    final firstFrame = !_sawFrame;
     _lastActivityAt = DateTime.now();
     _sawFrame = true;
     _connectedAt ??= DateTime.now();
-    if (_surfaceIssue != null && mounted) {
-      setState(() => _surfaceIssue = null);
+    if (!mounted) return;
+    if (firstFrame) {
+      _revealTimeout?.cancel();
+      _revealTimeout = null;
+      if (!_revealed && (_revealTimer == null || !_revealTimer!.isActive)) {
+        _scheduleReveal(const Duration(milliseconds: 300));
+      }
+    }
+    if (_surfaceIssue != null || _failed) {
+      setState(() {
+        _surfaceIssue = null;
+        _failed = false;
+      });
     }
   }
 
@@ -398,12 +410,6 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       if (status.connected) {
         _failed = false;
         _reconnectAttempts = 0;
-        if (!_revealed && (_revealTimer == null || !_revealTimer!.isActive)) {
-          // A plain desktop has nothing to wait for; a program needs a moment
-          // to open its window.
-          final waitForApp = widget.app != null || widget.launchBrowser;
-          _scheduleReveal(Duration(milliseconds: waitForApp ? 2200 : 300));
-        }
         _status = _frameSize == null
             ? 'Connected to the X11 desktop'
             : 'Connected · ${_frameSize!.width.round()}×${_frameSize!.height.round()}';
