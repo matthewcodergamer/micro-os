@@ -14,17 +14,21 @@ class NativeX11Status {
     required this.connected,
     this.message,
     this.frameSize,
+    this.frameReady = false,
   });
 
   final bool connected;
   final String? message;
   final Size? frameSize;
+
+  /// True only after the Android view has received a real X11 bitmap frame.
+  final bool frameReady;
 }
 
 /// Hosts Misty OS's own Android view for the native X11 desktop.
 ///
 /// The Android side owns the Unix-socket connection to the guest bridge and
-/// renders damaged X11 rectangles into a TextureView. Flutter sends keyboard,
+/// renders damaged X11 rectangles into a native Android view. Flutter sends keyboard,
 /// pointer-profile and text commands over a method channel, so the desktop
 /// chrome can stay entirely in Dart without embedding a WebView.
 class NativeX11View extends StatefulWidget {
@@ -121,6 +125,7 @@ class NativeX11ViewState extends State<NativeX11View> {
         final width = map['width'];
         final height = map['height'];
         final message = map['message'];
+        final frameReady = map['frameReady'] == true;
         final frameSize = width is num && height is num
             ? Size(width.toDouble(), height.toDouble())
             : null;
@@ -129,6 +134,7 @@ class NativeX11ViewState extends State<NativeX11View> {
             connected: state == 'connected',
             message: message is String ? message : null,
             frameSize: frameSize,
+            frameReady: frameReady,
           ),
         );
         break;
