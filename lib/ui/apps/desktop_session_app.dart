@@ -192,7 +192,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       _revealTimeout?.cancel();
       _revealTimeout = null;
       if (!_revealed && (_revealTimer == null || !_revealTimer!.isActive)) {
-        _scheduleReveal(const Duration(milliseconds: 300));
+        // The first X11 frame can be only the empty root window. Browser and
+        // application launches need time to map their real top-level window
+        // after the display surface attaches; revealing after 300 ms exposes
+        // exactly the black screen this gate is intended to prevent.
+        final waitForApp = widget.app != null || widget.launchBrowser;
+        _scheduleReveal(Duration(milliseconds: waitForApp ? 2200 : 300));
       }
     }
     if (_surfaceIssue != null || _failed) {
