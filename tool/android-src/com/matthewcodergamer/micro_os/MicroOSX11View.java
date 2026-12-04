@@ -665,6 +665,7 @@ public final class MicroOSX11View extends android.view.View
                 if (connected) log("socket disconnected: "
                         + (lastError == null ? "closed" : lastError));
                 connected = false;
+                hasFrame = false;
                 notifyStatus("disconnected", lastError);
             }
             if (!running) break;
