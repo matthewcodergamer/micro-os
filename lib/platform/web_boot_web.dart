@@ -30,7 +30,7 @@ Future<LinuxRuntime> createWebRuntime() async {
 }
 
 /// Saves the browser file system in IndexedDB: one record per file or folder
-/// (`meta`: "d:<ms>" / "f:<ms>", `data`: the file's bytes), written shortly
+/// (`meta`: `d:<ms>` or `f:<ms>`, `data`: the file's bytes), written shortly
 /// after each change so a large folder is never re-serialised as a whole.
 class _WebStore {
   static const String _name = 'misty-os';

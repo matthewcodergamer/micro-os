@@ -407,7 +407,7 @@ final class WebIOOverrides extends IOOverrides {
 }
 
 abstract class _WebEntity implements FileSystemEntity {
-  _WebEntity(this.fs, String path) : path = path;
+  _WebEntity(this.fs, this.path);
 
   final WebFileSystem fs;
 
