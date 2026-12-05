@@ -1,0 +1,291 @@
+{
+  "url": "http://localhost:8080/micro-os/",
+  "runs": [
+    {
+      "name": "iphone11",
+      "viewport": {
+        "width": 414,
+        "height": 715
+      },
+      "firstFrame": true,
+      "firstFrameMs": 691,
+      "saved": true,
+      "survived": true,
+      "apps": [
+        {
+          "app": "files",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-06-app-files.png"
+        },
+        {
+          "app": "notes",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-07-app-notes.png"
+        },
+        {
+          "app": "calculator",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-08-app-calculator.png"
+        },
+        {
+          "app": "weather",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-09-app-weather.png"
+        },
+        {
+          "app": "settings",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-10-app-settings.png"
+        },
+        {
+          "app": "browser",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-11-app-browser.png"
+        },
+        {
+          "app": "terminal",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-12-app-terminal.png"
+        },
+        {
+          "app": "opencode",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-13-app-opencode.png"
+        }
+      ],
+      "webkitRssMbAtStart": 677,
+      "webkitRssMbAfter": 1481,
+      "errors": [],
+      "steps": [
+        {
+          "step": "first frame",
+          "ok": true,
+          "ms": 691,
+          "shot": "iphone11-01-start.png"
+        },
+        {
+          "step": "unlock with a swipe",
+          "ok": true,
+          "shot": "iphone11-02-unlock with a swipe.png"
+        },
+        {
+          "step": "open Terminal and run commands",
+          "ok": true,
+          "shot": "iphone11-03-open Terminal and run commands.png"
+        },
+        {
+          "step": "files are saved in IndexedDB",
+          "ok": true,
+          "shot": "iphone11-04-files are saved in IndexedDB.png"
+        },
+        {
+          "step": "files survive a reload",
+          "ok": true,
+          "shot": "iphone11-05-files survive a reload.png"
+        },
+        {
+          "step": "open files",
+          "ok": true,
+          "shot": "iphone11-06-app-files.png"
+        },
+        {
+          "step": "open notes",
+          "ok": true,
+          "shot": "iphone11-07-app-notes.png"
+        },
+        {
+          "step": "open calculator",
+          "ok": true,
+          "shot": "iphone11-08-app-calculator.png"
+        },
+        {
+          "step": "open weather",
+          "ok": true,
+          "shot": "iphone11-09-app-weather.png"
+        },
+        {
+          "step": "open settings",
+          "ok": true,
+          "shot": "iphone11-10-app-settings.png"
+        },
+        {
+          "step": "open browser",
+          "ok": true,
+          "shot": "iphone11-11-app-browser.png"
+        },
+        {
+          "step": "open terminal",
+          "ok": true,
+          "shot": "iphone11-12-app-terminal.png"
+        },
+        {
+          "step": "open opencode",
+          "ok": true,
+          "shot": "iphone11-13-app-opencode.png"
+        }
+      ]
+    },
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "firstFrame": true,
+      "firstFrameMs": 843,
+      "saved": true,
+      "survived": true,
+      "apps": [
+        {
+          "app": "files",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-06-app-files.png"
+        },
+        {
+          "app": "notes",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-07-app-notes.png"
+        },
+        {
+          "app": "calculator",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-08-app-calculator.png"
+        },
+        {
+          "app": "weather",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-09-app-weather.png"
+        },
+        {
+          "app": "settings",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-10-app-settings.png"
+        },
+        {
+          "app": "browser",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-11-app-browser.png"
+        },
+        {
+          "app": "terminal",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-12-app-terminal.png"
+        },
+        {
+          "app": "opencode",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-13-app-opencode.png"
+        },
+        {
+          "app": "claude",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-14-app-claude.png"
+        },
+        {
+          "app": "desktop",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-15-app-desktop.png"
+        }
+      ],
+      "webkitRssMbAtStart": 635,
+      "webkitRssMbAfter": 1576,
+      "errors": [],
+      "steps": [
+        {
+          "step": "first frame",
+          "ok": true,
+          "ms": 843,
+          "shot": "desktop-01-start.png"
+        },
+        {
+          "step": "unlock with a swipe",
+          "ok": true,
+          "shot": "desktop-02-unlock with a swipe.png"
+        },
+        {
+          "step": "open Terminal and run commands",
+          "ok": true,
+          "shot": "desktop-03-open Terminal and run commands.png"
+        },
+        {
+          "step": "files are saved in IndexedDB",
+          "ok": true,
+          "shot": "desktop-04-files are saved in IndexedDB.png"
+        },
+        {
+          "step": "files survive a reload",
+          "ok": true,
+          "shot": "desktop-05-files survive a reload.png"
+        },
+        {
+          "step": "open files",
+          "ok": true,
+          "shot": "desktop-06-app-files.png"
+        },
+        {
+          "step": "open notes",
+          "ok": true,
+          "shot": "desktop-07-app-notes.png"
+        },
+        {
+          "step": "open calculator",
+          "ok": true,
+          "shot": "desktop-08-app-calculator.png"
+        },
+        {
+          "step": "open weather",
+          "ok": true,
+          "shot": "desktop-09-app-weather.png"
+        },
+        {
+          "step": "open settings",
+          "ok": true,
+          "shot": "desktop-10-app-settings.png"
+        },
+        {
+          "step": "open browser",
+          "ok": true,
+          "shot": "desktop-11-app-browser.png"
+        },
+        {
+          "step": "open terminal",
+          "ok": true,
+          "shot": "desktop-12-app-terminal.png"
+        },
+        {
+          "step": "open opencode",
+          "ok": true,
+          "shot": "desktop-13-app-opencode.png"
+        },
+        {
+          "step": "open claude",
+          "ok": true,
+          "shot": "desktop-14-app-claude.png"
+        },
+        {
+          "step": "open desktop",
+          "ok": true,
+          "shot": "desktop-15-app-desktop.png"
+        }
+      ]
+    }
+  ]
+}
