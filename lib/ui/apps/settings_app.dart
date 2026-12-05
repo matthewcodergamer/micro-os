@@ -103,6 +103,9 @@ class SettingsApp extends StatefulWidget {
 class _SettingsAppState extends State<SettingsApp> {
   _Page _page = _Page.desktop;
 
+  /// Phones show iOS Settings' root list first; a row pushes its page.
+  bool _phoneRoot = true;
+
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
@@ -150,14 +153,10 @@ class _SettingsAppState extends State<SettingsApp> {
       child: content,
     );
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF25252A), Color(0xFF1A1A1E)],
-        ),
-      ),
+    // Solid backgrounds like System Settings (macOS) and Settings (iOS): no
+    // gradients, no outlined cards.
+    return ColoredBox(
+      color: wide ? _SettingsColors.window : _SettingsColors.phone,
       child: wide
           ? Row(
               children: [
@@ -168,15 +167,171 @@ class _SettingsAppState extends State<SettingsApp> {
                 Expanded(child: animatedContent),
               ],
             )
-          : Column(
-              children: [
-                _CompactTabs(
-                  page: _page,
-                  onSelect: (page) => setState(() => _page = page),
+          : PopScope(
+              canPop: _phoneRoot,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) setState(() => _phoneRoot = true);
+              },
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (child, animation) => SlideTransition(
+                  position: Tween<Offset>(
+                    begin: Offset(child.key == const ValueKey('settings-root') ? -0.25 : 1, 0),
+                    end: Offset.zero,
+                  ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+                  child: child,
                 ),
-                Expanded(child: animatedContent),
+                child: _phoneRoot
+                    ? _PhoneRootList(
+                        key: const ValueKey('settings-root'),
+                        onSelect: (page) => setState(() {
+                          _page = page;
+                          _phoneRoot = false;
+                        }),
+                      )
+                    : Column(
+                        key: ValueKey('settings-page-$_page'),
+                        children: [
+                          _PhoneBackBar(onBack: () => setState(() => _phoneRoot = true)),
+                          Expanded(child: content),
+                        ],
+                      ),
+              ),
+            ),
+    );
+  }
+}
+
+/// Settings surfaces: iOS dark grouped list on phones, macOS window on wide
+/// screens. Groups are filled, never outlined.
+class _SettingsColors {
+  const _SettingsColors._();
+  static const phone = Color(0xFF000000);
+  static const window = Color(0xFF1E1E1F);
+  static const groupPhone = Color(0xFF1C1C1E);
+  static const groupWindow = Color(0xFF2A2A2C);
+  static const separator = Color(0x2EFFFFFF);
+
+  static Color group(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 680 ? groupWindow : groupPhone;
+}
+
+/// iOS Settings' first screen: a large title and inset grouped rows, each
+/// with a coloured icon square and a chevron.
+class _PhoneRootList extends StatelessWidget {
+  const _PhoneRootList({super.key, required this.onSelect});
+
+  final ValueChanged<_Page> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 6, 0, 14),
+          child: Text('Settings',
+              style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+        ),
+        // The account row, like the Apple ID row at the top of iOS Settings.
+        Container(
+          decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(12)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => onSelect(_Page.login),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: const Color(0xFF5E5CE6),
+                    child: Text(
+                      settings.userName.trim().isEmpty ? '?' : settings.userName.trim()[0].toUpperCase(),
+                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(settings.userName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w500)),
+                        const SizedBox(height: 2),
+                        const Text('Login, password and account',
+                            style: TextStyle(color: Color(0x99EBEBF5), fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: Color(0x4DEBEBF5)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        for (final group in _navGroups) ...[
+          const SizedBox(height: 28),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(12)),
+            child: Column(
+              children: [
+                for (var i = 0; i < group.pages.length; i++) ...[
+                  if (i > 0)
+                    Container(height: 0.5, margin: const EdgeInsets.only(left: 58), color: _SettingsColors.separator),
+                  InkWell(
+                    onTap: () => onSelect(group.pages[i]),
+                    child: SizedBox(
+                      height: 46,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 14),
+                          _IconBadge(icon: _pageIcon(group.pages[i]), color: _pageAccent(group.pages[i]), size: 29, radius: 7),
+                          const SizedBox(width: 15),
+                          Expanded(
+                            child: Text(_pageTitle(group.pages[i]),
+                                style: const TextStyle(color: Colors.white, fontSize: 17)),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, color: Color(0x4DEBEBF5)),
+                          const SizedBox(width: 10),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// "‹ Settings" above a pushed page on a phone.
+class _PhoneBackBar extends StatelessWidget {
+  const _PhoneBackBar({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: onBack,
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFF0A84FF),
+          padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+          textStyle: const TextStyle(fontSize: 17),
+        ),
+        icon: const Icon(Icons.chevron_left_rounded, size: 28),
+        label: const Text('Settings'),
+      ),
     );
   }
 }
@@ -2331,43 +2486,6 @@ class _SettingsSidebar extends StatelessWidget {
   }
 }
 
-class _CompactTabs extends StatelessWidget {
-  const _CompactTabs({required this.page, required this.onSelect});
-
-  final _Page page;
-  final ValueChanged<_Page> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: const Color(0x4D0F0F12),
-        border: Border(
-          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-        ),
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        children: [
-          for (final item in _Page.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: _CompactPageTab(
-                label: _pageTitle(item),
-                icon: _pageIcon(item),
-                accent: _pageAccent(item),
-                selected: page == item,
-                onTap: () => onSelect(item),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PageShell extends StatelessWidget {
   const _PageShell({
     required this.icon,
@@ -2530,12 +2648,8 @@ class _Card extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-          width: 0.8,
-        ),
+        color: _SettingsColors.group(context),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: content,
     );
@@ -2548,9 +2662,9 @@ class _Hairline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 0.7,
-      margin: const EdgeInsets.symmetric(horizontal: 14),
-      color: Colors.white.withValues(alpha: 0.065),
+      height: 0.5,
+      margin: const EdgeInsets.only(left: 16),
+      color: _SettingsColors.separator,
     );
   }
 }
@@ -2750,12 +2864,8 @@ class _ChoiceGroup<T> extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.08),
-          width: 0.8,
-        ),
+        color: _SettingsColors.group(context),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         children: [
@@ -3657,19 +3767,12 @@ class _IconBadge extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
+      // Filled square with a white glyph, as in iOS and macOS Settings.
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            color.withValues(alpha: 0.30),
-            color.withValues(alpha: 0.13),
-          ],
-        ),
-        border: Border.all(color: color.withValues(alpha: 0.34), width: 0.8),
+        color: color,
       ),
-      child: Icon(icon, size: size * 0.52, color: color),
+      child: Icon(icon, size: size * 0.6, color: Colors.white),
     );
   }
 }
@@ -3725,12 +3828,8 @@ class _InfoNote extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
-          color: Sequoia.accent.withValues(alpha: 0.06),
+          color: _SettingsColors.group(context),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Sequoia.accent.withValues(alpha: 0.14),
-            width: 0.7,
-          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3872,70 +3971,6 @@ class _SidebarItem extends StatelessWidget {
 }
 
 /// Compact page switcher shown when the window is too narrow for a sidebar.
-class _CompactPageTab extends StatelessWidget {
-  const _CompactPageTab({
-    required this.label,
-    required this.icon,
-    required this.accent,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color accent;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-            color: selected
-                ? accent.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.045),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: selected
-                  ? accent.withValues(alpha: 0.32)
-                  : Colors.white.withValues(alpha: 0.06),
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: selected ? accent : Sequoia.labelTertiary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Sequoia.label : Sequoia.labelSecondary,
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
-/// Turns OpenCode Smart Mode (the misty-* skills + rules) on or off.
 class _SmartModeSwitch extends StatefulWidget {
   const _SmartModeSwitch({required this.runtime});
 
