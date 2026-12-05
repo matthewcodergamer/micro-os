@@ -1,0 +1,53 @@
+Misty Eval Lab · 14 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-05T21-43-26-613.json
+[1/28] algo-merge-intervals       smart … PASS    65.6s    16k tok  3 tools
+[2/28] algo-merge-intervals       plain … PASS    11.4s   7.9k tok  4 tools
+[3/28] debug-async-save           smart … PASS    11.2s    16k tok  6 tools
+[4/28] debug-async-save           plain … PASS     8.1s   7.4k tok  4 tools
+[5/28] debug-from-stacktrace      smart … PASS    10.2s    16k tok  6 tools
+[6/28] debug-from-stacktrace      plain … PASS    13.2s   8.6k tok  4 tools
+[7/28] debug-pagination           smart … PASS      11s    16k tok  6 tools
+[8/28] debug-pagination           plain … PASS    11.2s   7.9k tok  6 tools
+[9/28] debug-shared-tags          smart … PASS    10.5s    16k tok  4 tools
+[10/28] debug-shared-tags          plain … PASS     6.1s   7.1k tok  3 tools
+[11/28] feature-cli-json           smart … FAIL       7s    15k tok  4 tools
+[12/28] feature-cli-json           plain … FAIL    10.6s   7.8k tok  4 tools
+[13/28] instructions-release       smart … PASS    16.2s    17k tok  10 tools
+[14/28] instructions-release       plain … PASS    15.5s   8.9k tok  9 tools
+[15/28] parse-csv-quotes           smart … PASS    18.7s    17k tok  6 tools
+[16/28] parse-csv-quotes           plain … PASS    12.5s   8.6k tok  6 tools
+[17/28] parse-duration             smart … PASS    21.2s    18k tok  4 tools
+[18/28] parse-duration             plain … PASS    18.8s   7.8k tok  5 tools
+[19/28] perf-dedupe                smart … PASS    13.9s    17k tok  6 tools
+[20/28] perf-dedupe                plain … PASS    12.4s   8.0k tok  5 tools
+[21/28] refactor-discounts         smart … PASS      10s    16k tok  5 tools
+[22/28] refactor-discounts         plain … PASS     8.4s   7.5k tok  4 tools
+[23/28] regression-guard           smart … PASS    12.7s    16k tok  4 tools
+[24/28] regression-guard           plain … PASS       9s   7.9k tok  7 tools
+[25/28] security-path-traversal    smart … PASS    73.8s    26k tok  7 tools
+[26/28] security-path-traversal    plain … PASS    59.2s    39k tok  12 tools
+[27/28] ui-pricing-card            smart … PASS    39.9s    20k tok  8 tools
+[28/28] ui-pricing-card            plain … PASS     9.9s   8.0k tok  3 tools
+
+Run 2026-12-05T21-43-26-613 · model opencode/deepseek-v4.1-flash-free · OpenCode 1.19.6
+
+mode       passed   rate     time   tokens     cost  tools
+smart       13/14    93%     322s     241k   $0.000     79
+plain       13/14    93%     206s     143k   $0.000     76
+
+Smart Mode vs plain: +0 points, 169% of the tokens
+
+task                        category      smart   plain   
+algo-merge-intervals        algorithms    pass    pass    
+debug-async-save            debugging     pass    pass    
+debug-from-stacktrace       debugging     pass    pass    
+debug-pagination            debugging     pass    pass    
+debug-shared-tags           debugging     pass    pass    
+feature-cli-json            feature       FAIL    FAIL    
+instructions-release        instructions  pass    pass    
+parse-csv-quotes            parsing       pass    pass    
+parse-duration              parsing       pass    pass    
+perf-dedupe                 performance   pass    pass    
+refactor-discounts          refactor      pass    pass    
+regression-guard            regression    pass    pass    
+security-path-traversal     security      pass    pass    
+ui-pricing-card             ui            pass    pass    

@@ -1,0 +1,1 @@
+opencode/deepseek-v4.1-flash-free both 8082ce214efb36fc5525aed6ca183eda2ee8a288 claude/misty-intel-3
