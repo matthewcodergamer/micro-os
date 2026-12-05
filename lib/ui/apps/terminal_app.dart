@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -1098,7 +1099,8 @@ class _TerminalKeyBar extends StatelessWidget {
           ],
           _KeyChip(label: 'Copy', icon: Icons.copy_rounded, light: light, onTap: onCopy),
           _KeyChip(label: 'Paste', icon: Icons.content_paste_rounded, light: light, onTap: onPaste),
-          _KeyChip(label: 'Photo', icon: Icons.photo_outlined, light: light, onTap: onPhoto),
+          // The browser edition has no Android photo picker behind it.
+          if (!kIsWeb) _KeyChip(label: 'Photo', icon: Icons.photo_outlined, light: light, onTap: onPhoto),
           _KeyDivider(light: light),
           _KeyChip(label: 'Esc', light: light, onTap: () => onKey(TerminalKey.escape, false)),
           _KeyChip(label: 'Tab', light: light, onTap: () => onKey(TerminalKey.tab, false)),
