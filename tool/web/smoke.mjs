@@ -174,8 +174,34 @@ async function run(name, context, { phone }) {
     survived = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
     if (!survived) throw new Error("gone after reload")
   })
+  // Every app opens: a deep link (?open=<app>) unlocks and opens it; Flutter
+  // reports widget exceptions on the console, so a clean console plus a
+  // screenshot is the evidence for each one.
+  const apps = phone
+    ? ["files", "notes", "calculator", "weather", "settings", "browser", "terminal", "opencode"]
+    : ["files", "notes", "calculator", "weather", "settings", "browser", "terminal", "opencode", "claude", "desktop"]
+  const appResults = []
+  for (const app of apps) {
+    const problems = []
+    const onLog = (m) => {
+      const t = m.text()
+      if (/EXCEPTION CAUGHT|Another exception was thrown|Unsupported operation|was thrown while|RenderFlex overflowed/i.test(t)) problems.push(t.slice(0, 300))
+    }
+    const onErr = (e) => problems.push(String(e).slice(0, 300))
+    page.on("console", onLog)
+    page.on("pageerror", onErr)
+    const sep = url.includes("?") ? "&" : "?"
+    await page.goto(`${url}${sep}open=${app}`, { waitUntil: "load" })
+    await firstFrame(page)
+    await page.waitForTimeout(3000)
+    const file = await shot(`app-${app}`)
+    page.off("console", onLog)
+    page.off("pageerror", onErr)
+    appResults.push({ app, ok: problems.length === 0, problems, shot: file })
+    steps.push({ step: `open ${app}`, ok: problems.length === 0, error: problems[0], shot: file })
+  }
   const rssAfter = webkitRssMb()
-  report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived,
+  report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived, apps: appResults,
     webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, errors, steps })
   await page.close()
 }
