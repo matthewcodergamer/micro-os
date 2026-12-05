@@ -1,0 +1,7 @@
+image-version: 22
+opencode: 1.19.6
+claude: 2.1.337 (Claude Code)
+chromium: Chromium 156.0.8078.129 built on Ubuntu 24.04.5 LTS
+blender: Blender 4.0.2
+node: v20.20.2
+gh: gh version 2.45.0 (2025-07-18 Ubuntu 2.45.0-1ubuntu0.3)
