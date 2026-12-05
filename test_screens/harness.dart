@@ -139,10 +139,25 @@ class FakePty implements Pty {
   @override
   int get pid => 4242;
 
+  /// Everything the terminal sent to the program, for interaction tests.
+  final List<int> written = <int>[];
+
+  /// What the terminal sent so far, decoded.
+  String get writtenText => utf8.decode(written, allowMalformed: true);
+
+  /// Makes the "program" print [text] (escape sequences included).
+  void emit(String text) {
+    if (!_controller.isClosed) _controller.add(Uint8List.fromList(utf8.encode(text)));
+  }
+
+  /// Full-screen apps (OpenCode) do not echo input.
+  bool echo = true;
+
   @override
   void write(Uint8List data) {
+    written.addAll(data);
     // Echo typed input like a cooked TTY would.
-    if (!_controller.isClosed) _controller.add(data);
+    if (echo && !_controller.isClosed) _controller.add(data);
   }
 
   @override
@@ -207,12 +222,21 @@ class PreviewRuntime extends LinuxRuntime {
 
   final List<List<String>?> shells = <List<String>?>[];
 
+  /// Every fake terminal program started, newest last.
+  final List<FakePty> ptys = <FakePty>[];
+
   @override
   Pty startShell({
     List<String>? argv,
     Map<String, String> extraEnv = const <String, String>{},
   }) {
     shells.add(argv);
+    final pty = _startFake(argv);
+    ptys.add(pty);
+    return pty;
+  }
+
+  FakePty _startFake(List<String>? argv) {
     final joined = argv?.join(' ') ?? '';
     if (joined.contains('microos-finder')) {
       final path = argv!.last;
@@ -342,14 +366,16 @@ Future<void> precacheImages(WidgetTester tester) async {
     if (root != null) {
       for (final wallpaper in kWallpapers) {
         try {
-          await precacheImage(AssetImage(wallpaper.blurAsset), root);
+          await precacheImage(AssetImage(wallpaper.blurAsset), root).timeout(const Duration(seconds: 5));
         } catch (_) {}
       }
     }
     for (final element in find.byType(Image).evaluate().toList()) {
       final widget = element.widget as Image;
       try {
-        await precacheImage(widget.image, element);
+        // A decode that never finishes (seen with file images shown in the
+        // Terminal's screenshot stack) must not hang the whole suite.
+        await precacheImage(widget.image, element).timeout(const Duration(seconds: 5));
       } catch (_) {
         // A missing optional wallpaper falls back to the painted sky.
       }
@@ -366,10 +392,10 @@ Future<void> capture(WidgetTester tester, String name) async {
   final boundary =
       shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   final bytes = await tester.runAsync(() async {
-    final image = await boundary.toImage(
-      pixelRatio: tester.view.devicePixelRatio,
-    );
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final image = await boundary
+        .toImage(pixelRatio: tester.view.devicePixelRatio)
+        .timeout(const Duration(seconds: 30));
+    final data = await image.toByteData(format: ui.ImageByteFormat.png).timeout(const Duration(seconds: 30));
     image.dispose();
     return data!.buffer.asUint8List();
   });

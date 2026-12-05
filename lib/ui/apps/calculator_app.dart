@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'currency_converter.dart';
+
 /// Arithmetic engine behind [CalculatorApp], kept separate so it is easy to
 /// test. It behaves like the macOS calculator in basic mode: operators
 /// evaluate left to right, `=` repeats the last operation, `%` divides by 100.
@@ -176,8 +178,46 @@ class _CalculatorAppState extends State<CalculatorApp> {
     return KeyEventResult.handled;
   }
 
+  /// Calculator or the currency converter.
+  bool _currency = false;
+
   @override
   Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFF1C1C1E),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment<bool>(value: false, label: Text('Calculator'), icon: Icon(Icons.calculate_outlined, size: 16)),
+                  ButtonSegment<bool>(value: true, label: Text('Currency'), icon: Icon(Icons.currency_exchange_rounded, size: 16)),
+                ],
+                selected: <bool>{_currency},
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2C2C2E),
+                  foregroundColor: Colors.white70,
+                  selectedBackgroundColor: const Color(0xFF636366),
+                  selectedForegroundColor: Colors.white,
+                  side: BorderSide.none,
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                onSelectionChanged: (value) => setState(() => _currency = value.first),
+              ),
+            ),
+          ),
+          Expanded(child: _currency ? const CurrencyConverter() : _keypad(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _keypad(BuildContext context) {
     final clearLabel = _engine.isClear || _engine.display == '0' ? 'AC' : 'C';
     return Focus(
       focusNode: _focus,

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'direct_file_ops.dart';
 import 'linux_runtime.dart';
 
 /// File operations behind drag and drop: Trash, moving into folders.
@@ -21,6 +22,15 @@ class FileOps {
 
   /// Bumped after every change, so Finder and the Dock's Trash can refresh.
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  /// Runs a [DirectFileOps] operation where guest scripts cannot run.
+  static Future<void> _direct(void Function() op) async {
+    try {
+      op();
+    } finally {
+      revision.value++;
+    }
+  }
 
   static Future<void> _run(LinuxRuntime runtime, String script, List<String> args) async {
     final pty = runtime.startShell(
@@ -43,6 +53,7 @@ class FileOps {
 
   /// Moves [paths] to the Trash, never overwriting an earlier trashed item.
   static Future<void> moveToTrash(LinuxRuntime runtime, List<String> paths) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.moveToTrash(runtime, paths));
     if (paths.isEmpty) return Future<void>.value();
     return _run(runtime, r'''
 set -e
@@ -65,6 +76,7 @@ done
 
   /// Moves [paths] into [folder], renaming ("name 2") instead of replacing.
   static Future<void> moveInto(LinuxRuntime runtime, List<String> paths, String folder) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.moveInto(runtime, paths, folder));
     final sources = paths.where((p) => p != folder && !folder.startsWith('$p/')).toList();
     if (sources.isEmpty) return Future<void>.value();
     return _run(runtime, r'''
@@ -90,6 +102,7 @@ done
   /// Puts trashed items (names inside the Trash) back where they were
   /// deleted from, as recorded in their `.trashinfo`, never overwriting.
   static Future<void> restoreFromTrash(LinuxRuntime runtime, List<String> names) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.restoreFromTrash(runtime, names));
     if (names.isEmpty) return Future<void>.value();
     return _run(runtime, r'''
 set -e
@@ -115,6 +128,7 @@ done
 
   /// Deletes single items from the Trash for good.
   static Future<void> deleteFromTrash(LinuxRuntime runtime, List<String> names) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.deleteFromTrash(runtime, names));
     if (names.isEmpty) return Future<void>.value();
     return _run(runtime, r'''
 files=/root/.local/share/Trash/files
@@ -168,6 +182,7 @@ done
 
   /// Deletes everything in the Trash for good.
   static Future<void> emptyTrash(LinuxRuntime runtime) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.emptyTrash(runtime));
     return _run(runtime, r'''
 rm -rf -- /root/.local/share/Trash/files /root/.local/share/Trash/info
 mkdir -p /root/.local/share/Trash/files /root/.local/share/Trash/info

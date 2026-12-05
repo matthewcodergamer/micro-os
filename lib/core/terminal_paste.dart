@@ -23,3 +23,15 @@ Iterable<String> splitTerminalPaste(
     start = end;
   }
 }
+
+/// [text] as the terminal app expects a paste: wrapped in bracketed-paste
+/// markers when the app turned that mode on (OpenCode, Claude Code, bash and
+/// vim do), so it arrives as one paste instead of typed keys: multi-line text
+/// is not run line by line, and OpenCode turns a pasted image path into an
+/// attached image. An end marker inside the text is removed, so pasted text
+/// can never end the paste early and inject keystrokes.
+String terminalPastePayload(String text, {required bool bracketed}) {
+  if (!bracketed) return text;
+  final safe = text.replaceAll('\x1b[201~', '').replaceAll('\x1b[200~', '');
+  return '\x1b[200~$safe\x1b[201~';
+}

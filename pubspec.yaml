@@ -23,6 +23,8 @@ dependencies:
   webview_flutter: ^4.9.0
   http: ^1.2.2
   zstd_dart: ^1.1.0
+  # Browser edition: IndexedDB storage and the Browser app's frames.
+  web: ^1.1.0
 
 dev_dependencies:
   flutter_test:

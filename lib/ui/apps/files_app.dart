@@ -6,10 +6,11 @@ import 'dart:typed_data';
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_pty/flutter_pty.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../platform/pty.dart';
+import '../../services/direct_file_ops.dart';
 import '../../services/file_ops.dart';
 import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
@@ -581,7 +582,11 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     }
   }
 
-  Future<void> _runGuest(String script, List<String> args) async {
+  Future<void> _runGuest(String script, List<String> args, {void Function()? direct}) async {
+    if (!widget.runtime.runsGuestScripts && direct != null) {
+      direct();
+      return;
+    }
     final pty = widget.runtime.startShell(
       argv: <String>['/bin/bash', '-lc', script, 'microos-finder', ...args],
     );
@@ -633,7 +638,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     }
     final path = _path == '/' ? '/${name.trim()}' : '$_path/${name.trim()}';
     try {
-      await _runGuest(r'mkdir -- "$1"', <String>[path]);
+      await _runGuest(r'mkdir -- "$1"', <String>[path], direct: () => DirectFileOps.mkdir(widget.runtime, path));
       await _load();
     } catch (error) {
       _notifyActionError(error);
@@ -737,6 +742,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           await _runGuest(
             r'if [ -e "$2" ] || [ -L "$2" ]; then echo "A file with that name already exists." >&2; exit 1; fi; mv -- "$1" "$2"',
             <String>[path, destination],
+            direct: () => DirectFileOps.rename(widget.runtime, path, destination),
           );
           await _load();
         } catch (error) {

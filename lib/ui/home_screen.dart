@@ -531,6 +531,7 @@ const _homeApps = <AppId>[
   AppId.gemini,
   AppId.notes,
   AppId.calculator,
+  AppId.weather,
   AppId.settings,
   AppId.desktop,
 ];

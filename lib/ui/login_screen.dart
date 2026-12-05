@@ -37,6 +37,12 @@ class _LoginScreenState extends State<LoginScreen>
 
   late final AnimationController _entrance;
   late final AnimationController _shake;
+
+  /// iOS-style swipe up: 0 = resting, 1 = the lock screen is gone. Follows the
+  /// finger while dragging, then finishes or springs back on release.
+  late final AnimationController _swipe;
+  double _dragHeight = 1;
+  bool _swipeHandled = false;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
 
@@ -53,6 +59,7 @@ class _LoginScreenState extends State<LoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 460),
     );
+    _swipe = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
     _fade = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
     _slide = Tween<Offset>(
       begin: const Offset(0, 0.035),
@@ -73,6 +80,7 @@ class _LoginScreenState extends State<LoginScreen>
     _clockTimer?.cancel();
     _entrance.dispose();
     _shake.dispose();
+    _swipe.dispose();
     _passwordFocus.dispose();
     _password.dispose();
     super.dispose();
@@ -120,6 +128,42 @@ class _LoginScreenState extends State<LoginScreen>
     } else {
       _tryUnlock();
     }
+  }
+
+  void _dragStart(DragStartDetails details) {
+    _swipeHandled = false;
+    _swipe.stop();
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    // A full swipe is a bit under half the screen; the content follows the
+    // finger 1:1 for the first part, then resists.
+    final delta = -(details.primaryDelta ?? 0) / (_dragHeight * 0.42);
+    _swipe.value = (_swipe.value + delta).clamp(0.0, 1.0);
+  }
+
+  void _dragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final complete = velocity < -700 || (_swipe.value > 0.35 && velocity < 300);
+    if (!complete) {
+      _swipe.animateBack(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+      return;
+    }
+    if (_needsPassword) {
+      // The password still has to be typed: settle back and focus the field.
+      _swipe.animateBack(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+      _swipeUp();
+      return;
+    }
+    HapticFeedback.lightImpact();
+    final remaining = (1 - _swipe.value).clamp(0.2, 1.0);
+    _swipe
+        .animateTo(1, duration: Duration(milliseconds: (300 * remaining).round()), curve: Curves.easeOutCubic)
+        .whenComplete(() {
+      if (!mounted || _swipeHandled) return;
+      _swipeHandled = true;
+      _swipeUp();
+    });
   }
 
   Widget _avatar(double size) {
@@ -399,10 +443,29 @@ class _LoginScreenState extends State<LoginScreen>
       color: Colors.transparent,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onVerticalDragEnd: (details) {
-          if ((details.primaryVelocity ?? 0) < -300) _swipeUp();
+        onVerticalDragStart: (details) {
+          _dragHeight = math.max(screen.height, 1.0);
+          _dragStart(details);
         },
-        child: Stack(
+        onVerticalDragUpdate: _dragUpdate,
+        onVerticalDragEnd: _dragEnd,
+        onVerticalDragCancel: () =>
+            _swipe.animateBack(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
+        child: AnimatedBuilder(
+          animation: _swipe,
+          builder: (context, child) {
+            final t = _swipe.value;
+            // The whole lock screen lifts away and fades, revealing the
+            // wallpaper and desktop behind it, like iOS.
+            return Opacity(
+              opacity: (1 - t * 1.15).clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, -t * screen.height * 0.55),
+                child: Transform.scale(scale: 1 - t * 0.04, child: child!),
+              ),
+            );
+          },
+          child: Stack(
           fit: StackFit.expand,
           children: [
             // A light scrim: the wallpaper stays bright, the text readable.
@@ -511,6 +574,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ],
+          ),
         ),
       ),
     );

@@ -453,6 +453,16 @@ landscape and tablet sizes on every branch push and publishes the PNGs to the
 
 ---
 
+## Misty OS in a browser (Safari on iPhone)
+
+The same desktop also runs in a browser tab: **https://matthewcodergamer.github.io/micro-os/** (published from `main` by the *Web edition* workflow; on an iPhone, tap Share → Add to Home Screen for a full-screen app).
+
+What works in the browser: the lock screen, Phone and Desktop experiences, Finder, Notes, Terminal (Misty's built-in shell: `ls`, `cd`, `cat`, `echo`, `mkdir`, `rm`, `mv`, `cp`, redirects, history, Tab completion), Calculator with the currency converter, Weather, Settings, Control Center and a Browser that shows sites allowing it in a frame (others open in a new tab). Files are saved in the browser (IndexedDB) and survive reloads.
+
+What does not: there is no Ubuntu in a browser tab, so OpenCode, Claude Code, the Linux desktop and Linux apps (Chrome, Blender, GIMP...) say that they need the Android app.
+
+Memory: iPhone Safari reloads tabs that grow too large, so the browser edition caps decoded images at 24 MB and stored files at 25 MB each and 64 MB in total. CI checks it in WebKit as an iPhone 11 (screenshots in the `ci/web-screenshots` branch); it has not been measured on a physical iPhone yet.
+
 ## Alpha status and Known Limitations
 
 Misty OS is an early alpha, not a finished or production-ready operating

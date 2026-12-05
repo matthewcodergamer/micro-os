@@ -27,6 +27,7 @@ class AppIconRegistry {
         AppId.settings => 'assets/icons/apps/settings.png',
         AppId.calculator => 'assets/icons/apps/calculator.png',
         AppId.notes => 'assets/icons/apps/notes.png',
+        AppId.weather => 'assets/icons/apps/weather.png',
       };
 
   static const String launchpad = 'assets/icons/apps/launchpad.png';

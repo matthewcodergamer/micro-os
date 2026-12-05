@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 /// Plays the Linux guest's PulseAudio output on Android.
@@ -16,7 +17,7 @@ class DesktopAudio {
   static double _volume = 1;
 
   static Future<void> start(String socketPath) async {
-    if (!Platform.isAndroid || socketPath.isEmpty) return;
+    if (kIsWeb || !Platform.isAndroid || socketPath.isEmpty) return;
     if (_running && _socketPath == socketPath) return;
     try {
       await _channel.invokeMethod<void>('start', <String, Object>{
@@ -33,7 +34,7 @@ class DesktopAudio {
   }
 
   static Future<void> stop() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     _running = false;
     _socketPath = null;
     try {
@@ -47,7 +48,7 @@ class DesktopAudio {
 
   static Future<void> setVolume(double value) async {
     _volume = value.clamp(0.0, 1.0).toDouble();
-    if (!Platform.isAndroid || !_running) return;
+    if (kIsWeb || !Platform.isAndroid || !_running) return;
     try {
       await _channel.invokeMethod<void>('setVolume', <String, Object>{
         'volume': _volume,

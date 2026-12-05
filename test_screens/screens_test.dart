@@ -297,7 +297,10 @@ void main() {
 
   scene('25-phone-calendar', (tester) async {
     await boot(tester, phone);
-    await tester.tap(find.text('November').first);
+    // The calendar widget shows the current month's name.
+    const months = <String>['January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December'];
+    await tester.tap(find.text(months[DateTime.now().month - 1]).first);
     await settle(tester, frames: 10);
   });
 

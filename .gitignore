@@ -12,10 +12,10 @@
 # Generated platform projects (created in CI by tool/bootstrap_*.sh)
 android/
 ios/
-macos/
-linux/
-windows/
-web/
+/macos/
+/linux/
+/windows/
+/web/flutter_bootstrap.js
 !assets/icons/linux/
 !assets/icons/linux/*.png
 

@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+// Drives the browser edition in WebKit (Safari's engine) as an iPhone 11 and
+// as a desktop window: waits for Flutter's first frame, unlocks with a touch
+// swipe, picks the experience, opens Terminal and types a command, checks
+// that the file it made is saved in IndexedDB and survives a reload, and
+// takes a screenshot at each step. Records console errors, timings and the
+// WebKit content-process memory. CI evidence, not a real-device test.
+//
+//   node tool/web/smoke.mjs URL OUT_DIR
+import fs from "node:fs"
+import path from "node:path"
+import { execSync } from "node:child_process"
+import { webkit, devices } from "playwright"
+
+const [url, out] = process.argv.slice(2)
+fs.mkdirSync(out, { recursive: true })
+const report = { url, runs: [] }
+
+function webkitRssMb() {
+  try {
+    const lines = execSync("ps -eo rss,comm", { encoding: "utf8" }).split("\n")
+    let kb = 0
+    for (const line of lines) {
+      const [rss, ...rest] = line.trim().split(/\s+/)
+      if (/WebKitWebProces|WebProcess/.test(rest.join(" "))) kb += Number(rss) || 0
+    }
+    return Math.round(kb / 1024)
+  } catch {
+    return null
+  }
+}
+
+async function firstFrame(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    if (!document.getElementById("misty-boot")) return resolve(true)
+    window.addEventListener("flutter-first-frame", () => resolve(true))
+    setTimeout(() => resolve(false), 90000)
+  }))
+}
+
+/// Flutter web draws on a canvas; its accessibility tree gives the test real
+/// buttons and labels to find.
+async function enableSemantics(page) {
+  await page.evaluate(() => {
+    const placeholder = document.querySelector("flt-semantics-placeholder")
+    if (placeholder) placeholder.click()
+  })
+  await page.waitForTimeout(800)
+}
+
+/// A finger swipe as touch pointer events (what iOS Safari sends Flutter).
+async function touchSwipe(page, x1, y1, x2, y2, steps = 14) {
+  await page.evaluate(({ x1, y1, x2, y2, steps }) => new Promise((resolve) => {
+    const fire = (type, x, y) => {
+      const target = document.elementFromPoint(x, y) || document.body
+      target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: "touch",
+        isPrimary: true, clientX: x, clientY: y, buttons: type === "pointerup" ? 0 : 1, button: 0, pressure: 0.5,
+      }))
+    }
+    fire("pointerdown", x1, y1)
+    let i = 0
+    const timer = setInterval(() => {
+      i++
+      fire("pointermove", x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps)
+      if (i >= steps) {
+        clearInterval(timer)
+        fire("pointerup", x2, y2)
+        resolve()
+      }
+    }, 16)
+  }), { x1, y1, x2, y2, steps })
+}
+
+/// A finger tap as touch pointer events.
+async function touchTap(page, x, y) {
+  await touchSwipe(page, x, y, x, y, 1)
+}
+
+async function tapText(page, text) {
+  const target = page.getByText(text, { exact: true }).first()
+  await target.waitFor({ state: "attached", timeout: 8000 })
+  const box = await target.boundingBox()
+  if (!box) throw new Error(`no box for ${text}`)
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+
+async function savedPaths(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open("misty-os")
+    open.onerror = () => resolve([])
+    open.onsuccess = () => {
+      const db = open.result
+      if (!db.objectStoreNames.contains("meta")) return resolve([])
+      const req = db.transaction("meta").objectStore("meta").getAllKeys()
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => resolve([])
+    }
+  }))
+}
+
+async function run(name, context, { phone }) {
+  const page = await context.newPage()
+  const errors = []
+  const steps = []
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 400)) })
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 400)))
+  const size = page.viewportSize()
+  let n = 0
+  const shot = async (label) => {
+    const file = path.join(out, `${name}-${String(++n).padStart(2, "0")}-${label}.png`)
+    await page.screenshot({ path: file })
+    return path.basename(file)
+  }
+  const step = async (label, fn) => {
+    try {
+      await fn()
+      steps.push({ step: label, ok: true, shot: await shot(label) })
+    } catch (e) {
+      steps.push({ step: label, ok: false, error: String(e).slice(0, 300), shot: await shot(label) })
+    }
+  }
+
+  const started = Date.now()
+  await page.goto(url, { waitUntil: "load", timeout: 120000 })
+  const drawn = await firstFrame(page)
+  const firstFrameMs = Date.now() - started
+  await page.waitForLoadState("networkidle").catch(() => {})
+  await page.waitForTimeout(1500)
+  const rssAtStart = webkitRssMb()
+  steps.push({ step: "first frame", ok: drawn, ms: firstFrameMs, shot: await shot("start") })
+
+  await step("unlock with a swipe", async () => {
+    if (phone) {
+      await touchSwipe(page, size.width / 2, size.height * 0.94, size.width / 2, size.height * 0.25)
+    } else {
+      await page.mouse.move(size.width / 2, size.height * 0.95)
+      await page.mouse.down()
+      for (let i = 1; i <= 14; i++) await page.mouse.move(size.width / 2, size.height * (0.95 - i * 0.05))
+      await page.mouse.up()
+    }
+    await page.waitForTimeout(1800)
+  })
+  await step("open Terminal and run commands", async () => {
+    if (phone) {
+      // The phone Dock has no labels: Files, Browser, Terminal, Claude.
+      await touchTap(page, size.width * 0.61, size.height * 0.925)
+    } else {
+      // Dock: Finder, Launchpad, Browser, Terminal, ...
+      await page.mouse.click(size.width * 0.456, size.height * 0.946)
+    }
+    await page.waitForTimeout(1800)
+    // Tap into the terminal so the browser focuses Flutter's text input.
+    if (phone) await touchTap(page, size.width / 2, size.height * 0.35)
+    else await page.mouse.click(size.width / 2, size.height * 0.45)
+    await page.waitForTimeout(800)
+    await page.keyboard.type("mkdir saved-check && echo hello > saved-check/hi.txt && ls -l saved-check", { delay: 15 })
+    await page.keyboard.press("Enter")
+    await page.waitForTimeout(1500)
+  })
+  let saved = false
+  await step("files are saved in IndexedDB", async () => {
+    await page.waitForTimeout(1500)
+    const paths = await savedPaths(page)
+    saved = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
+    if (!saved) throw new Error(`not saved; ${paths.length} paths stored`)
+  })
+  let survived = false
+  await step("files survive a reload", async () => {
+    await page.reload({ waitUntil: "load" })
+    await firstFrame(page)
+    await page.waitForTimeout(2000)
+    const paths = await savedPaths(page)
+    survived = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
+    if (!survived) throw new Error("gone after reload")
+  })
+  const rssAfter = webkitRssMb()
+  report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived,
+    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, errors, steps })
+  await page.close()
+}
+
+/// Skips the first-run Phone/Desktop chooser (shared_preferences on the web
+/// keeps JSON values in localStorage under "flutter.").
+function presetExperience(context, mode) {
+  return context.addInitScript((mode) => {
+    if (localStorage.getItem("flutter.shell.experience_chosen") !== null) return
+    localStorage.setItem("flutter.shell.experience_chosen", "true")
+    localStorage.setItem("flutter.shell.mode", JSON.stringify(mode))
+    localStorage.setItem("flutter.shell.cursor_mode", "false")
+  }, mode)
+}
+
+const browser = await webkit.launch()
+try {
+  const phone = await browser.newContext({ ...devices["iPhone 11"] })
+  await presetExperience(phone, "mobile")
+  await run("iphone11", phone, { phone: true })
+  await phone.close()
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await presetExperience(desktop, "desktop")
+  await run("desktop", desktop, { phone: false })
+  await desktop.close()
+} finally {
+  await browser.close()
+}
+fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
+console.log(JSON.stringify(report, null, 2))
+process.exit(report.runs.every((r) => r.firstFrame) ? 0 : 1)

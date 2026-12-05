@@ -4,7 +4,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:zstd_dart/zstd_dart.dart';
+import 'package:zstd_dart/zstd_dart.dart' if (dart.library.js_interop) '../platform/zstd_web.dart';
 
 /// A zstd-compressed tar stream stored as a byte range of a file: one part of
 /// the Linux image read in place from inside the APK, or a copied asset.

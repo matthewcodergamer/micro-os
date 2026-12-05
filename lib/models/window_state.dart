@@ -20,6 +20,7 @@ enum AppId {
   settings,
   calculator,
   notes,
+  weather,
 }
 
 /// Apps that render a real, working surface today.
@@ -40,6 +41,7 @@ extension AppIdInfo on AppId {
         AppId.settings => 'System Settings',
         AppId.calculator => 'Calculator',
         AppId.notes => 'Notes',
+        AppId.weather => 'Weather',
       };
 
   /// Short name used under Dock and home-screen icons.
@@ -63,6 +65,7 @@ extension AppIdInfo on AppId {
         AppId.settings => 'Preferences',
         AppId.calculator => 'Quick maths',
         AppId.notes => 'Notes saved in ~/Notes',
+        AppId.weather => 'Forecasts from Open-Meteo',
       };
 
   /// Sensible default window size on a tablet-sized screen.
@@ -77,8 +80,9 @@ extension AppIdInfo on AppId {
         AppId.gemini =>
           const Size(760, 500),
         AppId.settings => const Size(760, 540),
-        AppId.calculator => const Size(300, 440),
+        AppId.calculator => const Size(320, 500),
         AppId.notes => const Size(680, 460),
+        AppId.weather => const Size(400, 680),
       };
 }
 
