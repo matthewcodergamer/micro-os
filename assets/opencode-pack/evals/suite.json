@@ -13,6 +13,24 @@
    "hidden": "H4sIAAAAAAAC/31U0W6jMBD8lRW6B7hzKJCmF6XKL/QHAFVOcBLUYiybIEXV/fvNBnOQpLo8xOud2dlde81XsD+p/UdsLsGGgroxre3IXZwgK3XVNoL2rbkUGq7YyO4U19op24WJYFYs7bHP0zIq9MG2DdW6U7aXn468UqPsUb1PbumoKbR0rEFNmJcRbbeUl3Nfngpalh7xm0dcUJ4JeuF1LShN2EhXsNbz0O/xb9WWglbz0NUdb+XVAGVzXsbOK/igO2TNfILnuwRAbyMWUFmkTF0gZoydkjE+8xa6kp0kRlD781TbK+3UobUKEF9eXCll2AiZH70ilzd87kFm66Mgqw60s+dOhXUfbQpN+JnOQc6pLowGB6gkBe1w51T3nuWZ8dlAU4UYoaMKJf2kjJlY6BelkVdozx2m7Ky5AxT/1mo1SRvWdRghVYVQjGYJ6sM1CuMJFsrGBiPIypvR3pKZ+OrTqVn4JLHhEmJpjNJViH10S/KlGUGmHJD/hlnVna3GZUh6ehoa5rW8OSlEQmt4WrFTaO43vx0w3hkeDmyZJGO/dU/D8xjPZUbzKrzggfGLXEfzc+LRuOMsMrCyBFdf92MHOWqTOL1HuZeo9L39G1IMxHVSxukQhH8xAGJyI8xYVimC9qMIsA0E+S+NO/GXBpNEC9z3vqIi+BFWtdWyUWwnzA8gcOlOrV7S+H1iLGUg+PMXU5qy9LUEAAA="
   },
   {
+   "id": "bug-in-another-file",
+   "title": "Report totals are 100x too big",
+   "category": "debugging",
+   "prompt": "The monthly report (python3 report.py) shows totals 100 times too large for some rows, but only for rows imported from the bank CSV, not for manual entries. Find the real cause and fix it there (do not patch the report's output). All existing tests in tests/ must still pass.",
+   "timeout": 600,
+   "repo": {
+    "data/bank.csv": "date,description,amount\n2026-11-02,Groceries,-82.45\n2026-11-09,Refund,15.10\n",
+    "data/manual.json": "[{\"what\": \"Rent\", \"amount\": \"-950.00\"}, {\"what\": \"Salary\", \"amount\": \"2500\"}]\n",
+    "ledger/__init__.py": "",
+    "ledger/load.py": "import csv\nimport json\n\nfrom .money import to_cents\n\n\ndef load_manual(path):\n    with open(path) as f:\n        return [{\"what\": e[\"what\"], \"amount_cents\": to_cents(e[\"amount\"])} for e in json.load(f)]\n\n\ndef load_bank(path):\n    rows = []\n    with open(path, newline=\"\") as f:\n        for row in csv.DictReader(f):\n            # The bank exports amounts in cents already? Convert to be safe.\n            rows.append({\"what\": row[\"description\"], \"amount_cents\": to_cents(row[\"amount\"]) * 100 // 100 * 100 // 100 if False else int(float(row[\"amount\"]) * 100) * 100})\n    return rows\n\n\ndef load_entries(manual_path, bank_path):\n    return load_manual(manual_path) + load_bank(bank_path)\n",
+    "ledger/money.py": "def to_cents(text):\n    \"\"\"'12.34' -> 1234, '12' -> 1200, '-3.5' -> -350.\"\"\"\n    text = text.strip()\n    negative = text.startswith(\"-\")\n    if negative:\n        text = text[1:]\n    whole, _, frac = text.partition(\".\")\n    frac = (frac + \"00\")[:2]\n    cents = int(whole or \"0\") * 100 + int(frac)\n    return -cents if negative else cents\n\n\ndef format_money(cents):\n    sign = \"-\" if cents < 0 else \"\"\n    cents = abs(cents)\n    return f\"{sign}${cents // 100:,}.{cents % 100:02d}\"\n",
+    "report.py": "from ledger.load import load_entries\nfrom ledger.money import format_money\n\n\ndef monthly_total(entries):\n    return sum(e[\"amount_cents\"] for e in entries)\n\n\nif __name__ == \"__main__\":\n    entries = load_entries(\"data/manual.json\", \"data/bank.csv\")\n    print(format_money(monthly_total(entries)))\n",
+    "tests/__init__.py": "",
+    "tests/test_money.py": "import unittest\nfrom ledger.money import to_cents, format_money\n\n\nclass MoneyTest(unittest.TestCase):\n    def test_to_cents(self):\n        self.assertEqual(to_cents(\"12.34\"), 1234)\n        self.assertEqual(to_cents(\"12\"), 1200)\n        self.assertEqual(to_cents(\"-3.5\"), -350)\n\n    def test_format(self):\n        self.assertEqual(format_money(123456), \"$1,234.56\")\n        self.assertEqual(format_money(-5), \"-$0.05\")\n"
+   },
+   "hidden": "H4sIAAAAAAAC/51U227bMAz9FULogwPIiu2lRTsgTwP2BXuLgkKVmUZLIgmSXDcY9u8j47RpdwGKvUS8+RySR9EPYbdodyoexWcQ7hBDKpCHh5iCxZwl5CP9hKz9CEt2lEmPT6t2rT070ZStcj5jKlUjYZxpv0nhAHvsHzGpfTA9nEHZvn8wficnE31JDgk4hTET9mu+Cmfc78H5apSgRW+KmXNO2fykxYxoTGZSWKWVFuYQBl/uLUFmLdawCQkSOA8MvYblElb1bbe4ltBet81anuLaR2L9Bxe1ZnfHM5v2IaKvImdH8tWYXMHqVIqyx2yTi8UFL6dGtPZd093UbVs3rfwSNhtEuVBt8zbRya8UrRvV3VH4xPKhkS5rirNptEVLm6+7u7V8l6Susxr83r14Q2EFX6VVafDVikXEZ7RDMQ975AkTslx0IYhWgh37Ja3FmliGhPcEEoey/JYGqi34PJmX3imvElKpt6FHbo9642AuPab0ro5C00Hbq2Zcq8VVKxe3nbq51kK+KaLLliyrxTr8Kdmblmcz4jd9dWlJizm0TaMF+FB4gwxlfM+J+e8J+jjujWVxgVvQgiD5IEb6o/RQtggTHX2RC1FB2Jyi1gwZqd5/bM31YcIfvCsFc5m83mUbnjBNXp2nk/Nnsz4Xqv9R5y/aXJSJyflCc4fd6TISy/lpyFt+GjIWqFF7y4u7qnqXvDkg2w3X09zxWLbBf4KXB+UkJyfEz1/EvOm0ZgQAAA=="
+  },
+  {
    "id": "debug-async-save",
    "title": "saveAll reports success too early",
    "category": "debugging",
@@ -23,6 +41,18 @@
     "store.js": "export async function saveAll(records, write) {\n  let count = 0\n  records.forEach(async (record) => {\n    await write(record)\n    count++\n  })\n  return `saved ${count} records`\n}\n"
    },
    "hidden": "H4sIAAAAAAAC/2VSy27CMBD8lZXVg1OcNNByAVGJQ4+VeuiNcLCcLTEkcWobaIX4965JCI+e4oxnZmfXe2CqQLVJqrVjE2C6aoz1IJ1D+nxZU0HGapPjpIWenLda+YxltTK183AAJ3c4L0s4wgzkXmoPrQlvrFHoXCLtarcYLWFAVqQ3FpO1y1h0tthb7T3WJF8ss7pEKq+83iEBqYBK/sz732tJAKT7rRVwG8HslaK0usFgeqN6l75ICOA9KDomRYAuc417+KB2tUPO85OfQ/+pKzRbz3MBzynEYOERxlE0PWdOmq0rqPy0M4xjOJ4zVtS7XGE/lW5OfDEUMCI/AS8CxkvRNkNR2gknOWLz9r2VJe+KCLiTXLh44l31Nfx316YQNPsQIIcxWFTG5u0L3HDvcvbRLuL0Rhz6NCUmpVnxjJnNCWQCupVyRdgomiLESOScXB54rm0tKwznNPBpkcJ6Qb+F4WYYYHb8A/gHi2acAgAA"
+  },
+  {
+   "id": "debug-cache-stampede",
+   "title": "The cache calls the API many times",
+   "category": "debugging",
+   "prompt": "Our `getUser` cache in cache.js is supposed to call the API once per user id, but under load we see dozens of identical API calls for the same id at the same moment, and when the API fails once, that user stays broken forever. Fix both problems: concurrent calls for the same id must share one API call, a failed call must not be cached (the next call retries), and successful results stay cached.",
+   "timeout": 600,
+   "repo": {
+    "cache.js": "const cache = new Map()\n\nexport async function getUser(id, api) {\n  if (cache.has(id)) return cache.get(id)\n  const result = api(id)\n  cache.set(id, await result.catch((e) => e))\n  return cache.get(id)\n}\n\nexport function clear() {\n  cache.clear()\n}\n",
+    "package.json": "{\"name\":\"cache\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/62UzW7bMBCEX2Uh5EAhqvxTFAEcuEAOOfQWoO0pChBGXNm0aVFdUnENQ+/eJSXZTVr31JNlitz9ZmbFY1Kusdzmu41LFpDoXWPJg3QO+aciu4Miqa3CRb80cZ506YukqEtbOw9HWKH/zq8yKA1Kgg6WIPdSe+hriYZsic7lklavj/MnuOaKk1Jy23zjiiQtaoMeSmmM46PTsbBsdKjkDnUJQqsUlp+5Wdx2fX07tKhxDw8MqR0KQXGPQ/9N79C2XjDTfJqmt0DoW6r5uFYZ1HKHC2ZoGbpIGEcrhu7GvoSuNd6dVAzlc24s7ojkIQ+uiCMYrFd+veAW0GUgYvPBC3GTBf40ZXG9bzn+aKURET+DWQbP+LPB0qOCGdw9fInCMlhZD1fHuKt7Ph+2WzFg5fiKdBi1Uh7EwHK5HPTcsJ/hWCR/B3MRpUhiGgpk5ZHAtWXIKyYTIxXs4G/xhLQqqQ3/89Ti6Ftl5PbwHxL7FALTFYjQIwW/JruPp+6JLIkiUXZfM9ybVPsA+w6DSsIN++vE22BYbgRNM5iEQhMWOYippHEnNXZ7GoA/jp6MVIjNfTTTbrPIseA0uwtOz4PTfo3RvJYQ9tJBbcPoB/cv+t0DvVi//ttMfkXvDSrxOGLOzwrHpY/j0tO/0JSuKiSs+cNVDiQDOmwkSY89TQQ8D2QAej+NzkvfumEeq9ZU2pioLO1lWIO5sSsO0W5juSSD4f5x63D98CjAhxCC4gJXQmmKA87P07Cfb51wF8HpygpvZmE56X4BDcARHMkEAAA="
   },
   {
    "id": "debug-from-stacktrace",
@@ -74,6 +104,18 @@
    "hidden": "H4sIAAAAAAAC/22SwW4iMQyGX8WK9gDSkJY5rZDaQ6X2sIfugSMZVVFimEAmmU0ybCvEu9eGgV2qniZj//78O/FBmBbNTnbbLBYgXNfHVEDnjPRZp9iBEiFaXJxDd7kkZ4oSKozSA+A7mhfncfkRDBxvikzrvH3rUzSYMxeZGHIB6xI8wBiWOm32q7q5JNMQKDmRUuopPDze4CdnrhIVrJQo0Ua5zfzH6qYiM+avXTC/AiSedWGzIDNDWf9UAo5TFc5zSPwzaD+hXoT0LtNE04qEK2hgLuFp+IDO+Z1SYfXeQC1h2boe9jUFSHmdQxdNXn8tf7/KXqeMN0DmzWbbHLnkX2eL2D+funM5DXIAR57nFRRXPLLda3ti2BgottY+Ixx5QhbX/4kvzq7akgaSNjcu6+9sXsyx0fEOvl7QqVZ6DJvSVlCPzOhR+rghRNydroMQ4x7lltcoY4EZktgS+seE3iPoDvl8z3paBH5GuK4eZ+YcFsdPk6x195ECAAA="
   },
   {
+   "id": "feature-undo-stack",
+   "title": "Undo and redo for the editor model",
+   "category": "feature",
+   "prompt": "Add undo and redo to the text editor model in editor.js:\n- `undo()` reverts the last change (insert or delete) and returns true, or returns false when there is nothing to undo.\n- `redo()` re-applies the last undone change and returns true, or false when there is nothing to redo.\n- Any new change after an undo clears the redo history.\n- Consecutive single-character inserts typed at adjacent positions are merged into ONE undo step (typing \"abc\" then undo removes all of \"abc\"); an insert of more than one character at once is its own step.\n- Keep the existing API and behaviour of insert/delete/text unchanged.",
+   "timeout": 600,
+   "repo": {
+    "editor.js": "export class Editor {\n  constructor(text = \"\") {\n    this._text = text\n  }\n\n  get text() {\n    return this._text\n  }\n\n  insert(pos, str) {\n    this._text = this._text.slice(0, pos) + str + this._text.slice(pos)\n  }\n\n  delete(pos, count) {\n    this._text = this._text.slice(0, pos) + this._text.slice(pos + count)\n  }\n}\n",
+    "package.json": "{\"name\":\"editor\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/51Uy3LiMBD8lSlVDqLWKGy2kkNSyS1fgTnI8gAisuRIYoFK5d93JDtseLnYPeEatbp7WsN8MLVE9SaaVWCPwHTTOh9BhoD0M/eugZJZV+NjV7oN0WsVS1Za5WyI8AGvtY7Owyc8g9xIHaHj4K13CkMQ0i9+T+9m8IOYbjGDxSqUbFRagxGQ7lnc9DS8ZEs0xuXjTlLg+1oajmJta8dHBcylCXh67PHwGIW2CcDvC1KGjfOmPkcbcRsTIut+g6GokQwinxTwcPnaRd4vu9Gv8XrV/yc5d/0rk3/zsE9ukk5fhohz2Akl8yOqpbQLBGVQ+gAJNJT4y4nw8Szk6pymi3fTNtUFaczAzWEqhCDZSpVsJtDSWGLgoxHszWfo925+5TkYMkRs0CfQBX8RWbKMr1dSkTbEXavtAnQAR02kuxAitj1XF9YVqsftb3dn3kNS7QkOu6oGu9ruquu6kkmwyP94Oz7TXMBWehkxNxcGnuzIcXVo+S4V1ZWWqj5qaNYm6jFNmJcqooeOLNnSkXLf2L+Rp2FxBoVxC3Lk3nKRaPpdF5Zp1QVaPmMkcE30N7zW3soG0/ck4WnDpb0H+/WYTn6mMvv8A05FjUE1BQAA"
+  },
+  {
    "id": "instructions-release",
    "title": "Cut a release following the rules",
    "category": "instructions",
@@ -87,6 +129,20 @@
     "package.json": "{\n  \"name\": \"misty-tool\",\n  \"version\": \"1.4.2\"\n}\n"
    },
    "hidden": "H4sIAAAAAAAC/4VU227bMAz9FcLpALt1vCa7PATIQ5FlbYFegLXYS9QNqq3Yam3JE+WkwbB/H+k4blJg2FOkkOfw8JDW7yAtVPqc1JtgAoGuaus8PKE1MTgVAzaPtbOpQqTzBoVZw5QPiXT5ajF6ECbXnv4qZfWYSTiWkz1I4hoTLkRAKSKIQQTDGf+uY8p7iCGVtW+c+mkbXzd+eu8aKujVy/YYJegzCgkjEVUnKimtzEJbKxOu4YQY39cyfZa5SjgqgiiicivlUPPtAaZTyhkln5JTEfRE+/Dv8293l7c3hEycIupoHyIMo0qbU4P7oNnF2c35/Or2PKmyV2TPTwDSLp3HtfZFKIIBzAppckUBSmcjvPalgsquVMYlltohu+hUstQmk2UZOhH8GAwgTE6iIzaNsDyR5Pq1TotaTMZtm4u+z7jV/zEZkwHxNkkYVKknT3hSrK4utWdhA+hBo4jGeRhpOdrI6UNflTSgki4tWOKA8s6yjLoQeEx+DfkGw+GvRisSWMqcCbriUX/6N9lX/bJHRjdIncQCSLqqar+B1JJb/2Hdn9XV5Wx+czd/O+Dry3u40qkiY3jMwsxsvXE6LzyEaQTj0/FnuNboN90S0FI/URUkA/PWoHaW7U4Pl9ZV0k/fIRdpDSy1Ucgb4VSpJCpCLRAoDxC0gZ5MLwEPV6UDTGDVDSZ6db6krrp428Uo7pn6nK04ovQN7vTRJ52qUmrT6vNO1zsXthmNSW1Vae9VBmm7qEi1lp773t6zvm0s7HrHa2SlhtaUmzdGbK8X87MvvSF7XwfSA6OysCOOut09/KQY33+ZfDn8yvnt2MKFqZ02LMw+UzFhKLt70LDgBw1pDYeK+siI5SjMtGPVfGZvucN64wtrPsDuGeTYiAPBn7+RXn+WHAUAAA=="
+  },
+  {
+   "id": "multi-ask-inventory",
+   "title": "Four asks in one message",
+   "category": "multi-step",
+   "prompt": "A few things for the inventory tool, all in one go:\n1. The order total is wrong when an item has a quantity of more than 1: fix it.\n2. Add a `--low-stock N` option to `node cli.js report` that lists only items with stock below N (default 5 when the option is given without a number is NOT needed; N is always given).\n3. Rename the function `calc` in lib/totals.js to `orderTotal` everywhere it is used.\n4. Add a test file test/totals.test.mjs that checks orderTotal with a quantity above 1 (use node:test and node:assert).\nKeep `node cli.js report` without options exactly as it is now.",
+   "timeout": 900,
+   "repo": {
+    "cli.js": "import { stock } from \"./lib/stock.js\"\nimport { calc } from \"./lib/totals.js\"\n\nconst [command] = process.argv.slice(2)\nif (command === \"report\") {\n  for (const item of stock) console.log(`${item.sku} ${item.name}: ${item.stock}`)\n} else if (command === \"total\") {\n  console.log(calc([{ price: 4.5, qty: 2 }, { price: 19.99, qty: 1 }]))\n} else {\n  console.log(\"usage: node cli.js report|total\")\n  process.exitCode = 1\n}\n",
+    "lib/stock.js": "export const stock = [\n  { sku: \"A1\", name: \"Cable\", stock: 12, price: 4.5 },\n  { sku: \"B2\", name: \"Charger\", stock: 3, price: 19.99 },\n  { sku: \"C3\", name: \"Case\", stock: 0, price: 9.0 },\n  { sku: \"D4\", name: \"Stand\", stock: 7, price: 24.0 },\n]\n",
+    "lib/totals.js": "export function calc(items) {\n  let total = 0\n  for (const item of items) total += item.price\n  return Math.round(total * 100) / 100\n}\n",
+    "package.json": "{\"name\":\"inventory\",\"type\":\"module\",\"scripts\":{\"test\":\"node --test\"}}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/51VUU/bQAz+K160h1RLr7SlWluJSRvT/gB7IwiFi0OPJnflzllBqP99dpI2sJVt7Ck529/32RfbeYr0CvVaVXchWkJkqo3zBFkIyI/CuwrSyLocl61pFMgbTWmU2i70CfAB9TdT4sWj1bB7AdIrU+bXG+80hvAMVIQXYUXj084Ggtx4OIMOojJ/++NycrV3+tqyM1ZKZQM4+/RCOm7J0iiByzTSpVF3QQ4SfJVwnnqbL4U+AWS63NjbJSdQUzFPI9gN9hrkKCsDy2TbzBC0GceS1gcOH5XmZtSGNPwMa29G4X2dlTE9btAVHYlyPkf/Xd4Txha11WSclazSqPeBCVyJyGB+hLGl0lmpE6htjoWxmAuDmATr0WaVmKwjWOOGXiXpNePLJ75ko3EJp2qWwD09LmECO7mozj5eqMWi84xhdzVIYDJn01u4x2rcMUxbhqmavgU/a1EzKdcQVgG2hlauJiEF7WpL4KzG3yvmVuGOaLjZqbhtq3ggNE0Nr8V7lM/AXon8PIbz7KaUMiZpar9M4HzFDYmeq+Hz+ZTdgb0nfPh6CheUWe6wj3z6G72wD4el2w4DOb1uDbNO9o86/8U8/xfmIxW0A8GjdOE1D0QRlMcsPwzcYSb6YdvPU5+kW8fvRml6I83Kj5EiDBS3nE1SLRgCmbKEOmCAJrTXF4BocgYHRbHtx1DeZX/JDulFOVl8MIFCk+qeo1E8BoY2+LnskYr3NMcKrTLSq5gSGDU7rRE55u37XNyvb7DhUCjS6JfdFSg3ThbXxmzw2eJyJarS3TKHWzdpMUu328NKVntAgiFycM7g9/LxZGvI+4nE8+WJOBx+B+IZizna/QTAR5sOJQYAAA=="
   },
   {
    "id": "parse-csv-quotes",
@@ -136,6 +192,18 @@
    "hidden": "H4sIAAAAAAAC/21UTWvcMBD9K4PpQW4c17tJDglxodCUnloIORSiUBR7vBbxjoykTbtd8t87o/V+JMQHY8289+bT2mRNj81TOa6zK8jscnQ+ggmxgLAOmvhVjib2paWAPqoq2UvjF8/3s4dc08QYvW1QU2MCBqjhXs0qhv5whHkB24PObn7d3X7RWbJclpeXB8Bb9+nFEXl+dl5eCODn3feb24m/N+5YD5pa7MB5u7BkBvXIqeRXmoAfcXTKLN2KuLDGrUZHddKfAAlkQyMATl+4B4ftJgrU9SHgEfMV+6SGqqwuDt7oohlYdBsePnLycLrH56/ibLHXUL1R32lUB7PHuPIEnkValfwFzCe1yddpwr8jNhFb5m509ugd/cPf22HxvPfNkoxz6WawwzP6dxGzKiEWbmjf9c+r/EVT5zyQWWLBSXRgCXYZlDbiMqhdxwVneBYCSVtzVLEJsmuwwGhi9CoFK5JqroSTyyBYfnvgbdgGTCdN0SNKu0PkzfUBlRuR1NHWwgmX8Smp8trz6pQeTaty5nYramR/N10pmlfQpURTIaJbPrp2LYOygX+IaKhB1RUp1jemRuvoK3bHfThuwVTiVN7AWaV494J7SNI5XNcwL3hy2UasLxCiHQboTQAbA7g/3C03rsHxrvQIg1vYRmea3mrm8LmGc5nXfgMMhN54/uhxGNELi3tAUenMPXEXNGUFTLdB6OU2CBjhVP7qlnU+qNb6VBF/V4IXgXXsHZ3B7g4R30wc2ct/WdzSElkEAAA="
   },
   {
+   "id": "refactor-split-module",
+   "title": "Split a module without breaking callers",
+   "category": "refactor",
+   "prompt": "shapes.py has grown too big. Split it into a package `shapes/` with modules `shapes/circle.py` (Circle) and `shapes/polygon.py` (Rectangle, Square), keeping every existing import working (`from shapes import Circle, Rectangle, Square, total_area` and `import shapes; shapes.Circle`). Square must stay a subclass of Rectangle. Delete the old shapes.py. The existing tests must keep passing unchanged.",
+   "timeout": 600,
+   "repo": {
+    "shapes.py": "import math\n\n\nclass Circle:\n    def __init__(self, r):\n        self.r = r\n\n    def area(self):\n        return math.pi * self.r ** 2\n\n\nclass Rectangle:\n    def __init__(self, w, h):\n        self.w, self.h = w, h\n\n    def area(self):\n        return self.w * self.h\n\n\nclass Square(Rectangle):\n    def __init__(self, side):\n        super().__init__(side, side)\n\n\ndef total_area(shapes):\n    return sum(s.area() for s in shapes)\n",
+    "test_shapes.py": "import unittest\nimport math\nimport shapes\nfrom shapes import Circle, Rectangle, Square, total_area\n\n\nclass ShapesTest(unittest.TestCase):\n    def test_areas(self):\n        self.assertAlmostEqual(Circle(1).area(), math.pi)\n        self.assertEqual(Rectangle(2, 3).area(), 6)\n        self.assertEqual(Square(4).area(), 16)\n\n    def test_total(self):\n        self.assertAlmostEqual(total_area([Square(1), Rectangle(1, 2)]), 3)\n\n    def test_module_access(self):\n        self.assertIs(shapes.Circle, Circle)\n        self.assertTrue(issubclass(Square, Rectangle))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+   },
+   "hidden": "H4sIAAAAAAAC/61TyW7bMBD9lYHQg4TKSoLeEvjUP2h7MwOBpkYWG2nIcKktFP33DrXYQosgPVQXDWfje2+GPzPVoXqp7Jg9QqYHa1wA40vw8WidUeiTPXpBZ9gno5Lu9OPw8CxIeo+cTCYVVFaGrsKL9sHn6/G70ZSfSxCZ76RF9o4iK4rkMH0DVyf4oPseQocORSaoNQ5a0ASHtfKurjXpUNdTi1vHO6Wd6vFPrzX9eDI0uZ8fBQF/C9x3oLYJXgsfuRcM2ntNp4RovoYVMBbpTX5bNEVROZRNXghKaN4t3ULe1C6oRaZ6NuHzdAFjY3EWTJKaa/gLqiDptGZMF2/jX1+jdJugIJemeh115SLlhzRlvKCKQR57TBh3wyxv5BkE9GE+7V7nf/LUMw2WuwR1bvZMTUkbosPaxGBj2H9zkXsFvMzmjZtjspxIyjSs8B7uS3b50KBz/4xPzUhaZ4brWs2CwrLTM/XyJtETbLMXMZfkWeandWd4D+JxUjD/q03x3ylbpynk/EReeBMEMbHljfouvVGPAXbIK5nG+iFvtCM5YLLvUz4vqx1DZ+gTrC87xR5SIPv1GxIr7NjvAwAA"
+  },
+  {
    "id": "regression-guard",
    "title": "Fix the rounding bug without breaking the rest",
    "category": "regression",
@@ -160,6 +228,17 @@
     "server.py": "import os\nfrom urllib.parse import unquote\n\nPUBLIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"public\")\n\n\ndef resolve_public_path(url_path):\n    \"\"\"Map a URL path like /docs/readme.txt to a file inside public/.\"\"\"\n    relative = unquote(url_path).lstrip(\"/\")\n    return os.path.join(PUBLIC, relative)\n"
    },
    "hidden": "H4sIAAAAAAAC/3VU227iMBD9lZG1lRItDaX7hsp+Qn+grqqQTBovYWzZ5ibEv++MYygqNMqD7Tlzztzso2p6bFaVO6g5KLN21kewYQLhEDTtrF/BQtZV7T+3b7N3TbJxdewrQwF9LJ4mILBSk9ssGWyz+Z81VIhlAlqxaTCNVowaDK2+w9gsKAxN7TChTAdk4wU14N6EGApxLueagD+2hcNaToq7mgEbj7GK+8iME0iuTDymyKFv0Wvykl5aVx6DHbb4Mcb6IYSaWuyAEzUtFu4szKwbT+DAhBTkqyWEmtpLtB7rQRbsUoVY+xh2hne35s2yhN8pEXQcWx2komc9X2g1NRzBvurjeuAkylHFId0zCm9blLBYcPIv/exvj8NgX6a80pq0usvf2iZMxXGNuVLlz7iq+iapqbMelnXLWHhjGCOuyy5tkDP+MTZTx8S7Nh8/PCP/t/CklI33MGMPzl/if3jubmhuBc/T9aUyRnbt+p5b/MltXYAvOLVyPMk1EQO3PbWcU88l4lOesE6rIzucYFQKME7SdA5HBpykA8LEoy0s1wNjQmeGkWb+lV+W1CpaB2OUWqWJ42qnKRCH3PYr+QHrVYDY48VJEytt0tUr8j1w3lDkztpVum9clfwShF5egoARHlFT07L+r6I1nuo1yvpJ8MzoDrG39AfO74fYZmJQp/8Xzk4UVQQAAA=="
+  },
+  {
+   "id": "spec-slugify",
+   "title": "Implement a detailed spec exactly",
+   "category": "instructions",
+   "prompt": "Implement slugify(text, options) in slug.py following ALL of these rules:\n1. Lowercase the result.\n2. Accented Latin letters become plain letters (\u00e9 -> e, \u00f1 -> n, \u00fc -> u, \u00df -> ss).\n3. \"&\" becomes the word \"and\" (surrounded by separators as needed).\n4. Any run of characters that are not a-z or 0-9 becomes a single separator.\n5. No separator at the start or end.\n6. options may contain \"separator\" (default \"-\").\n7. options may contain \"max_length\": the result is cut to at most that many characters, but only at a separator boundary (never in the middle of a word); if even the first word is longer, cut that word to max_length.\n8. If the result would be empty, return \"n-a\" (using the separator, e.g. \"n_a\" with \"_\").\noptions may be omitted.",
+   "timeout": 600,
+   "repo": {
+    "slug.py": "def slugify(text, options=None):\n    raise NotImplementedError\n"
+   },
+   "hidden": "H4sIAAAAAAAC/52TQW/UMBCF/8qsBdVWqlcJFRIg9UB74cSFAweMVpNknFh17Mh26K6q/nfG2U0EYRESl8iZ976Xydh+FnVH9eNuOIoPIEw/+JAgHqNy/NgNmLqdcZFC2hY3ub7D0P74Vn6/Vk4H30O0Ywszxmujj4ARmMeYMYhbJT6RtR6++mAbJa7h7g6U6HJNPp1qv7kBHoIai4Le9QT301JXdqq8p80Glog6UE+yCqMlWmV8SQEz0WiCK3hAfcIXNLLObomukTXqNf7x6n6x4mSqVo6yKF6DDy06U4OUEnpjHxeGVXkW5Un4+zxu4Jn7oQEDJh8Ub4MSeyVefp3T/tKcvCNITx5SF4hA+zGcw3o87C25NnU5rbydoxiQDMgJ+M+wN6uwVUwcBwo1WqMDtsaamHg83HxzMe3tHDZhq6i8Y1jmZ6U3m2W0TuLa+K8Ruj1eyG5K3tfpcCFM73WVe5gZFkc5Vn+0dcif+8x/fzYesj4E41KeYj4CyrHjfK1il69VpASSlKsbBl5tGxMc8tnmdZH9OeCYOu9uYb6MWSuzIF5+Apl+xiqiAwAA"
   },
   {
    "id": "ui-pricing-card",

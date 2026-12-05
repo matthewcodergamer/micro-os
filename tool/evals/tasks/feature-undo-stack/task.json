@@ -1,0 +1,7 @@
+{
+  "id": "feature-undo-stack",
+  "title": "Undo and redo for the editor model",
+  "category": "feature",
+  "prompt": "Add undo and redo to the text editor model in editor.js:\n- `undo()` reverts the last change (insert or delete) and returns true, or returns false when there is nothing to undo.\n- `redo()` re-applies the last undone change and returns true, or false when there is nothing to redo.\n- Any new change after an undo clears the redo history.\n- Consecutive single-character inserts typed at adjacent positions are merged into ONE undo step (typing \"abc\" then undo removes all of \"abc\"); an insert of more than one character at once is its own step.\n- Keep the existing API and behaviour of insert/delete/text unchanged.",
+  "timeout": 600
+}

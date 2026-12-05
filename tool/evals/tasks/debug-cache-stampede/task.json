@@ -1,0 +1,7 @@
+{
+  "id": "debug-cache-stampede",
+  "title": "The cache calls the API many times",
+  "category": "debugging",
+  "prompt": "Our `getUser` cache in cache.js is supposed to call the API once per user id, but under load we see dozens of identical API calls for the same id at the same moment, and when the API fails once, that user stays broken forever. Fix both problems: concurrent calls for the same id must share one API call, a failed call must not be cached (the next call retries), and successful results stay cached.",
+  "timeout": 600
+}

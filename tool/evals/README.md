@@ -36,7 +36,7 @@ Each run calls the model for every task, so it uses real tokens. In OpenCode,
    run of the same model, and tasks that stopped passing are listed as
    regressions.
 
-## The collection (14 tasks)
+## The collection (20 tasks)
 
 | task | category | what it measures |
 |---|---|---|
@@ -54,6 +54,12 @@ Each run calls the model for every task, so it uses real tokens. In OpenCode,
 | ui-pricing-card | ui | follow a visual spec exactly (structure, media query, touch size) |
 | instructions-release | instructions | follow CONTRIBUTING.md to the letter, one commit |
 | regression-guard | regression | fix rounding, keep old tests, add a new one |
+| multi-ask-inventory | multi-step | four asks in one message: bug fix, new option, rename across files, new test |
+| debug-cache-stampede | debugging | share in-flight calls, never cache failures |
+| bug-in-another-file | debugging | symptom in the report, cause in the CSV loader |
+| spec-slugify | instructions | eight exact rules, including word-boundary truncation |
+| refactor-split-module | refactor | module to package, every import keeps working |
+| feature-undo-stack | feature | undo/redo with merged typing steps |
 
 ## Changing the collection
 
