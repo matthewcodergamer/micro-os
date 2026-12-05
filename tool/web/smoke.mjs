@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Opens the browser edition in WebKit (Safari's engine) as an iPhone 11 and
-// as a desktop window, waits for Flutter's first frame, takes screenshots,
-// walks the first-run flow by tapping, and records console errors and the
-// WebKit content process memory. CI evidence, not a real-device test.
+// Drives the browser edition in WebKit (Safari's engine) as an iPhone 11 and
+// as a desktop window: waits for Flutter's first frame, unlocks with a touch
+// swipe, picks the experience, opens Terminal and types a command, checks
+// that the file it made is saved in IndexedDB and survives a reload, and
+// takes a screenshot at each step. Records console errors, timings and the
+// WebKit content-process memory. CI evidence, not a real-device test.
 //
 //   node tool/web/smoke.mjs URL OUT_DIR
 import fs from "node:fs"
@@ -15,7 +17,6 @@ fs.mkdirSync(out, { recursive: true })
 const report = { url, runs: [] }
 
 function webkitRssMb() {
-  // Sum of WebKit's web content processes (where the page and its memory live).
   try {
     const lines = execSync("ps -eo rss,comm", { encoding: "utf8" }).split("\n")
     let kb = 0
@@ -29,55 +30,150 @@ function webkitRssMb() {
   }
 }
 
-async function run(name, context) {
-  const page = await context.newPage()
-  const errors = []
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 400)) })
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 400)))
-  const started = Date.now()
-  await page.goto(url, { waitUntil: "load", timeout: 120000 })
-  const firstFrame = await page.evaluate(() => new Promise((resolve) => {
+async function firstFrame(page) {
+  return page.evaluate(() => new Promise((resolve) => {
     if (!document.getElementById("misty-boot")) return resolve(true)
     window.addEventListener("flutter-first-frame", () => resolve(true))
     setTimeout(() => resolve(false), 90000)
   }))
-  const firstFrameMs = Date.now() - started
-  await page.waitForTimeout(2500)
-  const shots = []
-  const shot = async (label) => {
-    const file = path.join(out, `${name}-${label}.png`)
-    await page.screenshot({ path: file })
-    shots.push(path.basename(file))
-  }
-  await shot("1-start")
+}
+
+/// Flutter web draws on a canvas; its accessibility tree gives the test real
+/// buttons and labels to find.
+async function enableSemantics(page) {
+  await page.evaluate(() => {
+    const placeholder = document.querySelector("flt-semantics-placeholder")
+    if (placeholder) placeholder.click()
+  })
+  await page.waitForTimeout(800)
+}
+
+/// A finger swipe as touch pointer events (what iOS Safari sends Flutter).
+async function touchSwipe(page, x1, y1, x2, y2, steps = 14) {
+  await page.evaluate(({ x1, y1, x2, y2, steps }) => new Promise((resolve) => {
+    const fire = (type, x, y) => {
+      const target = document.elementFromPoint(x, y) || document.body
+      target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: "touch",
+        isPrimary: true, clientX: x, clientY: y, buttons: type === "pointerup" ? 0 : 1, button: 0, pressure: 0.5,
+      }))
+    }
+    fire("pointerdown", x1, y1)
+    let i = 0
+    const timer = setInterval(() => {
+      i++
+      fire("pointermove", x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps)
+      if (i >= steps) {
+        clearInterval(timer)
+        fire("pointerup", x2, y2)
+        resolve()
+      }
+    }, 16)
+  }), { x1, y1, x2, y2, steps })
+}
+
+async function tapText(page, text) {
+  const target = page.getByText(text, { exact: true }).first()
+  await target.waitFor({ state: "attached", timeout: 8000 })
+  const box = await target.boundingBox()
+  if (!box) throw new Error(`no box for ${text}`)
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+}
+
+async function savedPaths(page) {
+  return page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open("misty-os")
+    open.onerror = () => resolve([])
+    open.onsuccess = () => {
+      const db = open.result
+      if (!db.objectStoreNames.contains("meta")) return resolve([])
+      const req = db.transaction("meta").objectStore("meta").getAllKeys()
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => resolve([])
+    }
+  }))
+}
+
+async function run(name, context, { phone }) {
+  const page = await context.newPage()
+  const errors = []
+  const steps = []
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 400)) })
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 400)))
   const size = page.viewportSize()
-  // First run: Misty asks Phone or Desktop. Tap the left choice, then
-  // swipe up on the lock screen, and screenshot each step.
-  await page.mouse.click(size.width * 0.3, size.height * 0.55)
+  let n = 0
+  const shot = async (label) => {
+    const file = path.join(out, `${name}-${String(++n).padStart(2, "0")}-${label}.png`)
+    await page.screenshot({ path: file })
+    return path.basename(file)
+  }
+  const step = async (label, fn) => {
+    try {
+      await fn()
+      steps.push({ step: label, ok: true, shot: await shot(label) })
+    } catch (e) {
+      steps.push({ step: label, ok: false, error: String(e).slice(0, 300), shot: await shot(label) })
+    }
+  }
+
+  const started = Date.now()
+  await page.goto(url, { waitUntil: "load", timeout: 120000 })
+  const drawn = await firstFrame(page)
+  const firstFrameMs = Date.now() - started
+  await page.waitForLoadState("networkidle").catch(() => {})
   await page.waitForTimeout(1500)
-  await shot("2-after-tap")
-  await page.mouse.move(size.width / 2, size.height * 0.92)
-  await page.mouse.down()
-  for (let i = 1; i <= 12; i++) await page.mouse.move(size.width / 2, size.height * (0.92 - i * 0.05))
-  await page.mouse.up()
-  await page.waitForTimeout(2000)
-  await shot("3-after-swipe")
-  report.runs.push({ name, firstFrame, firstFrameMs, webkitRssMb: webkitRssMb(), errors, shots })
+  const rssAtStart = webkitRssMb()
+  steps.push({ step: "first frame", ok: drawn, ms: firstFrameMs, shot: await shot("start") })
+  await enableSemantics(page)
+
+  await step("unlock with a swipe", async () => {
+    await touchSwipe(page, size.width / 2, size.height * 0.94, size.width / 2, size.height * 0.25)
+    await page.waitForTimeout(1500)
+  })
+  await step("choose experience", async () => {
+    await tapText(page, phone ? "Use Mobile" : "Use Desktop")
+    await page.waitForTimeout(1500)
+  })
+  await step("open Terminal and run commands", async () => {
+    await tapText(page, "Terminal")
+    await page.waitForTimeout(1500)
+    await page.keyboard.type("mkdir saved-check && echo hello > saved-check/hi.txt && ls -l saved-check")
+    await page.keyboard.press("Enter")
+    await page.waitForTimeout(1500)
+  })
+  let saved = false
+  await step("files are saved in IndexedDB", async () => {
+    await page.waitForTimeout(1500)
+    const paths = await savedPaths(page)
+    saved = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
+    if (!saved) throw new Error(`not saved; ${paths.length} paths stored`)
+  })
+  let survived = false
+  await step("files survive a reload", async () => {
+    await page.reload({ waitUntil: "load" })
+    await firstFrame(page)
+    await page.waitForTimeout(2000)
+    const paths = await savedPaths(page)
+    survived = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
+    if (!survived) throw new Error("gone after reload")
+  })
+  const rssAfter = webkitRssMb()
+  report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived,
+    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, errors, steps })
   await page.close()
 }
 
 const browser = await webkit.launch()
 try {
   const phone = await browser.newContext({ ...devices["iPhone 11"] })
-  await run("iphone11", phone)
+  await run("iphone11", phone, { phone: true })
   await phone.close()
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  await run("desktop", desktop)
+  await run("desktop", desktop, { phone: false })
   await desktop.close()
 } finally {
   await browser.close()
 }
 fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
 console.log(JSON.stringify(report, null, 2))
-const failed = report.runs.some((r) => !r.firstFrame)
-process.exit(failed ? 1 : 0)
+process.exit(report.runs.every((r) => r.firstFrame) ? 0 : 1)
