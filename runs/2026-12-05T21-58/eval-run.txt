@@ -1,0 +1,26 @@
+Misty Eval Lab · 14 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-05T21-50-03-632.json
+[1/28] algo-merge-intervals       smart … PASS    95.2s    16k tok  4 tools
+[2/28] algo-merge-intervals       plain … PASS    11.5s   7.7k tok  4 tools
+[3/28] debug-async-save           smart … PASS     9.2s    15k tok  6 tools
+[4/28] debug-async-save           plain … PASS     8.6s   6.7k tok  3 tools
+[5/28] debug-from-stacktrace      smart … PASS    10.9s    16k tok  6 tools
+[6/28] debug-from-stacktrace      plain … PASS    17.4s   8.9k tok  6 tools
+[7/28] debug-pagination           smart … PASS    11.8s    16k tok  6 tools
+[8/28] debug-pagination           plain … PASS      12s   7.6k tok  4 tools
+[9/28] debug-shared-tags          smart … PASS     7.4s    15k tok  3 tools
+[10/28] debug-shared-tags          plain … PASS     9.3s   7.1k tok  4 tools
+[11/28] feature-cli-json           smart … FAIL    12.3s    16k tok  4 tools
+[12/28] feature-cli-json           plain … FAIL    13.6s   7.7k tok  4 tools
+[13/28] instructions-release       smart … PASS    17.9s    17k tok  8 tools
+[14/28] instructions-release       plain … PASS    12.5s   8.7k tok  12 tools
+[15/28] parse-csv-quotes           smart … PASS    17.9s    17k tok  5 tools
+[16/28] parse-csv-quotes           plain … PASS    15.3s   8.2k tok  5 tools
+[17/28] parse-duration             smart … PASS    32.5s    19k tok  7 tools
+[18/28] parse-duration             plain … PASS    25.8s   9.8k tok  5 tools
+[19/28] perf-dedupe                smart … PASS    14.9s    17k tok  6 tools
+[20/28] perf-dedupe                plain … PASS    11.1s   7.5k tok  5 tools
+[21/28] refactor-discounts         smart … PASS    44.6s    24k tok  11 tools
+[22/28] refactor-discounts         plain … PASS     9.9s   7.6k tok  3 tools
+[23/28] regression-guard           smart … PASS    15.5s    17k tok  7 tools
+[24/28] regression-guard           plain … PASS    16.2s   8.7k tok  6 tools
+[25/28] security-path-traversal    smart … 
