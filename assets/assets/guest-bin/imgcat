@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# imgcat for Misty OS: shows images with misty-show (stacked screenshots under
+# the Misty Terminal) instead of the iTerm2 inline-image protocol.
+# Installed by Misty OS only when no other imgcat exists.
+exec misty-show -s imgcat "$@"
