@@ -26,6 +26,7 @@ import 'apps/files_app.dart';
 import 'apps/notes_app.dart';
 import 'apps/settings_app.dart';
 import 'apps/terminal_app.dart';
+import 'apps/weather_app.dart';
 import 'control_center.dart';
 import 'dock.dart';
 import 'experience_chooser.dart';
@@ -858,6 +859,8 @@ class _DesktopScreenState extends State<DesktopScreen>
         return const CalculatorApp();
       case AppId.notes:
         return NotesApp(runtime: scope.runtime);
+      case AppId.weather:
+        return const WeatherApp();
     }
   }
 }
