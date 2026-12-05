@@ -129,24 +129,25 @@ async function run(name, context, { phone }) {
   await page.waitForTimeout(1500)
   const rssAtStart = webkitRssMb()
   steps.push({ step: "first frame", ok: drawn, ms: firstFrameMs, shot: await shot("start") })
-  await enableSemantics(page)
 
   await step("unlock with a swipe", async () => {
-    await touchSwipe(page, size.width / 2, size.height * 0.94, size.width / 2, size.height * 0.25)
-    await page.waitForTimeout(1500)
-  })
-  await step("choose experience", async () => {
-    await tapText(page, phone ? "Use Mobile" : "Use Desktop")
-    await page.waitForTimeout(1500)
+    if (phone) {
+      await touchSwipe(page, size.width / 2, size.height * 0.94, size.width / 2, size.height * 0.25)
+    } else {
+      await page.mouse.move(size.width / 2, size.height * 0.95)
+      await page.mouse.down()
+      for (let i = 1; i <= 14; i++) await page.mouse.move(size.width / 2, size.height * (0.95 - i * 0.05))
+      await page.mouse.up()
+    }
+    await page.waitForTimeout(1800)
   })
   await step("open Terminal and run commands", async () => {
     if (phone) {
       // The phone Dock has no labels: Files, Browser, Terminal, Claude.
       await touchTap(page, size.width * 0.61, size.height * 0.925)
     } else {
-      await tapText(page, "Terminal").catch(async () => {
-        await page.mouse.click(size.width * 0.456, size.height * 0.94)
-      })
+      // Dock: Finder, Launchpad, Browser, Terminal, ...
+      await page.mouse.click(size.width * 0.456, size.height * 0.946)
     }
     await page.waitForTimeout(1800)
     // Tap into the terminal so the browser focuses Flutter's text input.
@@ -179,12 +180,25 @@ async function run(name, context, { phone }) {
   await page.close()
 }
 
+/// Skips the first-run Phone/Desktop chooser (shared_preferences on the web
+/// keeps JSON values in localStorage under "flutter.").
+function presetExperience(context, mode) {
+  return context.addInitScript((mode) => {
+    if (localStorage.getItem("flutter.shell.experience_chosen") !== null) return
+    localStorage.setItem("flutter.shell.experience_chosen", "true")
+    localStorage.setItem("flutter.shell.mode", JSON.stringify(mode))
+    localStorage.setItem("flutter.shell.cursor_mode", "false")
+  }, mode)
+}
+
 const browser = await webkit.launch()
 try {
   const phone = await browser.newContext({ ...devices["iPhone 11"] })
+  await presetExperience(phone, "mobile")
   await run("iphone11", phone, { phone: true })
   await phone.close()
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await presetExperience(desktop, "desktop")
   await run("desktop", desktop, { phone: false })
   await desktop.close()
 } finally {

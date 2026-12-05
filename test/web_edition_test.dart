@@ -93,6 +93,24 @@ void main() {
     });
   });
 
+  test('typing past the edge of a narrow terminal echoes each key once', () async {
+    await inBrowserFs(() async {
+      Directory('/g/root').createSync(recursive: true);
+      final shell = WebShellPty(hostPath: (guest) => '/g$guest')..resize(10, 20);
+      final out = StringBuffer();
+      final sub = shell.output.listen((b) => out.write(utf8.decode(b)));
+      await Future<void>.delayed(Duration.zero);
+      final banner = out.length;
+      for (final ch in 'mkdir saved-check && echo hello'.split('')) {
+        shell.write(Uint8List.fromList(utf8.encode(ch)));
+      }
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      final typed = out.toString().substring(banner).replaceAll('\r\n', '');
+      expect(typed, 'mkdir saved-check && echo hello');
+    });
+  });
+
   test('shell words honour quotes', () {
     expect(WebShellPty.split('echo "a b" \'c d\' e\\ f'), <String>['echo', 'a b', 'c d', 'e f']);
   });

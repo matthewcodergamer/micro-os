@@ -68,8 +68,12 @@ class WebShellPty implements Pty {
   @override
   int get pid => 1;
 
+  int _cols = 80;
+
   @override
-  void resize(int rows, int cols) {}
+  void resize(int rows, int cols) {
+    if (cols > 0) _cols = cols;
+  }
 
   @override
   void ackRead() {}
@@ -152,14 +156,14 @@ class WebShellPty implements Pty {
       case '[C':
       case 'OC':
         if (_cursor < _line.length) {
+          _emit(_move(_cursor, _cursor + 1));
           _cursor++;
-          _emit('$_esc[C');
         }
       case '[D':
       case 'OD':
         if (_cursor > 0) {
+          _emit(_move(_cursor, _cursor - 1));
           _cursor--;
-          _emit('$_esc[D');
         }
       case '[H':
       case 'OH':
@@ -210,6 +214,7 @@ class WebShellPty implements Pty {
     }
     if (code == 12) {
       _emit('$_esc[H$_esc[2J$_prompt$_line');
+      _cursor = _line.length;
       return;
     }
     if (code == 21) {
@@ -224,15 +229,42 @@ class WebShellPty implements Pty {
     _setLine(_line.substring(0, _cursor) + ch + _line.substring(_cursor), cursor: _cursor + 1);
   }
 
+  static final RegExp _ansi = RegExp(r'\x1b\[[0-9;?]*[A-Za-z]');
+
+  int get _promptWidth => _prompt.replaceAll(_ansi, '').length;
+
+  /// Moves the terminal cursor from input offset [from] to [to], following
+  /// line wraps.
+  String _move(int from, int to) {
+    final p = _promptWidth;
+    final rowFrom = (p + from) ~/ _cols;
+    final rowTo = (p + to) ~/ _cols;
+    final up = rowFrom - rowTo;
+    final col = (p + to) % _cols;
+    return '\r${up > 0 ? '$_esc[${up}A' : (up < 0 ? '$_esc[${-up}B' : '')}${col > 0 ? '$_esc[${col}C' : ''}';
+  }
+
   /// Redraws the input line with [line], cursor at [cursor] (end by default).
   void _setLine(String line, {int? cursor}) {
     final at = (cursor ?? line.length).clamp(0, line.length);
-    final back = _cursor;
+    final old = _cursor;
+    final oldLine = _line;
     _line = line;
     _cursor = at;
-    final move = back > 0 ? '$_esc[${back}D' : '';
-    final left = line.length - at;
-    _emit('$move$_esc[K$line${left > 0 ? '$_esc[${left}D' : ''}');
+    // Typing at the end is the common case: just echo the new characters.
+    if (old == oldLine.length && at == line.length && line.startsWith(oldLine)) {
+      final added = line.substring(oldLine.length);
+      _emit(added);
+      if ((_promptWidth + line.length) % _cols == 0 && added.isNotEmpty) _emit('\r\n');
+      return;
+    }
+    final out = StringBuffer(_move(old, 0))
+      ..write('$_esc[J')
+      ..write(line);
+    final end = line.length;
+    if ((_promptWidth + end) % _cols == 0 && end > 0) out.write('\r\n');
+    if (at != end) out.write(_move(end, at));
+    _emit(out.toString());
   }
 
   void _recall(int delta) {
