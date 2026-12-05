@@ -366,14 +366,16 @@ Future<void> precacheImages(WidgetTester tester) async {
     if (root != null) {
       for (final wallpaper in kWallpapers) {
         try {
-          await precacheImage(AssetImage(wallpaper.blurAsset), root);
+          await precacheImage(AssetImage(wallpaper.blurAsset), root).timeout(const Duration(seconds: 5));
         } catch (_) {}
       }
     }
     for (final element in find.byType(Image).evaluate().toList()) {
       final widget = element.widget as Image;
       try {
-        await precacheImage(widget.image, element);
+        // A decode that never finishes (seen with file images shown in the
+        // Terminal's screenshot stack) must not hang the whole suite.
+        await precacheImage(widget.image, element).timeout(const Duration(seconds: 5));
       } catch (_) {
         // A missing optional wallpaper falls back to the painted sky.
       }
@@ -390,10 +392,10 @@ Future<void> capture(WidgetTester tester, String name) async {
   final boundary =
       shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   final bytes = await tester.runAsync(() async {
-    final image = await boundary.toImage(
-      pixelRatio: tester.view.devicePixelRatio,
-    );
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final image = await boundary
+        .toImage(pixelRatio: tester.view.devicePixelRatio)
+        .timeout(const Duration(seconds: 30));
+    final data = await image.toByteData(format: ui.ImageByteFormat.png).timeout(const Duration(seconds: 30));
     image.dispose();
     return data!.buffer.asUint8List();
   });

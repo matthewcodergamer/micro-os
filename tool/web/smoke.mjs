@@ -135,9 +135,20 @@ async function run(name, context, { phone }) {
     await page.waitForTimeout(1500)
   })
   await step("open Terminal and run commands", async () => {
-    await tapText(page, "Terminal")
-    await page.waitForTimeout(1500)
-    await page.keyboard.type("mkdir saved-check && echo hello > saved-check/hi.txt && ls -l saved-check")
+    if (phone) {
+      // The phone Dock has no labels: Files, Browser, Terminal, Claude.
+      await page.touchscreen.tap(size.width * 0.61, size.height * 0.925)
+    } else {
+      await tapText(page, "Terminal").catch(async () => {
+        await page.mouse.click(size.width * 0.456, size.height * 0.94)
+      })
+    }
+    await page.waitForTimeout(1800)
+    // Tap into the terminal so the browser focuses Flutter's text input.
+    if (phone) await page.touchscreen.tap(size.width / 2, size.height * 0.35)
+    else await page.mouse.click(size.width / 2, size.height * 0.45)
+    await page.waitForTimeout(800)
+    await page.keyboard.type("mkdir saved-check && echo hello > saved-check/hi.txt && ls -l saved-check", { delay: 15 })
     await page.keyboard.press("Enter")
     await page.waitForTimeout(1500)
   })
