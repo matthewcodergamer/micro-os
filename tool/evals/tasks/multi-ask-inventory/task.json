@@ -1,0 +1,7 @@
+{
+  "id": "multi-ask-inventory",
+  "title": "Four asks in one message",
+  "category": "multi-step",
+  "prompt": "A few things for the inventory tool, all in one go:\n1. The order total is wrong when an item has a quantity of more than 1: fix it.\n2. Add a `--low-stock N` option to `node cli.js report` that lists only items with stock below N (default 5 when the option is given without a number is NOT needed; N is always given).\n3. Rename the function `calc` in lib/totals.js to `orderTotal` everywhere it is used.\n4. Add a test file test/totals.test.mjs that checks orderTotal with a quantity above 1 (use node:test and node:assert).\nKeep `node cli.js report` without options exactly as it is now.",
+  "timeout": 900
+}

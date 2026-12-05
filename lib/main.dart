@@ -10,6 +10,7 @@ import 'app_scope.dart';
 import 'core/desktop_cursor.dart';
 import 'core/misty_binding.dart';
 import 'core/theme.dart';
+import 'models/window_state.dart';
 import 'platform/web_boot.dart';
 import 'services/github_auth.dart';
 import 'services/linux_runtime.dart';
@@ -270,6 +271,24 @@ class _MistyOSAppState extends State<MistyOSApp> {
     _desktop = DesktopState(widget.runtime);
     widget.settings.addListener(_syncPointer);
     _syncPointer();
+    if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
+  }
+
+  /// Browser edition deep links: `?open=notes` (or files, terminal, weather,
+  /// calculator, settings, browser...) unlocks and opens that app, so a link
+  /// or a home-screen bookmark can go straight to it.
+  void _openFromLink() {
+    final name = Uri.base.queryParameters['open'];
+    if (name == null || name.isEmpty) return;
+    AppId? app;
+    for (final candidate in AppId.values) {
+      if (candidate.name == name) app = candidate;
+    }
+    if (app == null) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final screen = view.physicalSize / view.devicePixelRatio;
+    _desktop.unlock();
+    _desktop.open(app, screen: screen);
   }
 
   /// Turns the virtual trackpad on or off to match the settings.

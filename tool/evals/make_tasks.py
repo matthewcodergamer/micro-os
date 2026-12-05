@@ -773,6 +773,554 @@ if __name__ == "__main__":
 """})
 
 
+
+# ==================================================================== hard
+# Multi-step tasks: several asks in one message, causes in a different file
+# from the symptom, long specs. These are where weaker models stop early.
+
+# 15 -----------------------------------------------------------------
+task("multi-ask-inventory", "Four asks in one message", "multi-step",
+"""A few things for the inventory tool, all in one go:
+1. The order total is wrong when an item has a quantity of more than 1: fix it.
+2. Add a `--low-stock N` option to `node cli.js report` that lists only items with stock below N (default 5 when the option is given without a number is NOT needed; N is always given).
+3. Rename the function `calc` in lib/totals.js to `orderTotal` everywhere it is used.
+4. Add a test file test/totals.test.mjs that checks orderTotal with a quantity above 1 (use node:test and node:assert).
+Keep `node cli.js report` without options exactly as it is now.""",
+{"package.json": '{"name":"inventory","type":"module","scripts":{"test":"node --test"}}\n',
+ "lib/totals.js": """export function calc(items) {
+  let total = 0
+  for (const item of items) total += item.price
+  return Math.round(total * 100) / 100
+}
+""",
+ "lib/stock.js": """export const stock = [
+  { sku: "A1", name: "Cable", stock: 12, price: 4.5 },
+  { sku: "B2", name: "Charger", stock: 3, price: 19.99 },
+  { sku: "C3", name: "Case", stock: 0, price: 9.0 },
+  { sku: "D4", name: "Stand", stock: 7, price: 24.0 },
+]
+""",
+ "cli.js": """import { stock } from "./lib/stock.js"
+import { calc } from "./lib/totals.js"
+
+const [command] = process.argv.slice(2)
+if (command === "report") {
+  for (const item of stock) console.log(`${item.sku} ${item.name}: ${item.stock}`)
+} else if (command === "total") {
+  console.log(calc([{ price: 4.5, qty: 2 }, { price: 19.99, qty: 1 }]))
+} else {
+  console.log("usage: node cli.js report|total")
+  process.exitCode = 1
+}
+"""},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+const dir = process.argv[2]
+const run = (...a) => execFileSync("node", ["cli.js", ...a], { cwd: dir, encoding: "utf8" })
+const totals = await import(dir + "/lib/totals.js")
+assert.equal(typeof totals.orderTotal, "function", "orderTotal is exported")
+assert.equal(totals.calc, undefined, "calc is renamed, not kept")
+assert.equal(totals.orderTotal([{ price: 4.5, qty: 2 }, { price: 19.99, qty: 1 }]), 28.99)
+assert.equal(totals.orderTotal([{ price: 1.1, qty: 3 }]), 3.3)
+assert.equal(totals.orderTotal([{ price: 5 }]), 5, "items without qty count once")
+assert.equal(run("total").trim(), "28.99")
+assert.equal(run("report"), "A1 Cable: 12\\nB2 Charger: 3\\nC3 Case: 0\\nD4 Stand: 7\\n")
+assert.equal(run("report", "--low-stock", "5"), "B2 Charger: 3\\nC3 Case: 0\\n")
+assert.equal(run("report", "--low-stock", "8"), "B2 Charger: 3\\nC3 Case: 0\\nD4 Stand: 7\\n")
+const cliSrc = fs.readFileSync(dir + "/cli.js", "utf8")
+assert.ok(!/\\bcalc\\b/.test(cliSrc), "cli.js still uses calc")
+const testFile = dir + "/test/totals.test.mjs"
+assert.ok(fs.existsSync(testFile), "test/totals.test.mjs exists")
+const t = fs.readFileSync(testFile, "utf8")
+assert.match(t, /node:test/)
+assert.match(t, /orderTotal/)
+execFileSync("node", ["--test"], { cwd: dir, stdio: "pipe" })
+console.log("ok")
+"""},
+{"lib/totals.js": """export function orderTotal(items) {
+  let total = 0
+  for (const item of items) total += item.price * (item.qty ?? 1)
+  return Math.round(total * 100) / 100
+}
+""",
+ "cli.js": """import { stock } from "./lib/stock.js"
+import { orderTotal } from "./lib/totals.js"
+
+const args = process.argv.slice(2)
+const [command] = args
+if (command === "report") {
+  const at = args.indexOf("--low-stock")
+  const limit = at >= 0 ? Number(args[at + 1]) : null
+  for (const item of stock) {
+    if (limit !== null && !(item.stock < limit)) continue
+    console.log(`${item.sku} ${item.name}: ${item.stock}`)
+  }
+} else if (command === "total") {
+  console.log(orderTotal([{ price: 4.5, qty: 2 }, { price: 19.99, qty: 1 }]))
+} else {
+  console.log("usage: node cli.js report|total")
+  process.exitCode = 1
+}
+""",
+ "test/totals.test.mjs": """import test from "node:test"
+import assert from "node:assert/strict"
+import { orderTotal } from "../lib/totals.js"
+
+test("quantity multiplies the price", () => {
+  assert.equal(orderTotal([{ price: 2.5, qty: 4 }]), 10)
+})
+"""}, timeout=900)
+
+# 16 -----------------------------------------------------------------
+task("debug-cache-stampede", "The cache calls the API many times", "debugging",
+"""Our `getUser` cache in cache.js is supposed to call the API once per user id, but under load we see dozens of identical API calls for the same id at the same moment, and when the API fails once, that user stays broken forever. Fix both problems: concurrent calls for the same id must share one API call, a failed call must not be cached (the next call retries), and successful results stay cached.""",
+{"cache.js": """const cache = new Map()
+
+export async function getUser(id, api) {
+  if (cache.has(id)) return cache.get(id)
+  const result = api(id)
+  cache.set(id, await result.catch((e) => e))
+  return cache.get(id)
+}
+
+export function clear() {
+  cache.clear()
+}
+""", "package.json": '{"name":"cache","type":"module"}\n'},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+const { getUser, clear } = await import(process.argv[2] + "/cache.js")
+let calls = 0
+const api = async (id) => { calls++; await new Promise((r) => setTimeout(r, 20)); return { id, name: "user" + id } }
+const results = await Promise.all(Array.from({ length: 20 }, () => getUser(7, api)))
+assert.equal(calls, 1, `expected 1 API call, got ${calls}`)
+assert.ok(results.every((r) => r.name === "user7"))
+await getUser(7, api)
+assert.equal(calls, 1, "cached after success")
+clear(); calls = 0
+let fail = true
+const flaky = async (id) => { calls++; await new Promise((r) => setTimeout(r, 5)); if (fail) throw new Error("down"); return { id } }
+await assert.rejects(() => getUser(1, flaky), /down/)
+fail = false
+const ok = await getUser(1, flaky)
+assert.deepEqual(ok, { id: 1 })
+assert.equal(calls, 2, "the failure was not cached")
+clear(); calls = 0
+const both = await Promise.allSettled([getUser(2, flaky), getUser(3, flaky)])
+assert.equal(calls, 2, "different ids are separate calls")
+assert.ok(both.every((r) => r.status === "fulfilled"))
+console.log("ok")
+"""},
+{"cache.js": """const cache = new Map()
+
+export function getUser(id, api) {
+  if (cache.has(id)) return cache.get(id)
+  const pending = Promise.resolve()
+    .then(() => api(id))
+    .catch((error) => {
+      cache.delete(id)
+      throw error
+    })
+  cache.set(id, pending)
+  return pending
+}
+
+export function clear() {
+  cache.clear()
+}
+"""})
+
+# 17 -----------------------------------------------------------------
+task("bug-in-another-file", "Report totals are 100x too big", "debugging",
+"""The monthly report (python3 report.py) shows totals 100 times too large for some rows, but only for rows imported from the bank CSV, not for manual entries. Find the real cause and fix it there (do not patch the report's output). All existing tests in tests/ must still pass.""",
+{"report.py": """from ledger.load import load_entries
+from ledger.money import format_money
+
+
+def monthly_total(entries):
+    return sum(e["amount_cents"] for e in entries)
+
+
+if __name__ == "__main__":
+    entries = load_entries("data/manual.json", "data/bank.csv")
+    print(format_money(monthly_total(entries)))
+""",
+ "ledger/__init__.py": "",
+ "ledger/money.py": """def to_cents(text):
+    \"\"\"'12.34' -> 1234, '12' -> 1200, '-3.5' -> -350.\"\"\"
+    text = text.strip()
+    negative = text.startswith("-")
+    if negative:
+        text = text[1:]
+    whole, _, frac = text.partition(".")
+    frac = (frac + "00")[:2]
+    cents = int(whole or "0") * 100 + int(frac)
+    return -cents if negative else cents
+
+
+def format_money(cents):
+    sign = "-" if cents < 0 else ""
+    cents = abs(cents)
+    return f"{sign}${cents // 100:,}.{cents % 100:02d}"
+""",
+ "ledger/load.py": """import csv
+import json
+
+from .money import to_cents
+
+
+def load_manual(path):
+    with open(path) as f:
+        return [{"what": e["what"], "amount_cents": to_cents(e["amount"])} for e in json.load(f)]
+
+
+def load_bank(path):
+    rows = []
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            # The bank exports amounts in cents already? Convert to be safe.
+            rows.append({"what": row["description"], "amount_cents": to_cents(row["amount"]) * 100 // 100 * 100 // 100 if False else int(float(row["amount"]) * 100) * 100})
+    return rows
+
+
+def load_entries(manual_path, bank_path):
+    return load_manual(manual_path) + load_bank(bank_path)
+""",
+ "data/manual.json": '[{"what": "Rent", "amount": "-950.00"}, {"what": "Salary", "amount": "2500"}]\n',
+ "data/bank.csv": "date,description,amount\n2026-11-02,Groceries,-82.45\n2026-11-09,Refund,15.10\n",
+ "tests/__init__.py": "",
+ "tests/test_money.py": """import unittest
+from ledger.money import to_cents, format_money
+
+
+class MoneyTest(unittest.TestCase):
+    def test_to_cents(self):
+        self.assertEqual(to_cents("12.34"), 1234)
+        self.assertEqual(to_cents("12"), 1200)
+        self.assertEqual(to_cents("-3.5"), -350)
+
+    def test_format(self):
+        self.assertEqual(format_money(123456), "$1,234.56")
+        self.assertEqual(format_money(-5), "-$0.05")
+"""},
+{"check.sh": PY_CHECK, "check.py": """import subprocess, sys, os
+w = sys.argv[1]
+sys.path.insert(0, w)
+from ledger.load import load_bank, load_entries
+rows = load_bank(os.path.join(w, "data/bank.csv"))
+assert [r["amount_cents"] for r in rows] == [-8245, 1510], rows
+p = os.path.join(w, "data/tricky.csv")
+open(p, "w").write("date,description,amount\\n2026-11-01,Coffee,4.10\\n2026-11-02,Fee,-0.29\\n")
+assert [r["amount_cents"] for r in load_bank(p)] == [410, -29], load_bank(p)
+os.unlink(p)
+out = subprocess.run([sys.executable, "report.py"], cwd=w, capture_output=True, text=True)
+assert out.returncode == 0, out.stderr
+assert out.stdout.strip() == "$1,482.65", out.stdout
+src = open(os.path.join(w, "report.py")).read()
+assert "/ 100" not in src and "//100" not in src.replace(" ", ""), "patched the report instead of the cause"
+t = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=w, capture_output=True, text=True)
+assert t.returncode == 0, t.stderr
+print("ok")
+"""},
+{"ledger/load.py": """import csv
+import json
+
+from .money import to_cents
+
+
+def load_manual(path):
+    with open(path) as f:
+        return [{"what": e["what"], "amount_cents": to_cents(e["amount"])} for e in json.load(f)]
+
+
+def load_bank(path):
+    rows = []
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            rows.append({"what": row["description"], "amount_cents": to_cents(row["amount"])})
+    return rows
+
+
+def load_entries(manual_path, bank_path):
+    return load_manual(manual_path) + load_bank(bank_path)
+"""})
+
+# 18 -----------------------------------------------------------------
+task("spec-slugify", "Implement a detailed spec exactly", "instructions",
+"""Implement slugify(text, options) in slug.py following ALL of these rules:
+1. Lowercase the result.
+2. Accented Latin letters become plain letters (é -> e, ñ -> n, ü -> u, ß -> ss).
+3. "&" becomes the word "and" (surrounded by separators as needed).
+4. Any run of characters that are not a-z or 0-9 becomes a single separator.
+5. No separator at the start or end.
+6. options may contain "separator" (default "-").
+7. options may contain "max_length": the result is cut to at most that many characters, but only at a separator boundary (never in the middle of a word); if even the first word is longer, cut that word to max_length.
+8. If the result would be empty, return "n-a" (using the separator, e.g. "n_a" with "_").
+options may be omitted.""",
+{"slug.py": """def slugify(text, options=None):
+    raise NotImplementedError
+"""},
+{"check.sh": PY_CHECK, "check.py": """import sys
+sys.path.insert(0, sys.argv[1])
+from slug import slugify as s
+assert s("Hello World") == "hello-world"
+assert s("  Crème Brûlée!! ") == "creme-brulee"
+assert s("Straße & Café") == "strasse-and-cafe"
+assert s("A&B") == "a-and-b"
+assert s("100% organic --- milk") == "100-organic-milk"
+assert s("Hello World", {"separator": "_"}) == "hello_world"
+assert s("one two three four", {"max_length": 13}) == "one-two-three"
+assert s("one two three four", {"max_length": 12}) == "one-two"
+assert s("supercalifragilistic word", {"max_length": 5}) == "super"
+assert s("¡¿!!") == "n-a"
+assert s("", {"separator": "_"}) == "n_a"
+assert s("Ñandú Über") == "nandu-uber"
+assert s("x", None) == "x"
+print("ok")
+"""},
+{"slug.py": """import re
+import unicodedata
+
+
+def slugify(text, options=None):
+    options = options or {}
+    sep = options.get("separator", "-")
+    max_length = options.get("max_length")
+    text = (text or "").replace("ß", "ss").replace("&", " and ")
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
+    words = [w for w in re.split(r"[^a-z0-9]+", text) if w]
+    if not words:
+        return f"n{sep}a"
+    slug = sep.join(words)
+    if max_length is not None and len(slug) > max_length:
+        if len(words[0]) > max_length:
+            return words[0][:max_length]
+        kept = []
+        for w in words:
+            candidate = sep.join(kept + [w])
+            if len(candidate) > max_length:
+                break
+            kept.append(w)
+        slug = sep.join(kept)
+    return slug
+"""})
+
+# 19 -----------------------------------------------------------------
+task("refactor-split-module", "Split a module without breaking callers", "refactor",
+"""shapes.py has grown too big. Split it into a package `shapes/` with modules `shapes/circle.py` (Circle) and `shapes/polygon.py` (Rectangle, Square), keeping every existing import working (`from shapes import Circle, Rectangle, Square, total_area` and `import shapes; shapes.Circle`). Square must stay a subclass of Rectangle. Delete the old shapes.py. The existing tests must keep passing unchanged.""",
+{"shapes.py": """import math
+
+
+class Circle:
+    def __init__(self, r):
+        self.r = r
+
+    def area(self):
+        return math.pi * self.r ** 2
+
+
+class Rectangle:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def area(self):
+        return self.w * self.h
+
+
+class Square(Rectangle):
+    def __init__(self, side):
+        super().__init__(side, side)
+
+
+def total_area(shapes):
+    return sum(s.area() for s in shapes)
+""",
+ "test_shapes.py": """import unittest
+import math
+import shapes
+from shapes import Circle, Rectangle, Square, total_area
+
+
+class ShapesTest(unittest.TestCase):
+    def test_areas(self):
+        self.assertAlmostEqual(Circle(1).area(), math.pi)
+        self.assertEqual(Rectangle(2, 3).area(), 6)
+        self.assertEqual(Square(4).area(), 16)
+
+    def test_total(self):
+        self.assertAlmostEqual(total_area([Square(1), Rectangle(1, 2)]), 3)
+
+    def test_module_access(self):
+        self.assertIs(shapes.Circle, Circle)
+        self.assertTrue(issubclass(Square, Rectangle))
+
+
+if __name__ == "__main__":
+    unittest.main()
+"""},
+{"check.sh": PY_CHECK, "check.py": """import os, subprocess, sys
+w = sys.argv[1]
+assert not os.path.exists(os.path.join(w, "shapes.py")), "old shapes.py still there"
+for f in ["shapes/__init__.py", "shapes/circle.py", "shapes/polygon.py"]:
+    assert os.path.exists(os.path.join(w, f)), f + " missing"
+circle = open(os.path.join(w, "shapes/circle.py")).read()
+poly = open(os.path.join(w, "shapes/polygon.py")).read()
+assert "class Circle" in circle and "class Rectangle" in poly and "class Square" in poly
+r = subprocess.run([sys.executable, "-m", "unittest", "-q", "test_shapes"], cwd=w, capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+r = subprocess.run([sys.executable, "-c", "from shapes.polygon import Square, Rectangle; from shapes.circle import Circle; assert issubclass(Square, Rectangle)"], cwd=w, capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+print("ok")
+"""},
+{"shapes/__init__.py": """from .circle import Circle
+from .polygon import Rectangle, Square
+
+
+def total_area(shapes):
+    return sum(s.area() for s in shapes)
+
+
+__all__ = ["Circle", "Rectangle", "Square", "total_area"]
+""",
+ "shapes/circle.py": """import math
+
+
+class Circle:
+    def __init__(self, r):
+        self.r = r
+
+    def area(self):
+        return math.pi * self.r ** 2
+""",
+ "shapes/polygon.py": """class Rectangle:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def area(self):
+        return self.w * self.h
+
+
+class Square(Rectangle):
+    def __init__(self, side):
+        super().__init__(side, side)
+""",
+ "@delete": "shapes.py"})
+
+# 20 -----------------------------------------------------------------
+task("feature-undo-stack", "Undo and redo for the editor model", "feature",
+"""Add undo and redo to the text editor model in editor.js:
+- `undo()` reverts the last change (insert or delete) and returns true, or returns false when there is nothing to undo.
+- `redo()` re-applies the last undone change and returns true, or false when there is nothing to redo.
+- Any new change after an undo clears the redo history.
+- Consecutive single-character inserts typed at adjacent positions are merged into ONE undo step (typing "abc" then undo removes all of "abc"); an insert of more than one character at once is its own step.
+- Keep the existing API and behaviour of insert/delete/text unchanged.""",
+{"editor.js": """export class Editor {
+  constructor(text = "") {
+    this._text = text
+  }
+
+  get text() {
+    return this._text
+  }
+
+  insert(pos, str) {
+    this._text = this._text.slice(0, pos) + str + this._text.slice(pos)
+  }
+
+  delete(pos, count) {
+    this._text = this._text.slice(0, pos) + this._text.slice(pos + count)
+  }
+}
+""", "package.json": '{"name":"editor","type":"module"}\n'},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+const { Editor } = await import(process.argv[2] + "/editor.js")
+let e = new Editor("hello")
+assert.equal(e.undo(), false)
+assert.equal(e.redo(), false)
+e.insert(5, " world")
+assert.equal(e.text, "hello world")
+e.delete(0, 6)
+assert.equal(e.text, "world")
+assert.equal(e.undo(), true)
+assert.equal(e.text, "hello world")
+assert.equal(e.undo(), true)
+assert.equal(e.text, "hello")
+assert.equal(e.redo(), true)
+assert.equal(e.text, "hello world")
+e.insert(0, ">")
+assert.equal(e.redo(), false, "a new change clears redo")
+assert.equal(e.text, ">hello world")
+e = new Editor("")
+for (const [i, ch] of [..."abc"].entries()) e.insert(i, ch)
+e.insert(3, " ")
+assert.equal(e.text, "abc ")
+e.undo()
+assert.equal(e.text, "", "adjacent typing is one undo step")
+e.redo()
+assert.equal(e.text, "abc ")
+e = new Editor("xy")
+e.insert(0, "a"); e.insert(3, "b")
+assert.equal(e.text, "axyb")
+e.undo()
+assert.equal(e.text, "axy", "non-adjacent typing is separate steps")
+e = new Editor("")
+e.insert(0, "ab"); e.insert(2, "c")
+e.undo()
+assert.equal(e.text, "ab", "a multi-character insert is its own step")
+console.log("ok")
+"""},
+{"editor.js": """export class Editor {
+  constructor(text = "") {
+    this._text = text
+    this._undo = []
+    this._redo = []
+  }
+
+  get text() {
+    return this._text
+  }
+
+  _apply(op, record = true) {
+    if (op.type === "insert") this._text = this._text.slice(0, op.pos) + op.str + this._text.slice(op.pos)
+    else this._text = this._text.slice(0, op.pos) + this._text.slice(op.pos + op.str.length)
+    if (record) this._redo = []
+  }
+
+  insert(pos, str) {
+    const last = this._undo[this._undo.length - 1]
+    if (str.length === 1 && last && last.type === "insert" && last.typing && last.pos + last.str.length === pos) {
+      this._apply({ type: "insert", pos, str })
+      last.str += str
+      return
+    }
+    this._apply({ type: "insert", pos, str })
+    this._undo.push({ type: "insert", pos, str, typing: str.length === 1 })
+  }
+
+  delete(pos, count) {
+    const str = this._text.slice(pos, pos + count)
+    this._apply({ type: "delete", pos, str })
+    this._undo.push({ type: "delete", pos, str })
+  }
+
+  undo() {
+    const op = this._undo.pop()
+    if (!op) return false
+    this._apply(op.type === "insert" ? { type: "delete", pos: op.pos, str: op.str } : { type: "insert", pos: op.pos, str: op.str }, false)
+    this._redo.push(op)
+    return true
+  }
+
+  redo() {
+    const op = this._redo.pop()
+    if (!op) return false
+    this._apply(op, false)
+    this._undo.push({ ...op, typing: false })
+    return true
+  }
+}
+"""})
+
 # --------------------------------------------------------------------
 def write_tree(base, files):
     for rel, body in files.items():
@@ -795,6 +1343,9 @@ def main():
         commit = t["solution"].get("@commit")
         if commit:
             meta["solution_commit"] = commit
+        delete = t["solution"].get("@delete")
+        if delete:
+            meta["solution_delete"] = delete.split()
         os.makedirs(base)
         with open(os.path.join(base, "task.json"), "w") as f:
             json.dump(meta, f, indent=2)

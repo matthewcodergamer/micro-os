@@ -1,0 +1,7 @@
+{
+  "id": "spec-slugify",
+  "title": "Implement a detailed spec exactly",
+  "category": "instructions",
+  "prompt": "Implement slugify(text, options) in slug.py following ALL of these rules:\n1. Lowercase the result.\n2. Accented Latin letters become plain letters (\u00e9 -> e, \u00f1 -> n, \u00fc -> u, \u00df -> ss).\n3. \"&\" becomes the word \"and\" (surrounded by separators as needed).\n4. Any run of characters that are not a-z or 0-9 becomes a single separator.\n5. No separator at the start or end.\n6. options may contain \"separator\" (default \"-\").\n7. options may contain \"max_length\": the result is cut to at most that many characters, but only at a separator boundary (never in the middle of a word); if even the first word is longer, cut that word to max_length.\n8. If the result would be empty, return \"n-a\" (using the separator, e.g. \"n_a\" with \"_\").\noptions may be omitted.",
+  "timeout": 600
+}

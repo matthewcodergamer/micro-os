@@ -42,14 +42,22 @@ mkdir -p "$(dirname "$MAIN_ACTIVITY")"
 cat > "$MAIN_ACTIVITY" <<'KOTLIN'
 package com.matthewcodergamer.micro_os
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.os.ext.SdkExtensions
@@ -221,6 +229,56 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // Control Center: real Wi-Fi, Bluetooth, volume, brightness and VPN.
+        // Misty targets API 28, where Android still lets an app switch Wi-Fi
+        // and Bluetooth itself; when a phone refuses, Dart opens the system
+        // panel instead of pretending the switch worked.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "microos/system")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "state" -> result.success(systemState())
+                        "setWifi" -> {
+                            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                            result.success(wifi.setWifiEnabled(call.argument<Boolean>("on") == true))
+                        }
+                        "setBluetooth" -> result.success(setBluetooth(call.argument<Boolean>("on") == true))
+                        "setVolume" -> {
+                            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                            val level = ((call.argument<Double>("value") ?: 0.0) * max).toInt().coerceIn(0, max)
+                            audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+                            result.success(true)
+                        }
+                        "setBrightness" -> {
+                            // The window's own brightness: no special permission,
+                            // and Misty fills the screen while it is in use.
+                            val value = call.argument<Double>("value") ?: -1.0
+                            val params = window.attributes
+                            params.screenBrightness = if (value < 0) -1f else value.toFloat().coerceIn(0.02f, 1f)
+                            window.attributes = params
+                            result.success(true)
+                        }
+                        "openPanel" -> {
+                            val action = when (call.argument<String>("panel")) {
+                                "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+                                "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                                "vpn" -> Settings.ACTION_VPN_SETTINGS
+                                "internet" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+                                "volume" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS
+                                "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                                else -> Settings.ACTION_SETTINGS
+                            }
+                            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) {
+                    result.error("SYSTEM_CONTROL_FAILED", error.message, null)
+                }
+            }
+
         // Pictures on the Android clipboard, shared with the guest apps:
         // OpenCode references and Files copy/paste are the main users.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "microos/clipboard")
@@ -297,6 +355,63 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun setBluetooth(on: Boolean): Boolean {
+        val adapter = bluetoothAdapter() ?: return false
+        return try {
+            if (on) adapter.enable() else adapter.disable()
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun bluetoothAdapter(): BluetoothAdapter? {
+        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        return manager?.adapter
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun systemState(): Map<String, Any?> {
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val adapter = bluetoothAdapter()
+        var bluetoothOn: Boolean? = null
+        var bluetoothName: String? = null
+        val devices = mutableListOf<String>()
+        try {
+            if (adapter != null) {
+                bluetoothOn = adapter.isEnabled
+                adapter.bondedDevices?.forEach { device -> devices.add(device.name ?: device.address) }
+                bluetoothName = adapter.name
+            }
+        } catch (_: SecurityException) {
+            // A phone that withholds Bluetooth from this app: report unknown.
+        }
+        val brightness = window.attributes.screenBrightness
+        val systemBrightness = try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255.0
+        } catch (_: Exception) {
+            0.5
+        }
+        return mapOf(
+            "wifiEnabled" to wifi.isWifiEnabled,
+            "onWifi" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true),
+            "onCellular" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true),
+            "vpnActive" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true),
+            "bluetoothAvailable" to (adapter != null),
+            "bluetoothEnabled" to bluetoothOn,
+            "bluetoothName" to bluetoothName,
+            "bluetoothPaired" to devices,
+            "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() /
+                audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
+            "brightness" to (if (brightness < 0) systemBrightness else brightness.toDouble()),
+            "brightnessIsSystem" to (brightness < 0),
+        )
     }
 
     private fun imagePickerIntent(max: Int): Intent {
@@ -470,6 +585,11 @@ permissions = """    <uses-permission android:name="android.permission.INTERNET"
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
 """
 if "MANAGE_EXTERNAL_STORAGE" not in xml:
     xml = re.sub(r"(<manifest[^>]*>)", r"\1\n" + permissions, xml, count=1)

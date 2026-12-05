@@ -1,0 +1,110 @@
+name: Eval Lab
+
+# Runs Misty Eval Lab against a real model: every task with Smart Mode
+# ("smart") and without it ("plain"), hidden checks scoring each attempt.
+# The free OpenCode Zen models need no API key. Results (scores, tokens,
+# per-task reports and passing transcripts) go to the ci/eval-results branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "provider/model"
+        default: "opencode/deepseek-v4.1-flash-free"
+      mode:
+        description: "smart, plain or both"
+        default: "both"
+      tasks:
+        description: "comma-separated task ids (empty = all)"
+        default: ""
+      repeat:
+        description: "runs per task"
+        default: "1"
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "assets/opencode-pack/**"
+      - "tool/evals/**"
+      - ".github/workflows/eval-lab.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: eval-lab-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      MODEL: ${{ inputs.model || 'opencode/deepseek-v4.1-flash-free' }}
+      MODE: ${{ inputs.mode || 'both' }}
+      TASKS: ${{ inputs.tasks || '' }}
+      REPEAT: ${{ inputs.repeat || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: |
+          nproc; free -h; df -h / | tail -1; uname -m
+
+      - name: Install OpenCode and Smart Mode
+        run: |
+          curl -fsSL https://opencode.ai/install -o /tmp/opencode-install.sh
+          bash /tmp/opencode-install.sh
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.opencode/bin:$PATH"
+          opencode --version
+          opencode run --help | head -40
+          bash tool/evals/install_pack.sh
+          # Same preinstall as the phone image: no 60 MB fetch mid-run.
+          (cd ~/.config/opencode && printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$(opencode --version | head -1)" > package.json && npm install --no-audit --no-fund --loglevel=error) || true
+
+      - name: Run the tasks
+        id: run
+        continue-on-error: true
+        env:
+          MISTY_EVAL_SUITE: ${{ github.workspace }}/assets/opencode-pack/evals/suite.json
+          OPENCODE_DISABLE_AUTOUPDATE: "1"
+        run: |
+          args=(run --mode "$MODE" --model "$MODEL" --repeat "$REPEAT")
+          [ -n "$TASKS" ] && args+=(--task "$TASKS")
+          node assets/opencode-pack/evals/misty-eval.mjs "${args[@]}" 2>&1 | tee eval-run.txt
+
+      - name: Report
+        if: always()
+        env:
+          MISTY_EVAL_SUITE: ${{ github.workspace }}/assets/opencode-pack/evals/suite.json
+        run: |
+          mkdir -p out
+          node assets/opencode-pack/evals/misty-eval.mjs report --failures > out/report.txt 2>&1 || true
+          cat out/report.txt
+          cp -r ~/.misty/evals/runs out/ 2>/dev/null || true
+          node assets/opencode-pack/evals/misty-eval.mjs export --out out/passing-sessions.jsonl || true
+          cp eval-run.txt out/ 2>/dev/null || true
+          {
+            echo "## Eval Lab: $MODEL ($MODE)"
+            echo '```'
+            head -60 out/report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish results (ci/eval-results)
+        if: always()
+        run: |
+          set -e
+          dir=$(mktemp -d)
+          git clone -q --depth 1 -b ci/eval-results "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "$dir" 2>/dev/null || (mkdir -p "$dir" && cd "$dir" && git init -q -b ci/eval-results)
+          stamp=$(date -u +%Y-%m-%dT%H-%M)
+          mkdir -p "$dir/runs/$stamp"
+          cp -r out/. "$dir/runs/$stamp/"
+          echo "$MODEL $MODE ${GITHUB_SHA} ${GITHUB_REF_NAME}" > "$dir/runs/$stamp/info.txt"
+          cp out/report.txt "$dir/latest-report.txt" || true
+          cd "$dir"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Eval Lab $MODEL $MODE ${GITHUB_SHA}" || exit 0
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/eval-results

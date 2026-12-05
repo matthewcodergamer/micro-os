@@ -216,6 +216,12 @@ class _DesktopScreenState extends State<DesktopScreen>
   /// up first; the process then maps its own X11 window on the shared display.
   void _launchLinux(LinuxApp app) {
     final scope = AppScope.of(context);
+    // Truthful launching: a program the image does not have would only give
+    // an empty window. Say so and offer to install it instead.
+    if (!kIsWeb && scope.runtime.isReady && !isLinuxAppInstalled(app, scope.runtime.hostPathForGuest)) {
+      unawaited(_offerInstall(app, scope));
+      return;
+    }
     // The window is the app: titled with its name and showing its icon while
     // it starts (DesktopSessionApp reads the app from these args).
     _openApp(AppId.desktop, args: <String>['linux-app', app.id]);
@@ -228,6 +234,36 @@ class _DesktopScreenState extends State<DesktopScreen>
           SnackBar(content: Text('${app.title} could not start: $error')),
         );
       }),
+    );
+  }
+
+  Future<void> _offerInstall(LinuxApp app, AppScope scope) async {
+    final package = aptPackageFor(app);
+    final install = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${app.title} is not installed'),
+        content: Text(
+          'Misty\'s Linux image does not have ${app.title} yet. Install it now? '
+          'It downloads the "$package" package with apt in a Terminal window.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Install')),
+        ],
+      ),
+    );
+    if (install != true || !mounted) return;
+    scope.desktop.open(
+      AppId.terminal,
+      screen: MediaQuery.sizeOf(context),
+      newWindow: true,
+      args: <String>[
+        '/bin/bash',
+        '-lc',
+        'echo "Installing ${app.title} ($package)..."; apt-get update && apt-get install -y $package '
+            '&& echo && echo "${app.title} is installed: open it again from Launchpad."; exec bash -l',
+      ],
     );
   }
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 /// Linux applications that Misty OS can launch inside the X11 desktop.
 ///
 /// These are real desktop programs, not Flutter placeholders. Each entry keeps
@@ -118,3 +120,31 @@ LinuxApp? linuxAppById(String id) {
   }
   return null;
 }
+
+/// The Ubuntu package that provides [app], for the "not installed" offer.
+String aptPackageFor(LinuxApp app) => switch (app.id) {
+      'chrome' => 'chromium',
+      'files' => 'pcmanfm',
+      'texteditor' => 'mousepad',
+      'writer' => 'libreoffice-writer',
+      'calc' => 'libreoffice-calc',
+      'gitcola' => 'git-cola',
+      _ => app.command.split(' ').first,
+    };
+
+/// Whether [app]'s program exists in the Linux image, read straight from the
+/// files (no guest process). [hostPath] maps a guest path to the file behind
+/// it and follows guest symlinks, as LinuxRuntime.hostPathForGuest does.
+bool isLinuxAppInstalled(LinuxApp app, String? Function(String guestPath) hostPath, {bool Function(String host)? exists}) {
+  final program = app.command.split(' ').first;
+  final candidates = program.startsWith('/')
+      ? <String>[program]
+      : <String>['/usr/bin/$program', '/usr/local/bin/$program', '/bin/$program', '/usr/games/$program', '/snap/bin/$program'];
+  for (final guest in candidates) {
+    final host = hostPath(guest);
+    if (host != null && (exists ?? _exists)(host)) return true;
+  }
+  return false;
+}
+
+bool _exists(String host) => FileSystemEntity.typeSync(host) != FileSystemEntityType.notFound;

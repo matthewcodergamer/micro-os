@@ -1,0 +1,10 @@
+{
+  "id": "refactor-split-module",
+  "title": "Split a module without breaking callers",
+  "category": "refactor",
+  "prompt": "shapes.py has grown too big. Split it into a package `shapes/` with modules `shapes/circle.py` (Circle) and `shapes/polygon.py` (Rectangle, Square), keeping every existing import working (`from shapes import Circle, Rectangle, Square, total_area` and `import shapes; shapes.Circle`). Square must stay a subclass of Rectangle. Delete the old shapes.py. The existing tests must keep passing unchanged.",
+  "timeout": 600,
+  "solution_delete": [
+    "shapes.py"
+  ]
+}

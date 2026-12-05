@@ -1,0 +1,7 @@
+{
+  "id": "bug-in-another-file",
+  "title": "Report totals are 100x too big",
+  "category": "debugging",
+  "prompt": "The monthly report (python3 report.py) shows totals 100 times too large for some rows, but only for rows imported from the bank CSV, not for manual entries. Find the real cause and fix it there (do not patch the report's output). All existing tests in tests/ must still pass.",
+  "timeout": 600
+}

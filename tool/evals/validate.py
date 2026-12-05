@@ -47,6 +47,8 @@ def validate(task_id):
             return f"check passes on the untouched repo:\n{out}"
         # shutil.copy (not copy2) gives fresh mtimes so git notices same-size edits
         shutil.copytree(os.path.join(task_dir, "solution"), work, dirs_exist_ok=True, copy_function=shutil.copy)
+        for rel in meta.get("solution_delete", []):
+            os.remove(os.path.join(work, rel))
         if meta.get("solution_commit"):
             git(work, "add", "-A")
             git(work, "commit", "-q", "-m", meta["solution_commit"])
