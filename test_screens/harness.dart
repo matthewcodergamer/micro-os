@@ -139,10 +139,25 @@ class FakePty implements Pty {
   @override
   int get pid => 4242;
 
+  /// Everything the terminal sent to the program, for interaction tests.
+  final List<int> written = <int>[];
+
+  /// What the terminal sent so far, decoded.
+  String get writtenText => utf8.decode(written, allowMalformed: true);
+
+  /// Makes the "program" print [text] (escape sequences included).
+  void emit(String text) {
+    if (!_controller.isClosed) _controller.add(Uint8List.fromList(utf8.encode(text)));
+  }
+
+  /// Full-screen apps (OpenCode) do not echo input.
+  bool echo = true;
+
   @override
   void write(Uint8List data) {
+    written.addAll(data);
     // Echo typed input like a cooked TTY would.
-    if (!_controller.isClosed) _controller.add(data);
+    if (echo && !_controller.isClosed) _controller.add(data);
   }
 
   @override
@@ -207,12 +222,21 @@ class PreviewRuntime extends LinuxRuntime {
 
   final List<List<String>?> shells = <List<String>?>[];
 
+  /// Every fake terminal program started, newest last.
+  final List<FakePty> ptys = <FakePty>[];
+
   @override
   Pty startShell({
     List<String>? argv,
     Map<String, String> extraEnv = const <String, String>{},
   }) {
     shells.add(argv);
+    final pty = _startFake(argv);
+    ptys.add(pty);
+    return pty;
+  }
+
+  FakePty _startFake(List<String>? argv) {
     final joined = argv?.join(' ') ?? '';
     if (joined.contains('microos-finder')) {
       final path = argv!.last;

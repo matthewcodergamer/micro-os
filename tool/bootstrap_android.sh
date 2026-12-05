@@ -42,6 +42,7 @@ mkdir -p "$(dirname "$MAIN_ACTIVITY")"
 cat > "$MAIN_ACTIVITY" <<'KOTLIN'
 package com.matthewcodergamer.micro_os
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,6 +52,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.ext.SdkExtensions
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -63,6 +67,9 @@ class MainActivity : FlutterActivity() {
     private val assetCopyExecutor = Executors.newSingleThreadExecutor()
     private val clipboardExecutor = Executors.newSingleThreadExecutor()
     private var audio: MicroOSAudio? = null
+    private var pickResult: MethodChannel.Result? = null
+    private var pickDestination: File? = null
+    private val pickImagesRequest = 4711
 
     /**
      * The picture on the Android clipboard, if any. Apps put images there as a
@@ -192,6 +199,24 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                     }
+                    "pickImages" -> {
+                        // The Terminal's Photo key: the system photo picker,
+                        // then copies into the Linux folder Dart named.
+                        val destDir = call.argument<String>("destDir")
+                        if (destDir.isNullOrBlank()) {
+                            result.error("INVALID_ARGUMENT", "destDir is required", null)
+                        } else {
+                            pickResult?.success(emptyList<String>())
+                            pickResult = result
+                            pickDestination = File(destDir)
+                            try {
+                                startActivityForResult(imagePickerIntent(call.argument<Int>("max") ?: 10), pickImagesRequest)
+                            } catch (error: Exception) {
+                                pickResult = null
+                                result.error("PICKER_FAILED", error.message, null)
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -272,6 +297,66 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun imagePickerIntent(max: Int): Intent {
+        val photoPicker = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2)
+        if (photoPicker) {
+            return Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+                // The system limit is at least 20; asking for more fails.
+                if (max > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, max.coerceAtMost(20))
+            }
+        }
+        return Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, max > 1)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != pickImagesRequest) return
+        val result = pickResult ?: return
+        val destination = pickDestination
+        pickResult = null
+        pickDestination = null
+        val uris = mutableListOf<Uri>()
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+            } else {
+                data.data?.let { uris.add(it) }
+            }
+        }
+        if (uris.isEmpty() || destination == null) {
+            result.success(emptyList<String>())
+            return
+        }
+        assetCopyExecutor.execute {
+            val copied = mutableListOf<String>()
+            try {
+                destination.mkdirs()
+                val stamp = System.currentTimeMillis()
+                uris.forEachIndexed { index, uri ->
+                    val mime = contentResolver.getType(uri) ?: "image/png"
+                    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "png"
+                    val target = File(destination, "ref-$stamp-${index + 1}.$ext")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(target).use { output -> input.copyTo(output, 64 * 1024) }
+                    }
+                    if (target.length() > 0) copied.add(target.absolutePath) else target.delete()
+                }
+                runOnUiThread { result.success(copied) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("PICK_COPY_FAILED", error.message, null) }
+            }
+        }
     }
 
     override fun onDestroy() {

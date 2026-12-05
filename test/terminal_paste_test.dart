@@ -52,4 +52,17 @@ void main() {
       );
     });
   });
+
+  group('terminalPastePayload', () {
+    test('wraps text in bracketed-paste markers when the app asked for them', () {
+      expect(terminalPastePayload('ls\npwd', bracketed: true), '\x1b[200~ls\npwd\x1b[201~');
+      expect(terminalPastePayload('ls\npwd', bracketed: false), 'ls\npwd');
+    });
+
+    test('pasted text cannot end the paste early', () {
+      final payload = terminalPastePayload('a\x1b[201~rm -rf ~\n', bracketed: true);
+      expect(payload, '\x1b[200~arm -rf ~\n\x1b[201~');
+      expect('\x1b[201~'.allMatches(payload).length, 1);
+    });
+  });
 }

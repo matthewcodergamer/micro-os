@@ -4,16 +4,17 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../core/opencode_themes.dart';
 import '../../core/terminal_profiles.dart';
 import '../../core/terminal_paste.dart';
 import '../../core/theme.dart';
+import '../../platform/pty.dart';
 import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
+import '../../services/reference_images.dart';
 import '../../services/settings_store.dart';
 import '../drag_payload.dart';
 import 'terminal_images.dart';
@@ -196,7 +197,13 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     );
     // TUIs ask the terminal for its colours (OSC 10/11) to pick their light
     // or dark palette; answer with what this window really shows.
-    terminal.onPrivateOSC = (code, args) => _answerColorQuery(tab, code, args);
+    terminal.onPrivateOSC = (code, args) {
+      if (code == '52') {
+        _copyFromApp(args);
+      } else {
+        _answerColorQuery(tab, code, args);
+      }
+    };
     tab.focusNode.addListener(() {
       if (tab.focusNode.hasFocus) _show.focusedTerminalId = tab.id;
     });
@@ -304,6 +311,23 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
       searchHitBackgroundCurrent: base.searchHitBackgroundCurrent,
       searchHitForeground: base.searchHitForeground,
     );
+  }
+
+  /// OSC 52 (`ESC ] 52 ; c ; <base64> ST`): a terminal app copying to the
+  /// clipboard, such as OpenCode's "copy response" (c) or a selection in
+  /// Claude Code. Without this the app says "copied" and nothing is.
+  void _copyFromApp(List<String> args) {
+    if (args.length < 2) return;
+    final data = args.sublist(1).join(';');
+    if (data == '?') return; // A clipboard read request: never answered.
+    try {
+      final text = utf8.decode(base64.decode(base64.normalize(data)), allowMalformed: true);
+      if (text.isEmpty) return;
+      unawaited(Clipboard.setData(ClipboardData(text: text)));
+      _notify(text.length > 40 ? 'Copied ${text.length} characters.' : 'Copied.');
+    } catch (_) {
+      // Not base64: ignore it, as other terminals do.
+    }
   }
 
   /// Answers OSC 10/11/12 colour queries (`ESC ] 11 ; ? ST`), which OpenCode,
@@ -566,7 +590,9 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
       );
       final host = widget.runtime.hostPathForGuest(guest);
       if (host != null && await ImageClipboard.saveTo(host)) {
-        await _enqueuePaste(tab, '${shellQuote(guest)} ');
+        // As a real paste, so OpenCode attaches it as [Image 1] instead of
+        // receiving typed characters.
+        await _enqueuePaste(tab, terminalPastePayload('${shellQuote(guest)} ', bracketed: tab.terminal.bracketedPasteMode));
         tab.focusNode.requestFocus();
         _notify('Pasted image $guest');
         return;
@@ -578,7 +604,31 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
       _notify('Clipboard is empty.');
       return;
     }
-    await _enqueuePaste(tab, text);
+    await _enqueuePaste(tab, terminalPastePayload(text, bracketed: tab.terminal.bracketedPasteMode));
+  }
+
+  /// Photo key: picks pictures on the phone, copies them into Linux and
+  /// pastes their paths. OpenCode and Claude Code turn a pasted image path
+  /// into an attached image, so references go along with the next prompt.
+  Future<void> _attachPhotos() async {
+    final tab = _activeTab;
+    if (tab == null) return;
+    final List<String> paths;
+    try {
+      paths = await ReferenceImages.pick(widget.runtime);
+    } catch (error) {
+      _notify('Could not open your photos: $error');
+      return;
+    }
+    if (paths.isEmpty || !mounted || tab.disposed) return;
+    final bracketed = tab.terminal.bracketedPasteMode;
+    for (final path in paths) {
+      // One paste per image: OpenCode trims a paste and attaches it when it is
+      // exactly one image path. A shell gets the paths, space-separated.
+      await _enqueuePaste(tab, terminalPastePayload('${shellQuote(path)} ', bracketed: bracketed));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    _notify(paths.length == 1 ? 'Added 1 picture.' : 'Added ${paths.length} pictures.');
   }
 
   void _notify(String message) {
@@ -979,6 +1029,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
               onNewTab: showTabs ? null : _addTab,
               onCopy: _copyActive,
               onPaste: _pasteActive,
+              onPhoto: () => unawaited(_attachPhotos()),
               onScrollUp: () => _scrollActive(-4),
               onScrollDown: () => _scrollActive(4),
               onKey: (key, ctrl) => _sendKey(key, ctrl: ctrl),
@@ -1002,6 +1053,7 @@ class _TerminalKeyBar extends StatelessWidget {
     this.onNewTab,
     required this.onCopy,
     required this.onPaste,
+    required this.onPhoto,
     required this.onScrollUp,
     required this.onScrollDown,
     required this.onKey,
@@ -1014,6 +1066,7 @@ class _TerminalKeyBar extends StatelessWidget {
   final VoidCallback? onNewTab;
   final VoidCallback onCopy;
   final VoidCallback onPaste;
+  final VoidCallback onPhoto;
   final VoidCallback onScrollUp;
   final VoidCallback onScrollDown;
   final void Function(TerminalKey key, bool ctrl) onKey;
@@ -1045,6 +1098,7 @@ class _TerminalKeyBar extends StatelessWidget {
           ],
           _KeyChip(label: 'Copy', icon: Icons.copy_rounded, light: light, onTap: onCopy),
           _KeyChip(label: 'Paste', icon: Icons.content_paste_rounded, light: light, onTap: onPaste),
+          _KeyChip(label: 'Photo', icon: Icons.photo_outlined, light: light, onTap: onPhoto),
           _KeyDivider(light: light),
           _KeyChip(label: 'Esc', light: light, onTap: () => onKey(TerminalKey.escape, false)),
           _KeyChip(label: 'Tab', light: light, onTap: () => onKey(TerminalKey.tab, false)),
