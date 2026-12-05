@@ -143,6 +143,24 @@ await test("after edits on a multi-ask request the agent is asked to prove each 
   assert.equal(synthetic.length, 1)
 })
 
+await test("OpenCode 1.x: default.server() gives the same routing and the self-check", async () => {
+  assert.equal(typeof plugin.server, "function", "1.19 needs default.server()")
+  const prompts = []
+  const v1 = await plugin.server({ directory: project, worktree: project,
+    client: { session: { prompt: async (x) => { prompts.push(x); return {} } } } })
+  const sid = "v1"
+  await v1["chat.message"]({ sessionID: sid }, { message: {}, parts: [{ type: "text", text: LONG }] })
+  const out = { system: [] }
+  await v1["experimental.chat.system.transform"]({ sessionID: sid }, out)
+  assert.match(out.system.join("\n"), /complex request/)
+  await v1["tool.execute.after"]({ tool: "edit", sessionID: sid, callID: "c1" }, { output: "ok" })
+  await v1.event({ event: { type: "session.idle", properties: { sessionID: sid } } })
+  await v1.event({ event: { type: "session.idle", properties: { sessionID: sid } } })
+  assert.equal(prompts.length, 1)
+  assert.equal(prompts[0].path.id, sid)
+  assert.match(prompts[0].body.parts[0].text, /Misty self-check/)
+})
+
 await test("plugin puts project notes and the open task into each request", async () => {
   fs.mkdirSync(path.join(project, ".misty"), { recursive: true })
   fs.writeFileSync(path.join(project, ".misty", "notes.md"), "## Commands that work\n- 2026-11-30: build with make fast\n")

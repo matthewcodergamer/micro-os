@@ -393,8 +393,113 @@ function show(files, source) {
   })
 }
 
+
+/**
+ * OpenCode 1.x (the release the official installer gives today) loads
+ * `default.server(input)` and uses these hooks; OpenCode 2.x uses
+ * `default.setup(ctx)` below. Both run the same features.
+ */
+async function server(input) {
+  const directory = input?.directory || process.cwd()
+  const root = input?.worktree && input.worktree !== "/" ? input.worktree : directory
+  const shown = new Set()
+  const texts = new Map() // messageID -> latest text of an assistant message
+  const roles = new Map() // messageID -> role
+  const sessionOf = new Map() // messageID -> sessionID
+  const routes = new Map() // sessionID -> routing note for its latest request
+  const requests = new Map() // sessionID -> { asks, complex, edited, checked }
+  return {
+    "experimental.chat.system.transform": async (call, output) => {
+      try {
+        if (!call?.sessionID || !Array.isArray(output?.system)) return
+        mkdirSync(GLOBAL_DIR, { recursive: true })
+        writeFileSync(join(GLOBAL_DIR, "last-project"), root)
+        const block = memoryBlock(root)
+        if (block) output.system.push(block)
+        const note = routes.get(call.sessionID)
+        if (note) output.system.push(note)
+      } catch {
+        // Memory is a bonus; never block a request.
+      }
+    },
+    "chat.message": async (call, output) => {
+      try {
+        const parts = output?.parts ?? []
+        const text = parts
+          .filter((part) => part?.type === "text" && !part.synthetic && typeof part.text === "string")
+          .map((part) => part.text)
+          .join("\n")
+        if (text.startsWith("[Misty self-check]")) return
+        const images = parts.filter((part) => part?.type === "file" && /^image\//.test(String(part.mime || ""))).length
+        if (call?.sessionID && (text.trim() || images)) {
+          routes.set(call.sessionID, routeNote(text, images))
+          const c = classify(text, images)
+          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+        }
+        if (text.trim()) logHistory(root, "user", text)
+      } catch {}
+    },
+    event: async ({ event }) => {
+      try {
+        const props = event?.properties ?? {}
+        if (event?.type === "message.updated" && props.info?.id) {
+          roles.set(props.info.id, props.info.role)
+          sessionOf.set(props.info.id, props.info.sessionID)
+        } else if (event?.type === "message.part.updated" && props.part?.type === "text" && props.part.messageID) {
+          texts.set(props.part.messageID, props.part.text ?? "")
+          if (props.part.sessionID) sessionOf.set(props.part.messageID, props.part.sessionID)
+        } else if (event?.type === "session.idle" && props.sessionID) {
+          let last = ""
+          for (const [id, text] of texts) {
+            if (sessionOf.get(id) === props.sessionID && roles.get(id) !== "user" && text.trim()) last = text
+          }
+          for (const [id] of texts) if (sessionOf.get(id) === props.sessionID) texts.delete(id)
+          if (last) logHistory(root, "agent", last)
+          // Self-check, once per request (see selfCheckPrompt).
+          const request = requests.get(props.sessionID)
+          if (request && !request.checked && request.edited && (request.complex || request.asks >= 2) && input?.client?.session?.prompt) {
+            request.checked = true
+            input.client.session
+              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text: selfCheckPrompt(request.asks) }] } })
+              .catch(() => {})
+          }
+        }
+      } catch {}
+    },
+    "tool.execute.after": async (call, result) => {
+      try {
+        const name = String(call?.tool ?? "")
+        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
+          const request = requests.get(call?.sessionID)
+          if (request) request.edited = true
+        }
+      } catch {}
+      try {
+        if (!/screenshot/i.test(String(call?.tool ?? ""))) return
+        const { text, images } = resultParts(result)
+        let files = screenshotFiles(text, directory)
+        if (files.length === 0) files = writeImages(images, call?.callID)
+        files = files.filter((file) => !shown.has(file))
+        if (files.length === 0) return
+        for (const file of files) shown.add(file)
+        await show(files, "playwright")
+      } catch {
+        // Showing a screenshot must never break the tool call.
+      }
+    },
+    "experimental.session.compacting": async (_session, output) => {
+      try {
+        if (Array.isArray(output?.context)) output.context.push(COMPACTION_NOTE)
+      } catch {
+        // Keep the default compaction if anything goes wrong.
+      }
+    },
+  }
+}
+
 export default {
   id: "misty.smart-mode",
+  server,
   async setup(ctx) {
     const directory = ctx?.location?.directory || process.cwd()
     const root = ctx?.location?.worktree && ctx.location.worktree !== "/" ? ctx.location.worktree : directory
