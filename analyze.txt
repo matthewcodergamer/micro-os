@@ -1,0 +1,8 @@
+Analyzing micro-os...                                           
+
+warning • A value for optional parameter 'onLongPress' isn't ever given. Try removing the unused parameter • lib/ui/control_center.dart:719:10 • unused_element_parameter
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/ui/desktop_screen.dart:316:31 • use_build_context_synchronously
+warning • The member 'debugShow' can only be used within 'package:micro_os/services/misty_show.dart' or a test • test_screens/screens_test.dart:118:13 • invalid_use_of_visible_for_testing_member
+warning • The member 'debugShow' can only be used within 'package:micro_os/services/misty_show.dart' or a test • test_screens/screens_test.dart:129:13 • invalid_use_of_visible_for_testing_member
+
+4 issues found. (ran in 8.4s)

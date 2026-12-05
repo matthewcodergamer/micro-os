@@ -1,0 +1,7 @@
+source_sha=92d4a168ed64d2afd544f53cb27982cb710e9b6f
+source_ref=claude/misty-intel-3
+analyze=success
+unit_tests=success
+screenshots=success
+smart_mode=success
+run=https://github.com/matthewcodergamer/micro-os/actions/runs/47575579296

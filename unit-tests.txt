@@ -1,0 +1,104 @@
+No Visual Studio installation found with the requested Microsoft.VisualStudio.Component.VC.Tools.x86.x64 component.
+
+00:00 +0: loading /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart
+00:00 +0: /home/runner/work/micro-os/micro-os/test/desktop_input_test.dart: DesktopPointerMode defaults to trackpad for unknown or missing values
+00:00 +1: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: an Open-Meteo forecast parses into now, 24 hours and 7 days
+00:00 +2: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: an Open-Meteo forecast parses into now, 24 hours and 7 days
+00:00 +3: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: an Open-Meteo forecast parses into now, 24 hours and 7 days
+00:00 +4: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: an Open-Meteo forecast parses into now, 24 hours and 7 days
+00:00 +5: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: forecast requests ask for the chosen unit
+00:00 +6: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: currency conversion goes through the base currency
+00:00 +7: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: converted amounts are formatted for reading
+00:00 +8: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: parses a misty-show request
+00:00 +9: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: ignores files that are not requests
+00:00 +10: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: ignores relative paths
+00:00 +11: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: labels say where the pictures came from
+00:00 +12: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: dart:io File and Directory work on the browser file system
+00:00 +13: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: files over the browser limit are refused instead of crashing the tab
+00:00 +14: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: saved entries restore the same tree, and changes are reported
+00:00 +15: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: the browser shell runs file commands on the same files
+00:00 +16: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: typing past the edge of a narrow terminal echoes each key once
+00:00 +17: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: shell words honour quotes
+00:00 +18: /home/runner/work/micro-os/micro-os/test/web_edition_test.dart: the browser runtime seeds a home, lists it for Finder and runs the Trash in Dart
+00:01 +19: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:01 +20: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:01 +21: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:01 +22: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password field is shown right away, like macOS
+00:01 +23: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a tap clicks under the cursor, not under the finger
+00:01 +24: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:01 +25: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:01 +26: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:01 +27: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:01 +28: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:02 +29: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:02 +30: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:02 +31: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:02 +32: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:02 +33: /home/runner/work/micro-os/micro-os/test/terminal_wheel_test.dart: wheelReport uses the standard SGR wheel codes TUIs expect
+00:02 +34: /home/runner/work/micro-os/micro-os/test/terminal_wheel_test.dart: wheelReport uses 64/65 in the legacy encodings too
+00:02 +35: /home/runner/work/micro-os/micro-os/test/terminal_wheel_test.dart: wheelReport reports the viewport cell under the finger
+00:02 +36: /home/runner/work/micro-os/micro-os/test/calculator_engine_test.dart: basic arithmetic
+00:02 +37: /home/runner/work/micro-os/micro-os/test/calculator_engine_test.dart: operators chain left to right and = repeats
+00:02 +38: /home/runner/work/micro-os/micro-os/test/calculator_engine_test.dart: decimals, percent, sign and clear
+00:02 +39: /home/runner/work/micro-os/micro-os/test/calculator_engine_test.dart: division by zero shows an error and recovers
+00:02 +40: /home/runner/work/micro-os/micro-os/test/rootfs_extractor_test.dart: unpacks every part in parallel from byte ranges of one file
+00:02 +41: /home/runner/work/micro-os/micro-os/test/rootfs_extractor_test.dart: unpacks every part in parallel from byte ranges of one file
+00:02 +42: /home/runner/work/micro-os/micro-os/test/rootfs_extractor_test.dart: unpacks every part in parallel from byte ranges of one file
+00:03 +43: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: BrowserNavigation.normalizeAddress adds HTTPS to a bare host
+00:03 +44: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: BrowserNavigation.normalizeAddress preserves an explicit HTTP URL
+00:03 +45: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: BrowserNavigation.normalizeAddress allows the browser about page
+00:03 +46: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: BrowserNavigation.normalizeAddress rejects script and local-file schemes
+00:03 +47: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: BrowserNavigation.normalizeAddress rejects embedded credentials
+00:03 +48: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: shell quoting protects metacharacters and apostrophes
+00:03 +49: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: maps native tabs and navigation to Chromium shortcuts
+00:03 +50: /home/runner/work/micro-os/micro-os/test/browser_navigation_test.dart: allows only explicit browser-window actions
+00:03 +51: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry a window opened before the screen is measured is never zero-sized
+00:03 +52: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry a compact screen pins the window to the usable area
+00:03 +53: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry rotation clamps a floating window back inside the usable area
+00:03 +54: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager focusing the front window does not rebuild the desktop
+00:03 +55: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager going home steps every window aside but keeps it running
+00:03 +56: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager new windows cascade instead of stacking exactly on top
+00:03 +57: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager snapping tiles a window to half the screen and dragging restores it
+00:03 +58: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager a minimized window keeps its place in the window list
+00:03 +59: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers the Valley photo is the default wallpaper
+00:03 +60: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers every wallpaper has a blurred glass copy and a unique id
+00:03 +61: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers an unknown wallpaper id falls back to the default
+00:03 +62: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: every Smart Mode file exists and its folder is bundled
+00:03 +63: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: every shipped skill, agent and command is installed
+00:03 +64: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: install writes the pack, replaces the old MCP server and keeps user rules
+00:04 +65: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +66: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +67: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +68: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +69: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +70: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +71: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +72: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:04 +73: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +74: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +75: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +76: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +77: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +78: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:04 +79: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: DesktopState presentation switching modes full-screens and restores windows losslessly
+00:04 +80: loading /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart
+00:05 +80: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseMeminfo reads total, available and swap in KiB
+00:05 +81: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseMeminfo derives used memory and a bounded fraction
+00:05 +82: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseMeminfo empty input is reported as unreadable instead of zero-used
+00:05 +83: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseProcStat sums every jiffy field and counts iowait as idle
+00:05 +84: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseProcStat returns null when the cpu line is missing
+00:05 +85: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parsePressureSomeAvg10 reads the some avg10 value
+00:05 +86: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parsePressureSomeAvg10 returns null for unparsable content
+00:05 +87: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: zramCompressionRatio is orig/compr for real counters
+00:05 +88: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: zramCompressionRatio is null when a counter is missing or zero
+00:05 +89: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseZramMmStat reads the first three mm_stat counters
+00:05 +90: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseZramMmStat returns null when the counters are missing or not numbers
+00:05 +91: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: percentile interpolates between samples
+00:05 +92: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: pressureBand maps PSI averages to bands
+00:05 +93: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: describeBottleneck flags memory pressure before anything else
+00:05 +94: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: describeBottleneck flags frame pacing when CPU and memory are healthy
+00:05 +95: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: describeBottleneck reports a clean bill of health
+00:05 +96: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: pasted picture names are timestamped and shell friendly
+00:05 +97: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: uniqueGuestPath keeps the first free name
+00:05 +98: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: uniqueGuestPath falls back to the guest path without a host
+00:05 +99: All tests passed!

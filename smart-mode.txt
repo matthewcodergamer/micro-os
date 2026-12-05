@@ -1,0 +1,44 @@
+wrote 20 tasks to /home/runner/work/micro-os/micro-os/tool/evals/tasks
+ok   algo-merge-intervals
+ok   bug-in-another-file
+ok   debug-async-save
+ok   debug-cache-stampede
+ok   debug-from-stacktrace
+ok   debug-pagination
+ok   debug-shared-tags
+ok   feature-cli-json
+ok   feature-undo-stack
+ok   instructions-release
+ok   multi-ask-inventory
+ok   parse-csv-quotes
+ok   parse-duration
+ok   perf-dedupe
+ok   refactor-discounts
+ok   refactor-split-module
+ok   regression-guard
+ok   security-path-traversal
+ok   spec-slugify
+ok   ui-pricing-card
+20/20 tasks valid
+suite.json is up to date
+ok   plugin routes a slow, broken app to performance + debugging
+ok   plugin routes attached reference images to misty-reference-match
+ok   plugin routes reading text from a picture to misty-ocr
+ok   plugin suggests nothing for small talk and caps suggestions at five
+ok   one weak word does not drag a skill in
+ok   skills bring the skills they depend on, and the right reviewers
+ok   a complex request gets the work protocol, misty-think and a reviewer
+ok   after edits on a multi-ask request the agent is asked to prove each ask, once
+ok   OpenCode 1.x: default.server() gives the same routing and the self-check
+ok   plugin puts project notes and the open task into each request
+ok   misty MCP server lists its five tools
+ok   remember then recall finds the saved bug cause
+ok   task tool keeps a plan on disk
+ok   map finds where a function is defined
+ok   misty-eval run scores tasks with the hidden checks in both modes
+ok   plain mode hides Smart Mode; smart mode loads it; prompts arrive intact
+ok   a later run that breaks a passing task is reported as a regression
+ok   hidden checks are not readable as plain text in the shipped suite
+ok   misty-eval new scaffolds a task that list shows
+ok   export writes passing sessions as JSONL
+all passed
