@@ -1,0 +1,71 @@
+Misty Eval Lab · 20 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-05T22-01-17-710.json
+[1/40] algo-merge-intervals       smart … PASS    93.9s    16k tok  4 tools
+[2/40] algo-merge-intervals       plain … PASS    11.5s   7.5k tok  3 tools
+[3/40] bug-in-another-file        smart … PASS     8.3s    16k tok  6 tools
+[4/40] bug-in-another-file        plain … PASS      12s   8.6k tok  4 tools
+[5/40] debug-async-save           smart … PASS    15.2s    17k tok  7 tools
+[6/40] debug-async-save           plain … PASS    13.5s   7.7k tok  5 tools
+[7/40] debug-cache-stampede       smart … PASS    33.2s    19k tok  8 tools
+[8/40] debug-cache-stampede       plain … PASS    16.4s   8.7k tok  6 tools
+[9/40] debug-from-stacktrace      smart … PASS    18.7s    18k tok  8 tools
+[10/40] debug-from-stacktrace      plain … PASS    14.4s   7.7k tok  4 tools
+[11/40] debug-pagination           smart … PASS    14.8s    16k tok  5 tools
+[12/40] debug-pagination           plain … PASS    13.1s   7.7k tok  5 tools
+[13/40] debug-shared-tags          smart … PASS    13.4s    16k tok  5 tools
+[14/40] debug-shared-tags          plain … PASS       9s   7.0k tok  3 tools
+[15/40] feature-cli-json           smart … FAIL     8.6s    15k tok  4 tools
+[16/40] feature-cli-json           plain … FAIL    14.7s   7.8k tok  4 tools
+[17/40] feature-undo-stack         smart … PASS   600.1s    42k tok  25 tools  (timed out)
+[18/40] feature-undo-stack         plain … PASS    48.3s    14k tok  6 tools
+[19/40] instructions-release       smart … PASS    15.3s    18k tok  12 tools
+[20/40] instructions-release       plain … PASS    19.4s   8.8k tok  7 tools
+[21/40] multi-ask-inventory        smart … PASS      73s    34k tok  23 tools
+[22/40] multi-ask-inventory        plain … FAIL    13.4s   8.9k tok  9 tools
+[23/40] parse-csv-quotes           smart … PASS      16s    17k tok  6 tools
+[24/40] parse-csv-quotes           plain … PASS    19.4s   8.6k tok  6 tools
+[25/40] parse-duration             smart … PASS    24.6s    16k tok  5 tools
+[26/40] parse-duration             plain … PASS      22s   9.2k tok  5 tools
+[27/40] perf-dedupe                smart … PASS    15.9s    17k tok  7 tools
+[28/40] perf-dedupe                plain … PASS    11.4s   7.3k tok  5 tools
+[29/40] refactor-discounts         smart … PASS    16.9s    18k tok  8 tools
+[30/40] refactor-discounts         plain … PASS    11.9s   7.9k tok  3 tools
+[31/40] refactor-split-module      smart … PASS    10.1s    16k tok  8 tools
+[32/40] refactor-split-module      plain … PASS    14.3s   8.8k tok  8 tools
+[33/40] regression-guard           smart … PASS      12s    16k tok  8 tools
+[34/40] regression-guard           plain … PASS    16.6s   8.7k tok  5 tools
+[35/40] security-path-traversal    smart … PASS    67.4s    25k tok  7 tools
+[36/40] security-path-traversal    plain … FAIL    93.9s    13k tok  11 tools
+[37/40] spec-slugify               smart … FAIL     600s    15k tok  2 tools  (timed out)
+[38/40] spec-slugify               plain … FAIL   600.4s      0 tok  0 tools  (timed out)
+[39/40] ui-pricing-card            smart … FAIL   600.1s      0 tok  0 tools  (timed out)
+[40/40] ui-pricing-card            plain … FAIL   600.3s      0 tok  0 tools  (timed out)
+
+Run 2026-12-05T22-01-17-710 · model opencode/deepseek-v4.1-flash-free · OpenCode 1.19.6
+
+mode       passed   rate     time   tokens     cost  tools
+smart       17/20    85%    2258s     369k   $0.000    158
+plain       15/20    75%    1576s     158k   $0.000     99
+
+Smart Mode vs plain: +10 points, 233% of the tokens
+
+task                        category      smart   plain   
+algo-merge-intervals        algorithms    pass    pass    
+bug-in-another-file         debugging     pass    pass    
+debug-async-save            debugging     pass    pass    
+debug-cache-stampede        debugging     pass    pass    
+debug-from-stacktrace       debugging     pass    pass    
+debug-pagination            debugging     pass    pass    
+debug-shared-tags           debugging     pass    pass    
+feature-cli-json            feature       FAIL    FAIL    
+feature-undo-stack          feature       pass    pass    
+instructions-release        instructions  pass    pass    
+multi-ask-inventory         multi-step    pass    FAIL    
+parse-csv-quotes            parsing       pass    pass    
+parse-duration              parsing       pass    pass    
+perf-dedupe                 performance   pass    pass    
+refactor-discounts          refactor      pass    pass    
+refactor-split-module       refactor      pass    pass    
+regression-guard            regression    pass    pass    
+security-path-traversal     security      pass    FAIL    
+spec-slugify                instructions  timeout timeout 
+ui-pricing-card             ui            timeout timeout 
