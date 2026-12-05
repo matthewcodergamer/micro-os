@@ -44,9 +44,13 @@ fs.mkdirSync(path.join(project, ".git"), { recursive: true })
 const plugin = (await import(path.join(PACK, "plugins", "misty-smart-mode.js"))).default
 assert.equal(plugin.id, "misty.smart-mode")
 const hooks = { session: {}, tool: {} }
+const synthetic = []
 await plugin.setup({
   location: { directory: project, worktree: project },
-  session: { hook: async (name, callback) => { hooks.session[name] = callback } },
+  session: {
+    hook: async (name, callback) => { hooks.session[name] = callback },
+    synthetic: async (message) => { synthetic.push(message) },
+  },
   tool: { hook: async (name, callback) => { hooks.tool[name] = callback } },
   event: { subscribe: async function* () {} },
 })
@@ -77,10 +81,66 @@ await test("plugin routes reading text from a picture to misty-ocr", async () =>
   assert.match(note, /misty-ocr/)
 })
 
-await test("plugin suggests nothing for small talk and caps suggestions at four", async () => {
+await test("plugin suggests nothing for small talk and caps suggestions at five", async () => {
   assert.equal(await noteFor("c", "hello there"), "")
   const busy = await noteFor("d", "the slow login page crashes, the flutter widget test fails, research the best library and refactor the architecture")
-  assert.ok((busy.match(/^- misty-/gm) || []).length <= 4, busy)
+  const skills = (busy.split("When the work is done")[0].match(/^- misty-/gm) || []).length
+  assert.ok(skills <= 5, busy)
+})
+
+await test("one weak word does not drag a skill in", async () => {
+  const note = await noteFor("w", "what is the current date")
+  assert.doesNotMatch(note, /misty-research/)
+  assert.doesNotMatch(note, /misty-ui-polish/)
+})
+
+await test("skills bring the skills they depend on, and the right reviewers", async () => {
+  const note = await noteFor("dep", "Make the settings page look like this reference", [{ mime: "image/png", uri: "file:///tmp/r.png" }])
+  assert.match(note, /misty-reference-match/)
+  assert.match(note, /misty-screenshots: needed by/)
+  assert.match(note, /misty-visual-qa/)
+  const sec = await noteFor("sec", "audit the login for a path traversal vulnerability")
+  assert.match(sec, /misty-security/)
+  assert.match(sec, /misty-auditor/)
+})
+
+const LONG = [
+  "Add a dark mode toggle to settings and persist it.",
+  "Then fix the crash when the notes list is empty.",
+  "Also make the search faster, it lags on big folders.",
+  "Write tests for the new toggle and update the README.",
+  "Finally rename the Files app to Finder everywhere.",
+].join(" ")
+
+await test("a complex request gets the work protocol, misty-think and a reviewer", async () => {
+  const note = await noteFor("cx", LONG)
+  assert.match(note, /This is a complex request/)
+  assert.match(note, /misty-think/)
+  assert.match(note, /misty-reviewer/)
+  const simple = await noteFor("sx", "fix the typo in the README title")
+  assert.doesNotMatch(simple, /complex request/)
+})
+
+await test("after edits on a multi-ask request the agent is asked to prove each ask, once", async () => {
+  synthetic.length = 0
+  await noteFor("loop", LONG)
+  await hooks.session["experimental.idle"]({ sessionID: "loop", background: [] })
+  assert.equal(synthetic.length, 0, "no self-check without edits")
+  await hooks.tool["execute.after"]({ tool: "edit", sessionID: "loop", status: "completed", result: { output: "ok" } })
+  await hooks.session["experimental.idle"]({ sessionID: "loop", background: [] })
+  assert.equal(synthetic.length, 1)
+  assert.match(synthetic[0].text, /Misty self-check/)
+  await hooks.session["experimental.idle"]({ sessionID: "loop", background: [] })
+  assert.equal(synthetic.length, 1, "bounded to one extra turn")
+  // The synthetic message itself must not start a new request.
+  await hooks.session.prompt({ sessionID: "loop", prompt: { text: synthetic[0].text, files: [] } })
+  await hooks.session["experimental.idle"]({ sessionID: "loop", background: [] })
+  assert.equal(synthetic.length, 1)
+  // A simple one-ask request is left alone.
+  await noteFor("one", "fix the typo in the README title")
+  await hooks.tool["execute.after"]({ tool: "edit", sessionID: "one", status: "completed", result: {} })
+  await hooks.session["experimental.idle"]({ sessionID: "one", background: [] })
+  assert.equal(synthetic.length, 1)
 })
 
 await test("plugin puts project notes and the open task into each request", async () => {

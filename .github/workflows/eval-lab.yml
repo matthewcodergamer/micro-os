@@ -31,8 +31,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: eval-lab-${{ github.ref }}
-  cancel-in-progress: true
+  group: eval-lab-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   eval:

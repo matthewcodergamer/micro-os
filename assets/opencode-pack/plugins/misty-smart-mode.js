@@ -8,9 +8,11 @@
 //    Terminal straight away, through the misty-show command.
 // 3. Context compaction keeps the user's asks, decisions and open todos, so a
 //    long session does not forget what it was doing.
-// 4. Skill routing: each request names the few Misty skills that fit it, so
-//    the agent loads the specialised method (performance, security, matching
-//    a reference image...) instead of guessing or loading everything.
+// 4. Skill routing: each request is scored against every skill's signals;
+//    the few that fit (and the skills they depend on) are named, with the
+//    reviewer subagents to use, and complex requests get a work protocol.
+// 5. Self-check: when the agent stops after changing files on a request with
+//    several asks, it is asked once to prove each ask before it hands back.
 //
 // Installed by Misty OS Settings > Smart Mode and removed when it is turned
 // off. It only uses Node built-ins, and every hook swallows its own errors so
@@ -124,25 +126,93 @@ function logHistory(root, who, text) {
 
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(HOME, ".config"), "opencode")
 
-// [skill, why, pattern]. Specialised skills come first: they help most, and
-// only the first few matches are suggested.
-const ROUTES = [
-  ["misty-reference-match", "the user gave a reference to match", /\b(reference|mock-?up|looks? (exactly )?like (this|the|that)|match (this|the|that|my)|same as (this|the) (screenshot|image|design)|pixel[- ]perfect|from (this|the) (screenshot|image|design))\b/],
-  ["misty-ocr", "text to read from a picture", /\b(ocr|extract (the )?text|read (the )?text|text (from|in|on) (this|the|that|an?) (image|screenshot|photo|picture|shot)|what does (this|the) (image|screenshot|photo|picture) say|copy (the )?text (from|out of))\b/],
-  ["misty-performance", "speed or memory", /\b(slow|slower|faster|speed( up)?|lag(gy|s)?|perf(ormance)?|optimi[sz]e|fps|jank|stutter|freez|memory (leak|use)|ram|startup time|takes? (too )?long|instant(ly)?|lightning)\b/],
-  ["misty-security", "security-sensitive work", /\b(secur(e|ity)|vulnerab|exploit|cve|secret|password|credential|api key|token|auth(entication|orization)?|login|inject(ion)?|xss|csrf|sanitiz|escap(e|ing) input|path traversal|permission|encrypt)\b/],
-  ["misty-flutter", "Flutter/Dart code", /\b(flutter|dart|widget|pubspec|riverpod|bloc|cupertino|material ?3?)\b/],
-  ["misty-architecture", "a design or structural decision", /\b(architect(ure)?|system design|design (the|a|an) (system|api|schema|database)|restructur|re-?architect|modulari[sz]|monorepo|layering|boundar(y|ies)|data model|schema design)\b/],
-  ["misty-experiment", "several options to try and measure", /\b(experiment|prototype|spike|try (out )?(a few|several|different)|which (one )?is (faster|better)|benchmark|a\/b|compare (approaches|options|libraries))\b/],
-  ["misty-eval", "measuring the agent itself", /\b(misty-eval|eval(uation)?s?|agent (benchmark|score)|smarter|regression suite|test collection)\b/],
-  ["misty-debugging", "something is broken", /\b(bug|error|crash(es|ed|ing)?|broken|fails?|failing|failure|exception|traceback|stack ?trace|not working|doesn'?t work|won'?t (start|open|run|build)|wrong|white (box|screen)|stuck|hang(s|ing)?)\b/],
-  ["misty-ui-polish", "visual/UI work", /\b(ui|ux|design|layout|css|style|styling|theme|animation|animate|button|screen|page|ugly|beautiful|polish|macos|ios|windows 11|figma|dark mode|light mode|icon)\b/],
-  ["misty-tdd", "tests", /\b(tests?|testing|coverage|regression|tdd|unit test|integration test)\b/],
-  ["misty-big-changes", "a large change", /\b(refactor|migrat(e|ion)|rewrite|rename across|upgrade (to|the)|port (it|this|to))\b/],
-  ["misty-research", "facts to look up", /\b(research|look up|which (library|tool|framework|package)|best (way|library|tool|practice)|latest|current version|documentation|docs for|release notes|is there a)\b/],
-  ["misty-git-github", "GitHub or CI", /\b(github|pull request|\bpr\b|ci|actions|workflow|merge|commit|push|branch|release|apk build)\b/],
+// Each skill has weighted signals: a strong signal alone selects it, weak
+// ones only together. Scores, not first-match, so "the login page is slow"
+// picks performance over UI, and one stray word does not drag a skill in.
+// [skill, why, [[pattern, weight], ...]]
+const SIGNALS = [
+  ["misty-reference-match", "the user gave a reference to match", [
+    [/\b(reference|mock-?ups?|pixel[- ]perfect)\b/, 3],
+    [/\b(looks? (exactly )?like|match(es|ing)?|same as|copy) (this|the|that|my|these|those)\b/, 3],
+    [/\b(screenshot|image|picture|photo|design) (attached|below|above)\b/, 2],
+  ]],
+  ["misty-ocr", "text to read from a picture", [
+    [/\b(ocr|extract (the )?text|read (the )?text|copy (the )?text (from|out of))\b/, 3],
+    [/\btext (from|in|on) (this|the|that|an?) (image|screenshot|photo|picture)\b/, 3],
+  ]],
+  ["misty-performance", "speed or memory", [
+    [/\b(slow(er|ly)?|laggy|lag|jank|stutter(s|ing)?|freez(e|es|ing)|memory leak|out of memory|oom)\b/, 3],
+    [/\b(perf(ormance)?|optimi[sz]e|faster|speed( it)? up|fps|startup time|takes? (too )?long|instant(ly)?)\b/, 2],
+    [/\b(ram|cpu|battery|profil(e|ing)|benchmark)\b/, 1],
+  ]],
+  ["misty-security", "security-sensitive work", [
+    [/\b(vulnerab\w*|exploit|cve-\d+|xss|csrf|sql injection|path traversal|security (review|audit|hole|bug))\b/, 3],
+    [/\b(secure|secret|password|credential|api key|token|auth(entication|orization)?|login|permission|encrypt\w*|sanitiz\w*)\b/, 1],
+  ]],
+  ["misty-flutter", "Flutter/Dart code", [
+    [/\b(flutter|pubspec|riverpod|cupertino)\b/, 3],
+    [/\b(dart|widget|bloc|material ?3)\b/, 1],
+    [/\.dart\b/, 3],
+  ]],
+  ["misty-architecture", "a design or structural decision", [
+    [/\b(architect(ure)?|system design|re-?architect|restructur\w*|data model|schema design|monorepo)\b/, 3],
+    [/\b(design (the|a|an) (system|api|schema|database|backend)|boundar(y|ies)|modulari[sz]\w*|layer(ing|s))\b/, 2],
+  ]],
+  ["misty-experiment", "options to try and measure", [
+    [/\b(experiment|prototype|spike|a\/b test|which (one )?is (faster|better)|compare (approaches|options|libraries))\b/, 3],
+    [/\b(try (out )?(a few|several|different)|benchmark)\b/, 2],
+  ]],
+  ["misty-eval", "measuring the agent itself", [
+    [/\b(misty-eval|eval lab|evals?|agent (benchmark|score)|test collection)\b/, 3],
+  ]],
+  ["misty-debugging", "something is broken", [
+    [/\b(bug|crash(es|ed|ing)?|traceback|stack ?trace|exception|segfault|not working|doesn'?t work|won'?t (start|open|run|build|load)|broken|white (box|screen)|blank (screen|window)|stuck|hang(s|ing)?)\b/, 3],
+    [/\b(error|fails?|failing|failure|wrong|regression)\b/, 2],
+  ]],
+  ["misty-ui-polish", "visual/UI work", [
+    [/\b(ui|ux|layout|css|ugly|polish|redesign|dark mode|light mode|figma|animation|animate)\b/, 2],
+    [/\b(design|style|styling|theme|button|screen|page|icon|macos|ios|windows 11|look(s)? (bad|good|nice|better))\b/, 1],
+  ]],
+  ["misty-tdd", "tests", [
+    [/\b(write|add|fix) (a |the |some )?(unit |integration )?tests?\b/, 3],
+    [/\b(tests?|testing|coverage|tdd|regression test)\b/, 1],
+  ]],
+  ["misty-big-changes", "a large change", [
+    [/\b(refactor\w*|migrat(e|ion)|rewrite|port (it|this|the app) to|upgrade (to|the) \w+ \d)\b/, 3],
+    [/\b(across the (code|project|repo)|every (file|screen|app)|whole (app|project|codebase))\b/, 2],
+  ]],
+  ["misty-research", "facts to look up", [
+    [/\b(research|look (it )?up|latest version|release notes|documentation for|docs for)\b/, 3],
+    [/\b(which (library|tool|framework|package)|best (way|library|tool|practice)|latest|current(ly)?|is there a)\b/, 1],
+  ]],
+  ["misty-git-github", "GitHub or CI", [
+    [/\b(github|pull request|ci|actions|workflow run|merge|rebase|release)\b/, 2],
+    [/\b(commit|push|branch|\bpr\b|apk build)\b/, 1],
+  ]],
 ]
+const THRESHOLD = 3
+const MAX_SKILLS = 5
+
+// Skills that make another one work: loaded together, if installed.
+const DEPENDS = {
+  "misty-reference-match": ["misty-ui-polish", "misty-screenshots"],
+  "misty-ui-polish": ["misty-screenshots"],
+  "misty-debugging": ["misty-verify-loop"],
+  "misty-big-changes": ["misty-plan-first"],
+  "misty-performance": ["misty-verify-loop"],
+}
+
+// Who should review the work when it is done, by what it touched.
+const REVIEWERS = {
+  "misty-security": ["misty-auditor", "security review of the change"],
+  "misty-performance": ["misty-perf", "measure the change"],
+  "misty-ui-polish": ["misty-visual-qa", "compare screenshots with the request"],
+  "misty-reference-match": ["misty-visual-qa", "compare screenshots with the references"],
+  "misty-architecture": ["misty-architect", "review the design before building it"],
+}
+
 const PAST = /\b(last time|yesterday|earlier|before|previous(ly)?|we (did|discussed|decided|tried)|you (said|did|made|told)|like (we|you) did|again|remember)\b/
+const ACTION = /\b(add|make|fix|build|create|change|remove|delete|replace|implement|update|move|rename|support|show|hide|test|get rid of|redesign|improve|refactor|port|write|set up|configure|deploy|merge|publish)\b/
 
 const skillExists = new Map()
 function installed(skill) {
@@ -150,26 +220,116 @@ function installed(skill) {
   return skillExists.get(skill)
 }
 
+/** How many separate things a request asks for, roughly. */
+function countAsks(text) {
+  const pieces = text
+    .split(/\n+|(?<=[.?!])\s+|;\s+|\s+(?:and also|also|then|plus)\s+/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 8 && ACTION.test(p.toLowerCase()))
+  return pieces.length
+}
+
+/**
+ * Reads one request: the skills that fit (scored, with dependencies, only
+ * installed ones), the reviewers to use, and how complex it is.
+ */
+function classify(text, imageCount) {
+  const lower = text.toLowerCase()
+  const scores = new Map()
+  const why = new Map()
+  for (const [skill, reason, signals] of SIGNALS) {
+    let score = 0
+    for (const [pattern, weight] of signals) if (pattern.test(lower)) score += weight
+    if (score > 0) {
+      scores.set(skill, score)
+      why.set(skill, reason)
+    }
+  }
+  if (imageCount > 0) {
+    const ref = /\b(like|match|same|copy|reference|design|look|style|this|these)\b/.test(lower)
+    const ocr = /\b(text|say|says|read|ocr|error|message)\b/.test(lower)
+    if (ref) {
+      scores.set("misty-reference-match", (scores.get("misty-reference-match") ?? 0) + 3)
+      why.set("misty-reference-match", "images were attached as a reference")
+    }
+    if (ocr) {
+      scores.set("misty-ocr", (scores.get("misty-ocr") ?? 0) + 3)
+      why.set("misty-ocr", "text to read from the attached image")
+    }
+  }
+  const asks = countAsks(text)
+  const complexity = (text.length > 1200 ? 2 : text.length > 500 ? 1 : 0) + (asks >= 6 ? 2 : asks >= 3 ? 1 : 0) +
+    (scores.size >= 3 ? 1 : 0) + (imageCount > 0 ? 1 : 0)
+  const complex = complexity >= 2
+  if (complex) {
+    scores.set("misty-think", 99)
+    why.set("misty-think", `a long request with about ${asks} separate asks`)
+  }
+  const ranked = [...scores.entries()]
+    .filter(([skill, score]) => score >= THRESHOLD && installed(skill))
+    .sort((a, b) => b[1] - a[1])
+    .map(([skill]) => skill)
+  const picks = []
+  const add = (skill, reason) => {
+    if (picks.length < MAX_SKILLS && !picks.some((p) => p[0] === skill) && installed(skill)) picks.push([skill, reason])
+  }
+  for (const skill of ranked) {
+    add(skill, why.get(skill))
+    for (const dep of DEPENDS[skill] ?? []) add(dep, `needed by ${skill}`)
+  }
+  const reviewers = []
+  for (const [skill] of picks) {
+    const r = REVIEWERS[skill]
+    if (r && !reviewers.some((x) => x[0] === r[0])) reviewers.push(r)
+  }
+  if (complex && !reviewers.some((x) => x[0] === "misty-reviewer")) reviewers.push(["misty-reviewer", "fresh-eyes review of the diff"])
+  return { picks, reviewers, complex, asks, past: PAST.test(lower), imageCount }
+}
+
+const COMPLEX_PROTOCOL = [
+  "## This is a complex request: work like this",
+  "1. Before any edit, write every ask as a todo (the todowrite tool). Include implied asks. Save the plan with misty_task.",
+  "2. Read the code the asks touch first (rg, misty_map). Check unfamiliar APIs with context7 or webfetch instead of guessing.",
+  "3. Do the asks one at a time. After each, run the cheapest real check (test, build, run it, screenshot) and read the output before moving on. Mark the todo done only then.",
+  "4. If a check fails twice the same way, stop and change approach instead of retrying.",
+  "5. Before you report: re-read the user's message, confirm each ask against evidence, and have a reviewer subagent look at the diff.",
+  "Do not stop after a plan, and do not report an ask as done without proof.",
+].join("\n")
+
 /** The routing note for one user message, or "" when nothing stands out. */
 function routeNote(text, imageCount) {
-  const lower = text.toLowerCase()
-  const picks = []
-  const add = (skill, why) => {
-    if (picks.length < 4 && !picks.some((p) => p[0] === skill) && installed(skill)) picks.push([skill, why])
-  }
-  if (imageCount > 0 && /\b(like|match|same|copy|reference|design|look|style|this)\b/.test(lower)) add("misty-reference-match", "images were attached as a reference")
-  for (const [skill, why, pattern] of ROUTES) if (pattern.test(lower)) add(skill, why)
-  const asks = lower.split(/\n|(?<=[.?!])\s+/).filter((s) => s.trim().length > 12).length
-  if (text.length > 700 || asks >= 6) add("misty-think", "a long request with many asks")
+  const c = classify(text, imageCount)
   const lines = []
-  if (picks.length) {
+  if (c.picks.length) {
     lines.push("## Skills that fit this request")
     lines.push("Load these with the skill tool before you start (skip any that turn out not to fit; do not load unrelated skills):")
-    for (const [skill, why] of picks) lines.push(`- ${skill}: ${why}`)
+    for (const [skill, why] of c.picks) lines.push(`- ${skill}: ${why}`)
   }
-  if (imageCount > 0) lines.push(`The user attached ${imageCount} image${imageCount > 1 ? "s" : ""}: look at every one closely before deciding anything.`)
-  if (PAST.test(lower)) lines.push("The user refers to earlier work: search it with misty_recall before answering from guesswork.")
+  if (c.reviewers.length) {
+    lines.push("When the work is done, review it with these subagents (task tool):")
+    for (const [agent, why] of c.reviewers) lines.push(`- ${agent}: ${why}`)
+  }
+  if (c.complex) lines.push(COMPLEX_PROTOCOL)
+  if (c.imageCount > 0) lines.push(`The user attached ${c.imageCount} image${c.imageCount > 1 ? "s" : ""}: look at every one closely before deciding anything.`)
+  if (c.past) lines.push("The user refers to earlier work: search it with misty_recall before answering from guesswork.")
   return lines.join("\n")
+}
+
+// --------------------------------------------------------- self-check loop
+
+/**
+ * Asked once after the agent stops on a non-trivial request in which it
+ * changed files: weaker models often stop with asks half done or untested.
+ */
+function selfCheckPrompt(asks) {
+  return [
+    "[Misty self-check] Before you hand this back:",
+    `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
+    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example).",
+    "3. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
+    "4. Fix what is missing or wrong, then give a short final report: what changed, the proof, and anything you could not check.",
+    "If everything is already done and proven, just give the final report.",
+  ].join("\n")
 }
 
 /** Image files a screenshot tool reported, resolved against [directory]. */
@@ -243,6 +403,7 @@ export default {
     const roles = new Map() // messageID -> role
     const sessionOf = new Map() // messageID -> sessionID
     const routes = new Map() // sessionID -> routing note for its latest request
+    const requests = new Map() // sessionID -> { asks, complex, edited, checked }
 
     // Tells the misty MCP tools which project this session is in.
     try {
@@ -278,7 +439,12 @@ export default {
             /^image\//.test(String(file?.mime ?? file?.mediaType ?? "")) ||
             /^data:image\//.test(String(file?.uri ?? file?.url ?? "")),
         ).length
-        if (event?.sessionID && (text.trim() || images)) routes.set(event.sessionID, routeNote(text, images))
+        if (text.startsWith("[Misty self-check]")) return
+        if (event?.sessionID && (text.trim() || images)) {
+          routes.set(event.sessionID, routeNote(text, images))
+          const c = classify(text, images)
+          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+        }
         if (text.trim()) logHistory(root, "user", text)
       } catch {}
     })
@@ -310,7 +476,35 @@ export default {
       }
     })()
 
+    // Self-check: once per request, when the agent changed files on a
+    // request with several asks, it is asked to prove every ask before it
+    // stops. Bounded to one extra turn, so it can never loop.
+    try {
+      await ctx.session.hook("experimental.idle", async (event) => {
+        try {
+          const request = requests.get(event?.sessionID)
+          if (!request || request.checked || !request.edited) return
+          if (!request.complex && request.asks < 2) return
+          const own = (event?.background ?? []).some((work) => work?.sessionID === event.sessionID)
+          if (own) return
+          request.checked = true
+          await ctx.session.synthetic({ sessionID: event.sessionID, text: selfCheckPrompt(request.asks) })
+        } catch {
+          // Without the self-check the session simply ends as before.
+        }
+      })
+    } catch {
+      // Older OpenCode without the experimental idle hook.
+    }
+
     await ctx.tool.hook("execute.after", async (event) => {
+      try {
+        const name = String(event?.tool ?? "")
+        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
+          const request = requests.get(event?.sessionID)
+          if (request) request.edited = true
+        }
+      } catch {}
       try {
         if (!/screenshot/i.test(String(event?.tool ?? ""))) return
         if (event?.status && event.status !== "completed") return
