@@ -7,6 +7,7 @@ import '../core/shell_mode.dart';
 import '../services/desktop_audio.dart';
 import '../services/linux_runtime.dart';
 import '../services/settings_store.dart';
+import '../services/system_controls.dart';
 import '../services/system_stats.dart';
 import 'glass.dart';
 
@@ -119,17 +120,19 @@ class ControlCenterOverlay extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _CCToggleRow(
-                              icon: switch (stats.connection) {
-                                'mobile' => Icons.signal_cellular_alt_rounded,
-                                'ethernet' => Icons.settings_ethernet_rounded,
-                                'offline' => Icons.wifi_off_rounded,
-                                _ => Icons.wifi_rounded,
-                              },
-                              accent: Sequoia.blue,
-                              active: online,
-                              title: _networkTitle(stats.connection),
-                              subtitle: online ? 'Connected' : 'Not connected',
+                            _ConnectivityTiles(
+                              fallback: _CCToggleRow(
+                                icon: switch (stats.connection) {
+                                  'mobile' => Icons.signal_cellular_alt_rounded,
+                                  'ethernet' => Icons.settings_ethernet_rounded,
+                                  'offline' => Icons.wifi_off_rounded,
+                                  _ => Icons.wifi_rounded,
+                                },
+                                accent: Sequoia.blue,
+                                active: online,
+                                title: _networkTitle(stats.connection),
+                                subtitle: online ? 'Connected' : 'Not connected',
+                              ),
                             ),
                             const SizedBox(height: 8),
                             _CCToggleRow(
@@ -210,6 +213,7 @@ class ControlCenterOverlay extends StatelessWidget {
                 const SizedBox(height: 10),
                 _experienceRow(settings!),
               ],
+              const _DisplayCard(),
               const SizedBox(height: 10),
               const _SoundCard(),
               const SizedBox(height: 10),
@@ -357,6 +361,181 @@ class ControlCenterOverlay extends StatelessWidget {
   }
 }
 
+/// Wi-Fi, Bluetooth and VPN as real switches (see [SystemControls]). Where
+/// the phone does not let Misty read them (the browser edition), the plain
+/// connection status in [fallback] is shown instead.
+class _ConnectivityTiles extends StatefulWidget {
+  const _ConnectivityTiles({required this.fallback});
+
+  final Widget fallback;
+
+  @override
+  State<_ConnectivityTiles> createState() => _ConnectivityTilesState();
+}
+
+class _ConnectivityTilesState extends State<_ConnectivityTiles> {
+  @override
+  void initState() {
+    super.initState();
+    systemControls.watch();
+  }
+
+  @override
+  void dispose() {
+    systemControls.unwatch();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: systemControls,
+      builder: (context, _) {
+        final c = systemControls;
+        if (!c.available) return widget.fallback;
+        final bt = c.bluetoothEnabled;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _CCToggleRow(
+              icon: c.wifiEnabled ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+              accent: Sequoia.blue,
+              active: c.wifiEnabled,
+              title: 'Wi-Fi',
+              subtitle: c.onWifi
+                  ? 'Connected'
+                  : (c.wifiEnabled ? (c.onCellular ? 'On · using mobile data' : 'On · not connected') : 'Off'),
+              onTap: () => c.setWifi(!c.wifiEnabled),
+              onLongPress: () => c.openPanel('wifi'),
+            ),
+            const SizedBox(height: 8),
+            _CCToggleRow(
+              icon: bt == true ? Icons.bluetooth_rounded : Icons.bluetooth_disabled_rounded,
+              accent: Sequoia.blue,
+              active: bt == true,
+              title: 'Bluetooth',
+              subtitle: !c.bluetoothAvailable
+                  ? 'Not available'
+                  : bt == null
+                      ? 'Tap to open settings'
+                      : bt
+                          ? (c.bluetoothPaired.isEmpty ? 'On' : 'On · ${c.bluetoothPaired.length} paired')
+                          : 'Off',
+              onTap: !c.bluetoothAvailable
+                  ? null
+                  : (bt == null ? () => c.openPanel('bluetooth') : () => c.setBluetooth(!bt)),
+              onLongPress: () => c.openPanel('bluetooth'),
+            ),
+            const SizedBox(height: 8),
+            _CCToggleRow(
+              icon: Icons.vpn_lock_rounded,
+              accent: Sequoia.blue,
+              active: c.vpnActive,
+              title: 'VPN',
+              subtitle: c.vpnActive ? 'Connected' : 'Not connected',
+              onTap: () => c.openPanel('vpn'),
+            ),
+            if (c.note != null) ...[
+              const SizedBox(height: 6),
+              Text(c.note!, style: _ccSubtitle),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Brightness and media volume, the phone's own (hidden in the browser).
+class _DisplayCard extends StatelessWidget {
+  const _DisplayCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: systemControls,
+      builder: (context, _) {
+        final c = systemControls;
+        if (!c.available) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _CCModule(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text('Display', style: _ccTitle),
+                    const Spacer(),
+                    if (!c.brightnessIsSystem)
+                      GestureDetector(
+                        onTap: c.useSystemBrightness,
+                        child: const Text('Auto', style: _ccSubtitle),
+                      ),
+                  ],
+                ),
+                _ccSlider(context,
+                    value: c.brightness,
+                    low: Icons.brightness_low_rounded,
+                    high: Icons.brightness_high_rounded,
+                    label: 'Brightness',
+                    onChanged: c.setBrightness),
+                const SizedBox(height: 4),
+                const Text('Volume', style: _ccTitle),
+                _ccSlider(context,
+                    value: c.volume,
+                    low: c.volume <= 0.001 ? Icons.volume_off_rounded : Icons.volume_mute_rounded,
+                    high: Icons.volume_up_rounded,
+                    label: 'Volume',
+                    onChanged: c.setVolume),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Widget _ccSlider(
+  BuildContext context, {
+  required double value,
+  required IconData low,
+  required IconData high,
+  required String label,
+  required ValueChanged<double> onChanged,
+}) {
+  return Row(
+    children: [
+      Icon(low, size: 17, color: Colors.white70),
+      Expanded(
+        child: Material(
+          type: MaterialType.transparency,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 22,
+              activeTrackColor: Colors.white,
+              inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
+              thumbColor: Colors.white,
+              overlayShape: SliderComponentShape.noOverlay,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11, elevation: 0, pressedElevation: 0),
+              trackShape: const RoundedRectSliderTrackShape(),
+            ),
+            child: Slider(
+              value: value.clamp(0.0, 1.0),
+              onChanged: onChanged,
+              semanticFormatterCallback: (v) => '$label ${(v * 100).round()}%',
+            ),
+          ),
+        ),
+      ),
+      Icon(high, size: 18, color: Colors.white70),
+    ],
+  );
+}
+
 /// macOS-style Sound slider for everything the Linux side plays (YouTube in
 /// the browser, VLC, music). The phone's volume keys still set the overall
 /// level; this is the Linux output's own level on top of it.
@@ -382,7 +561,7 @@ class _SoundCardState extends State<_SoundCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Sound', style: _ccTitle),
+          const Text('Linux Sound', style: _ccTitle),
           const SizedBox(height: 6),
           Row(
             children: [
@@ -511,6 +690,7 @@ class _CCToggleRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onTap,
+    this.onLongPress,
   });
 
   final IconData icon;
@@ -519,6 +699,7 @@ class _CCToggleRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -539,7 +720,7 @@ class _CCToggleRow extends StatelessWidget {
       ],
     );
     if (onTap == null) return row;
-    return _Press(onTap: onTap!, child: row);
+    return _Press(onTap: onTap!, onLongPress: onLongPress, child: row);
   }
 }
 
@@ -578,9 +759,10 @@ class _CCRoundButton extends StatelessWidget {
 
 /// Shrinks a little while pressed, like Control Center controls.
 class _Press extends StatefulWidget {
-  const _Press({required this.onTap, required this.child});
+  const _Press({required this.onTap, required this.child, this.onLongPress});
 
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final Widget child;
 
   @override
@@ -598,6 +780,7 @@ class _PressState extends State<_Press> {
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
       child: AnimatedScale(
         scale: _down ? 0.95 : 1,
         duration: const Duration(milliseconds: 110),
