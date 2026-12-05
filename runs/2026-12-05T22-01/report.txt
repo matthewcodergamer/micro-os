@@ -1,0 +1,7 @@
+Run 2026-12-05T21-58-40-061 · model opencode/deepseek-v4.1-flash-free · OpenCode 1.19.6 · UNFINISHED (resume: misty-eval run --resume)
+
+mode       passed   rate     time   tokens     cost  tools
+smart         0/0      -       0s        0   $0.000      0
+plain         0/0      -       0s        0   $0.000      0
+
+task                        category      smart   plain   

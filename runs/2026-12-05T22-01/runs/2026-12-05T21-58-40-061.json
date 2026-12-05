@@ -1,0 +1,30 @@
+{
+  "id": "2026-12-05T21-58-40-061",
+  "started": "2026-12-05T21:58:40.061Z",
+  "finished": null,
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "variant": null,
+  "modes": [
+    "smart",
+    "plain"
+  ],
+  "repeat": 1,
+  "opencode": "1.19.6",
+  "tasks": [
+    "algo-merge-intervals",
+    "debug-async-save",
+    "debug-from-stacktrace",
+    "debug-pagination",
+    "debug-shared-tags",
+    "feature-cli-json",
+    "instructions-release",
+    "parse-csv-quotes",
+    "parse-duration",
+    "perf-dedupe",
+    "refactor-discounts",
+    "regression-guard",
+    "security-path-traversal",
+    "ui-pricing-card"
+  ],
+  "results": []
+}

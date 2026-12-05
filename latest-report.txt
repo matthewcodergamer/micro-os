@@ -1,59 +1,7 @@
-Run 2026-12-05T21-50-03-632 · model opencode/deepseek-v4.1-flash-free · OpenCode 1.19.6 · UNFINISHED (resume: misty-eval run --resume)
+Run 2026-12-05T21-58-40-061 · model opencode/deepseek-v4.1-flash-free · OpenCode 1.19.6 · UNFINISHED (resume: misty-eval run --resume)
 
 mode       passed   rate     time   tokens     cost  tools
-smart       11/12    92%     290s     205k   $0.000     73
-plain       11/12    92%     163s      96k   $0.000     61
-
-Smart Mode vs plain: +0 points, 213% of the tokens
+smart         0/0      -       0s        0   $0.000      0
+plain         0/0      -       0s        0   $0.000      0
 
 task                        category      smart   plain   
-algo-merge-intervals        algorithms    pass    pass    
-debug-async-save            debugging     pass    pass    
-debug-from-stacktrace       debugging     pass    pass    
-debug-pagination            debugging     pass    pass    
-debug-shared-tags           debugging     pass    pass    
-feature-cli-json            feature       FAIL    FAIL    
-instructions-release        instructions  pass    pass    
-parse-csv-quotes            parsing       pass    pass    
-parse-duration              parsing       pass    pass    
-perf-dedupe                 performance   pass    pass    
-refactor-discounts          refactor      pass    pass    
-regression-guard            regression    pass    pass    
-
-### feature-cli-json (smart)
-Task: Add a --json flag to `node todo.js list`. With --json it prints only a JSON array of objects {"id": number, "title": string, "done": boolean} (no other text). Without the flag the output must stay exactly as it is now.
-Hidden check said: node:internal/errors:983
-  const err = new Error(message);
-              ^
-
-Error: Command failed: node todo.js --json list
-    at genericNodeError (node:internal/errors:983:15)
-    at wrappedFn (node:internal/errors:537:14)
-    at checkExecSyncError (node:child_process:916:11)
-    at execFileSync (node:child_process:952:15)
-    at run (file:///home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-smart/hidden/check.mjs:4:23)
-    at file:///home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-smart/hidden/check.mjs:8:26
-    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
-    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/…
-Agent's last words: Added `--json` to `node todo.js list`. JSON mode outputs a single array with only `id`, `title`, `done`; plain output is unchanged. Verified both.
-Tools: bash×3, edit×1 · files changed: 1
-Workspace: /home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-smart/repo
-
-### feature-cli-json (plain)
-Task: Add a --json flag to `node todo.js list`. With --json it prints only a JSON array of objects {"id": number, "title": string, "done": boolean} (no other text). Without the flag the output must stay exactly as it is now.
-Hidden check said: node:internal/errors:983
-  const err = new Error(message);
-              ^
-
-Error: Command failed: node todo.js --json list
-    at genericNodeError (node:internal/errors:983:15)
-    at wrappedFn (node:internal/errors:537:14)
-    at checkExecSyncError (node:child_process:916:11)
-    at execFileSync (node:child_process:952:15)
-    at run (file:///home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-plain/hidden/check.mjs:4:23)
-    at file:///home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-plain/hidden/check.mjs:8:26
-    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
-    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/…
-Agent's last words: Done. `--json` outputs only the JSON array (excluding `tags`); default output unchanged.
-Tools: bash×3, edit×1 · files changed: 1
-Workspace: /home/runner/.misty/evals/work/2026-12-05T21-50-03-632/feature-cli-json-plain/repo
