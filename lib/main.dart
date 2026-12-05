@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +10,7 @@ import 'app_scope.dart';
 import 'core/desktop_cursor.dart';
 import 'core/misty_binding.dart';
 import 'core/theme.dart';
+import 'platform/web_boot.dart';
 import 'services/github_auth.dart';
 import 'services/linux_runtime.dart';
 import 'services/settings_store.dart';
@@ -166,7 +167,33 @@ void _tuneImageCacheForRam() {
   } catch (_) {}
 }
 
+/// The browser edition (Safari on iPhone, any desktop browser): Misty's
+/// shell and native apps over a file system saved in the browser, without
+/// Ubuntu. iOS Safari gives a tab roughly a gigabyte before it reloads it,
+/// so decoded images are kept on a short leash.
+Future<void> _startWeb() async {
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 24 << 20
+    ..maximumSize = 160;
+  final runtime = await createWebRuntime();
+  final stats = SystemStats();
+  final auth = GithubAuth();
+  final settings = SettingsStore();
+  await settings.load();
+  unawaited(stats.start().catchError((Object _) {}));
+  _appStarted = true;
+  runApp(
+    MistyOSApp(
+      runtime: runtime,
+      stats: stats,
+      auth: auth,
+      settings: settings,
+    ),
+  );
+}
+
 Future<void> _startMistyOS() async {
+  if (kIsWeb) return _startWeb();
   _tuneImageCacheForRam();
   // A desktop should own the whole screen, including the gesture areas.
   await SystemChrome.setPreferredOrientations(const [

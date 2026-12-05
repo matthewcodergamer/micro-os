@@ -4,12 +4,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_pty/flutter_pty.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/browser_navigation.dart';
 import '../core/linux_apps.dart';
+import '../platform/pty.dart';
 import 'background_session.dart';
 import 'rootfs_extractor.dart';
 
@@ -144,6 +144,10 @@ class LinuxRuntime extends ChangeNotifier {
   String? _huggingFaceToken;
 
   bool get isReady => status == RuntimeStatus.ready;
+
+  /// Whether guest shell scripts can run (false in the browser edition, where
+  /// Finder's file operations run in Dart instead).
+  bool get runsGuestScripts => true;
   bool get isBusy => status == RuntimeStatus.installing;
   bool get hasActiveSession => _activePtys.isNotEmpty;
   bool get canContinueManually =>

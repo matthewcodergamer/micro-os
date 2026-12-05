@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,6 +18,7 @@ import '../models/window_state.dart';
 import '../services/image_clipboard.dart';
 import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
+import '../web/web_apps.dart';
 import 'app_switcher.dart';
 import 'apps/calculator_app.dart';
 import 'apps/desktop_session_app.dart';
@@ -311,7 +313,7 @@ class _DesktopScreenState extends State<DesktopScreen>
       builder: (context, _) {
         // Smart Mode is on by default: install or refresh it once per launch
         // as soon as Linux is ready (it runs once; later builds skip it).
-        if (runtime.isReady && settings.openCodeSmartMode) {
+        if (!kIsWeb && runtime.isReady && settings.openCodeSmartMode) {
           unawaited(OpenCodePack.refresh(runtime));
         }
         final insets = _insets(context);
@@ -777,6 +779,29 @@ class _DesktopScreenState extends State<DesktopScreen>
   }
 
   Widget _contentFor(ManagedWindow window, AppScope scope, {required bool mobile}) {
+    if (kIsWeb) {
+      // The browser edition has no Ubuntu: say so instead of a blank window.
+      switch (window.app) {
+        case AppId.opencode:
+        case AppId.claude:
+        case AppId.codex:
+        case AppId.gemini:
+          return LinuxOnlyApp(app: window.app);
+        case AppId.desktop:
+          final args = window.args;
+          LinuxApp? linuxApp;
+          if (args != null && args.length >= 2 && args.first == 'linux-app') {
+            for (final candidate in kLinuxApps) {
+              if (candidate.id == args[1]) linuxApp = candidate;
+            }
+          }
+          return LinuxOnlyApp(app: AppId.desktop, linuxApp: linuxApp);
+        case AppId.browser:
+          return const WebBrowserApp();
+        default:
+          break;
+      }
+    }
     switch (window.app) {
       case AppId.terminal:
       case AppId.opencode:

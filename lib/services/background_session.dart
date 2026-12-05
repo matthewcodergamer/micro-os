@@ -9,7 +9,7 @@ class BackgroundSession {
   static const MethodChannel _channel = MethodChannel('microos/session');
 
   static Future<bool> start() async {
-    if (!Platform.isAndroid) return false;
+    if (kIsWeb || !Platform.isAndroid) return false;
     try {
       return await _channel.invokeMethod<bool>('start') ?? false;
     } catch (error, stack) {
@@ -19,7 +19,7 @@ class BackgroundSession {
   }
 
   static Future<void> stop() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod<void>('stop');
     } catch (error, stack) {
