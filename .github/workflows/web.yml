@@ -109,6 +109,42 @@ jobs:
           git commit -q -m "Misty OS web edition ${GITHUB_SHA}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
 
+      - name: Package for GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
       - name: Fail when the smoke test failed
         if: steps.smoke.outcome == 'failure'
         run: exit 1
+
+
+  pages:
+    needs: web
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Verify the live site
+        run: |
+          url="${{ steps.deploy.outputs.page_url }}"
+          for i in 1 2 3 4 5 6; do
+            page=$(curl -s -o /dev/null -w '%{http_code}' "$url") || true
+            bootstrap=$(curl -s -o /dev/null -w '%{http_code}' "${url}flutter_bootstrap.js") || true
+            echo "attempt $i: $url -> $page, flutter_bootstrap.js -> $bootstrap"
+            [ "$page" = 200 ] && [ "$bootstrap" = 200 ] && exit 0
+            sleep 20
+          done
+          exit 1
