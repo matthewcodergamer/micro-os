@@ -202,7 +202,11 @@ const DEPENDS = {
   "misty-performance": ["misty-verify-loop"],
 }
 
-// Who should review the work when it is done, by what it touched.
+// Who should review the work when it is done, by what it touched. Only
+// offered when the user asks for a review or audit: a subagent costs a whole
+// second session, and in the evals a reviewer that hung after verified work
+// burned the rest of the time limit. A self-review of the diff is the default.
+const ASKED_FOR_REVIEW = /\b(review|audit|second opinion|double[- ]?check|fresh eyes|pen ?test)\b/
 const REVIEWERS = {
   "misty-security": ["misty-auditor", "security review of the change"],
   "misty-performance": ["misty-perf", "measure the change"],
@@ -278,22 +282,23 @@ function classify(text, imageCount) {
     for (const dep of DEPENDS[skill] ?? []) add(dep, `needed by ${skill}`)
   }
   const reviewers = []
-  for (const [skill] of picks) {
-    const r = REVIEWERS[skill]
-    if (r && !reviewers.some((x) => x[0] === r[0])) reviewers.push(r)
+  if (ASKED_FOR_REVIEW.test(lower)) {
+    for (const [skill] of picks) {
+      const r = REVIEWERS[skill]
+      if (r && !reviewers.some((x) => x[0] === r[0])) reviewers.push(r)
+    }
+    if (!reviewers.length) reviewers.push(["misty-reviewer", "fresh-eyes review of the diff"])
   }
-  if (complex && !reviewers.some((x) => x[0] === "misty-reviewer")) reviewers.push(["misty-reviewer", "fresh-eyes review of the diff"])
   return { picks, reviewers, complex, asks, past: PAST.test(lower), imageCount }
 }
 
 const COMPLEX_PROTOCOL = [
   "## This is a complex request: work like this",
-  "1. Before any edit, write every ask as a todo (the todowrite tool). Include implied asks. Save the plan with misty_task.",
-  "2. Read the code the asks touch first (rg, misty_map). Check unfamiliar APIs with context7 or webfetch instead of guessing.",
-  "3. Do the asks one at a time. After each, run the cheapest real check (test, build, run it, screenshot) and read the output before moving on. Mark the todo done only then.",
-  "4. If a check fails twice the same way, stop and change approach instead of retrying.",
-  "5. Before you report: re-read the user's message, confirm each ask against evidence, and have a reviewer subagent look at the diff.",
-  "Do not stop after a plan, and do not report an ask as done without proof.",
+  "1. Write every ask (and implied ask) as a todo before editing. Read only the code they touch.",
+  "2. One ask at a time: change it, run the cheapest real check, read the output, then mark it done.",
+  "3. A check that fails twice the same way: change approach instead of retrying.",
+  "4. Finish with a self-review: re-read the request and `git diff`, fix what is off. No reviewer subagent unless the user asked for one.",
+  "Keep thinking short and concrete; spend the effort on checks, not on long deliberation.",
 ].join("\n")
 
 /** The routing note for one user message, or "" when nothing stands out. */
@@ -327,8 +332,8 @@ function selfCheckPrompt(asks) {
     `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
     "2. For anything not proven: run the real check now (tests, build, run the program on the user's example).",
     "3. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
-    "4. Fix what is missing or wrong, then give a short final report: what changed, the proof, and anything you could not check.",
-    "If everything is already done and proven, just give the final report.",
+    "4. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
+    "If everything is already done and proven, do not redo passing checks or start new work: reply with the final report only.",
   ].join("\n")
 }
 
