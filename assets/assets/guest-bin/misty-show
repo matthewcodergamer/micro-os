@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# misty-show: show images in the Misty OS Terminal.
+#
+#   misty-show [-t TITLE] [-s SOURCE] IMAGE...
+#
+# The images appear as a stack of screenshot thumbnails under the terminal
+# that ran the command; tap the stack to look through them. A copy of each
+# image is kept in ~/Pictures/Screenshots.
+# Installed by Misty OS (rewritten when the app updates).
+set -uo pipefail
+
+spool="${MISTY_SHOW_DIR:-/tmp/misty-show}"
+gallery="${MISTY_GALLERY:-${HOME:-/root}/Pictures/Screenshots}"
+title=""
+source="${MISTY_SHOW_SOURCE:-}"
+
+usage() {
+  echo "usage: misty-show [-t TITLE] [-s SOURCE] IMAGE..."
+  echo "Shows PNG, JPEG, GIF, WebP or BMP images in the Misty OS Terminal."
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -t|--title) title="${2:-}"; shift 2 ;;
+    -s|--source) source="${2:-}"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "misty-show: unknown option $1" >&2; usage >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { usage >&2; exit 2; }
+
+mkdir -p "$spool" "$gallery" 2>/dev/null || true
+stamp="$(date +%s%N 2>/dev/null || date +%s)"
+id="$stamp-$$"
+shown=()
+for f in "$@"; do
+  if [ ! -f "$f" ]; then
+    echo "misty-show: $f: no such file" >&2
+    continue
+  fi
+  lower="$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')"
+  case "$lower" in
+    *.png|*.jpg|*.jpeg|*.gif|*.webp|*.bmp) ;;
+    *) echo "misty-show: $f: not a PNG, JPEG, GIF, WebP or BMP image" >&2; continue ;;
+  esac
+  abs="$(readlink -f -- "$f")"
+  case "$abs" in
+    "$gallery"/*) keep="$abs" ;;
+    *)
+      name="$(basename -- "$abs")"
+      keep="$gallery/$name"
+      if [ -e "$keep" ] && ! cmp -s -- "$abs" "$keep"; then
+        keep="$gallery/$stamp-$name"
+      fi
+      cp -f -- "$abs" "$keep" 2>/dev/null || keep="$abs"
+      ;;
+  esac
+  shown+=("$keep")
+done
+[ ${#shown[@]} -gt 0 ] || exit 1
+
+# Write the request under a temporary name and rename it, so Misty never reads
+# a half-written file.
+part="$spool/.$id.part"
+{
+  echo "misty-show 1"
+  echo "term=${MISTY_TERM_ID:-}"
+  echo "title=$(printf '%s' "$title" | tr '\n' ' ')"
+  echo "source=$(printf '%s' "$source" | tr '\n' ' ')"
+  for f in "${shown[@]}"; do echo "file=$f"; done
+} > "$part" && mv -f -- "$part" "$spool/$id.req"
+
+if [ ${#shown[@]} -eq 1 ]; then
+  echo "Shown in the Misty Terminal: ${shown[0]}"
+else
+  echo "Shown in the Misty Terminal: ${#shown[@]} images (copies in $gallery)"
+fi

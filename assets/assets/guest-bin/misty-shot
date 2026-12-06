@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# misty-shot: screenshot a web page with headless Chromium and show it in the
+# Misty OS Terminal.
+#
+#   misty-shot URL [OUT.png] [--size 1280x800 | --mobile] [--wait MS]
+#
+# URL may be a web address, a local HTML file or a localhost dev server.
+# Pages that need a login or clicks: use the Playwright browser instead.
+# Installed by Misty OS (rewritten when the app updates).
+set -uo pipefail
+
+usage() {
+  echo "usage: misty-shot URL [OUT.png] [--size WxH | --mobile] [--wait MS]"
+}
+
+url=""
+out=""
+size="1280,800"
+wait_ms=6000
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --size) size="$(printf '%s' "${2:-1280x800}" | tr 'x' ',')"; shift 2 ;;
+    --mobile) size="390,844"; shift ;;
+    --wait) wait_ms="${2:-6000}"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      if [ -z "$url" ]; then url="$1"; elif [ -z "$out" ]; then out="$1"; fi
+      shift
+      ;;
+  esac
+done
+[ -n "$url" ] || { usage >&2; exit 2; }
+
+case "$url" in
+  http://*|https://*|file://*|about:*|data:*) ;;
+  localhost*|127.0.0.1*) url="http://$url" ;;
+  *)
+    if [ -e "$url" ]; then url="file://$(readlink -f -- "$url")"; else url="https://$url"; fi
+    ;;
+esac
+
+gallery="${MISTY_GALLERY:-${HOME:-/root}/Pictures/Screenshots}"
+mkdir -p "$gallery"
+[ -n "$out" ] || out="$gallery/shot-$(date +%Y%m%d-%H%M%S).png"
+mkdir -p "$(dirname -- "$out")"
+rm -f -- "$out"
+
+# A throwaway profile: the user's open browser keeps its own profile lock.
+profile="$(mktemp -d /tmp/misty-shot.XXXXXX)"
+trap 'rm -rf -- "$profile"' EXIT
+chrome="${MISTY_CHROME:-/usr/local/bin/chrome}"
+log=/tmp/misty-shot.log
+timeout 120 "$chrome" --headless=new --disable-gpu --hide-scrollbars \
+  --user-data-dir="$profile" --window-size="$size" \
+  --virtual-time-budget="$wait_ms" --screenshot="$out" "$url" >"$log" 2>&1
+
+if [ ! -s "$out" ]; then
+  echo "misty-shot: Chromium did not write $out. Last lines of $log:" >&2
+  tail -n 8 "$log" >&2
+  exit 1
+fi
+misty-show -s misty-shot -t "$url" "$out"
