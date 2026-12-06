@@ -271,7 +271,10 @@ class _MistyOSAppState extends State<MistyOSApp> {
     _desktop = DesktopState(widget.runtime);
     widget.settings.addListener(_syncPointer);
     _syncPointer();
-    if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
+      onOpenLink(_openApp);
+    }
   }
 
   /// Browser edition deep links: `?open=notes` (or files, terminal, weather,
@@ -280,6 +283,12 @@ class _MistyOSAppState extends State<MistyOSApp> {
   void _openFromLink() {
     final name = Uri.base.queryParameters['open'];
     if (name == null || name.isEmpty) return;
+    _openApp(name);
+  }
+
+  /// Unlocks and opens the app called [name] (an [AppId] name).
+  void _openApp(String name) {
+    if (!mounted) return;
     AppId? app;
     for (final candidate in AppId.values) {
       if (candidate.name == name) app = candidate;
