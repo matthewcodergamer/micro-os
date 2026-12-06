@@ -1,0 +1,1 @@
+opencode/deepseek-v4.1-flash-free both 71ccbf99b6534bcf260de0cf33d0633ace08e6fe claude/misty-live-lean
