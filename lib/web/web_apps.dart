@@ -24,15 +24,15 @@ class LinuxOnlyApp extends StatelessWidget {
       final isOpenCode = app == AppId.opencode;
       final agent = isOpenCode ? 'OpenCode' : 'Claude Code';
       final commands = isOpenCode
-          ? 'apk update && apk add bash curl tar git\\n'
-              'curl -fsSL https://opencode.ai/v2/install | bash\\n'
-              'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"\\n'
+          ? 'apk update && apk add bash curl tar git\n'
+              'curl -fsSL https://opencode.ai/v2/install | bash\n'
+              'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"\n'
               'opencode'
-          : 'apk update && apk add bash curl libgcc libstdc++ ripgrep git\\n'
-              'curl -fsSL https://claude.ai/install.sh | bash\\n'
-              'mkdir -p ~/.claude\\n'
-              'printf \'{"env":{"USE_BUILTIN_RIPGREP":"0"}}\\n\' > ~/.claude/settings.json\\n'
-              'export PATH="$HOME/.local/bin:$PATH"\\n'
+          : 'apk update && apk add bash curl libgcc libstdc++ ripgrep git\n'
+              'curl -fsSL https://claude.ai/install.sh | bash\n'
+              'mkdir -p ~/.claude\n'
+              'printf \'{"env":{"USE_BUILTIN_RIPGREP":"0"}}\n\' > ~/.claude/settings.json\n'
+              'export PATH="$HOME/.local/bin:$PATH"\n'
               'claude';
       return Column(
         children: [
