@@ -1,0 +1,37 @@
+00:00 +0: loading /home/runner/work/micro-os/micro-os/test_screens/terminal_scroll_test.dart
+00:00 +0: /home/runner/work/micro-os/micro-os/test_screens/terminal_scroll_test.dart: (setUpAll)
+00:00 +0: /home/runner/work/micro-os/micro-os/test_screens/terminal_scroll_test.dart: a finger swipe scrolls OpenCode (phone shell)
+00:01 +1: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 00-phone-choose-experience
+00:01 +2: /home/runner/work/micro-os/micro-os/test_screens/terminal_scroll_test.dart: a finger swipe scrolls the shell scrollback (phone shell)
+00:01 +3: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 01-phone-login
+00:01 +4: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 01-phone-login
+00:01 +5: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 01-phone-login
+00:01 +6: /home/runner/work/micro-os/micro-os/test_screens/terminal_scroll_test.dart: a mouse wheel scrolls OpenCode
+00:01 +7: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 02-phone-home
+00:02 +8: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 03-phone-linux-apps
+00:02 +9: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 04-phone-terminal
+00:02 +10: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 05-phone-claude-code
+00:03 +11: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 06-phone-finder
+00:03 +12: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 07-phone-settings
+00:03 +13: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 08-phone-launchpad
+00:04 +14: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 09-phone-control-center
+00:04 +15: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 10-landscape-desktop-mode
+00:05 +16: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 11-tablet-desktop
+00:05 +17: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 12-tablet-tiled-windows
+00:06 +18: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 13-tablet-opencode
+00:06 +19: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 14-phone-notes
+00:06 +20: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 15-phone-calculator
+00:06 +21: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 16-landscape-mobile-home
+00:07 +22: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 17-tablet-finder
+00:07 +23: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 18-tablet-launchpad
+00:08 +24: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 19-phone-desktop-experience
+00:08 +25: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 20-tablet-lock
+00:09 +26: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 22-phone-lock-password
+00:09 +27: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 21-phone-app-switcher
+00:09 +28: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 23-phone-terminal-screenshots
+00:40 +29: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 24-phone-screenshot-viewer
+01:50 +30: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 25-phone-calendar
+01:50 +31: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 26-phone-trash
+01:50 +32: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: 27-tablet-finder-list
+01:51 +33: /home/runner/work/micro-os/micro-os/test_screens/screens_test.dart: (tearDownAll)
+01:51 +33: All tests passed!
