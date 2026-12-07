@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101116">
+<title>Misty OS · Linux x86-64</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#101116;color:#f4f4f5}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#25283a 0,transparent 60%),#101116}
+main{width:min(100%,680px);border:1px solid #343744;border-radius:22px;background:#191b24;padding:clamp(22px,5vw,42px);box-shadow:0 24px 80px #0008}
+.kicker{font:600 12px ui-monospace,monospace;letter-spacing:.14em;color:#9da8ff;text-transform:uppercase}
+h1{font-size:clamp(28px,6vw,44px);letter-spacing:-.04em;margin:14px 0}p{color:#b7bac8;line-height:1.65}
+button{border:0;border-radius:12px;background:#dfe3ff;color:#171827;font-weight:700;font-size:16px;padding:15px 20px;width:100%;margin:18px 0;cursor:pointer}
+small{display:block;color:#858a9c;line-height:1.6}.status{display:flex;gap:10px;align-items:center;color:#b8c0ff;font:13px ui-monospace,monospace;margin-top:22px}.dot{width:8px;height:8px;background:#73d6a0;border-radius:50%}
+</style>
+</head>
+<body><main>
+<div class="kicker">Misty OS / Experimental runtime</div>
+<h1>Real Linux in your browser.</h1>
+<p>This launches a real x86-64 Alpine Linux virtual machine using the v86_64 WebAssembly emulator. The guest CPU and Linux userspace execute in your browser; this is not the simulated Misty terminal.</p>
+<button id="start">Start Linux x86-64</button>
+<small>The first start downloads the emulator and a 64 MB Alpine image. Allow the new tab if your browser blocks pop-ups. This is an experimental external emulator integration, not yet the integrated MicroOS desktop runtime.</small>
+<div class="status"><span class="dot"></span>Browser-side x86-64 emulation · Alpine Linux 3.19</div>
+</main>
+<script>
+document.getElementById('start').addEventListener('click',function(){
+  window.open('https://portlandhodl.github.io/v86_64/?profile=alpine-virt','_blank','noopener');
+});
+</script></body></html>
