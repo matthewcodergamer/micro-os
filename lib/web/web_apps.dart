@@ -21,10 +21,19 @@ class LinuxOnlyApp extends StatelessWidget {
     // the x86-64 guest VM (CPU + Linux kernel + userspace execute locally in
     // the browser) instead of rendering a fake agent terminal.
     if (app == AppId.opencode || app == AppId.claude) {
-      final agent = app == AppId.opencode ? 'OpenCode' : 'Claude Code';
-      final install = app == AppId.opencode
-          ? 'curl -fsSL https://opencode.ai/v2/install | bash'
-          : 'curl -fsSL https://claude.ai/install.sh | bash';
+      final isOpenCode = app == AppId.opencode;
+      final agent = isOpenCode ? 'OpenCode' : 'Claude Code';
+      final commands = isOpenCode
+          ? 'apk update && apk add bash curl tar git\\n'
+              'curl -fsSL https://opencode.ai/v2/install | bash\\n'
+              'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"\\n'
+              'opencode'
+          : 'apk update && apk add bash curl libgcc libstdc++ ripgrep git\\n'
+              'curl -fsSL https://claude.ai/install.sh | bash\\n'
+              'mkdir -p ~/.claude\\n'
+              'printf \'{"env":{"USE_BUILTIN_RIPGREP":"0"}}\\n\' > ~/.claude/settings.json\\n'
+              'export PATH="$HOME/.local/bin:$PATH"\\n'
+              'claude';
       return Column(
         children: [
           Container(
@@ -35,31 +44,34 @@ class LinuxOnlyApp extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$agent · real x86-64 Linux guest',
+                  '$agent · browser-local x86-64 Linux',
                   style: const TextStyle(color: MicroColors.text, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'The virtual machine runs in this browser. Boot Alpine, log in as root (no password), '
-                  'then install the agent in its Linux terminal. Guest files are separate from your phone files.',
+                  'This opens a real Alpine Linux guest. Sign in to Alpine as root (no password), '
+                  'then paste the commands below into its terminal. The guest runs on this device; '
+                  'its files are separate from Misty Files and your phone storage.',
                   style: TextStyle(color: MicroColors.subtle, fontSize: 12, height: 1.35),
                 ),
                 const SizedBox(height: 6),
                 SelectableText(
-                  'apk update && apk add curl bash tar\n$install',
+                  commands,
                   style: const TextStyle(color: MicroColors.text, fontSize: 11, fontFamily: 'monospace'),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'OpenCode has an Alpine/musl build. Claude Code may require glibc compatibility; '
-                  'this guest is an experimental runtime and agent installation is not yet verified.',
+                  'The guest has outbound internet through a public WebSocket Ethernet relay. '
+                  'Its 2 GB RAM setting is experimental on phones; close other tabs if the browser reloads.',
                   style: TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.3),
                 ),
               ],
             ),
           ),
           Expanded(
-            child: webIframe('https://portlandhodl.github.io/v86_64/?profile=alpine-virt'),
+            child: webIframe(
+              'https://portlandhodl.github.io/v86_64/?profile=alpine-virt&m=2048&relay_url=wss%3A%2F%2Frelay.widgetry.org%2F',
+            ),
           ),
         ],
       );
