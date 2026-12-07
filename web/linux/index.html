@@ -20,11 +20,11 @@ small{display:block;color:#858a9c;line-height:1.6}.status{display:flex;gap:10px;
 <h1>Real Linux in your browser.</h1>
 <p>This launches a real x86-64 Alpine Linux virtual machine using the v86_64 WebAssembly emulator. The guest CPU and Linux userspace execute in your browser; this is not the simulated Misty terminal.</p>
 <button id="start">Start Linux x86-64</button>
-<small>The first start downloads the emulator and a 64 MB Alpine image. Allow the new tab if your browser blocks pop-ups. This is an experimental external emulator integration, not yet the integrated MicroOS desktop runtime.</small>
+<small>The guest runs locally in your browser. It uses 2 GB of emulated RAM and a public WebSocket Ethernet relay for outbound internet. On phones, the browser may terminate the tab under memory pressure. Files inside this guest are separate from MicroOS Files; use the guest's import/export tools to transfer files.</small>
 <div class="status"><span class="dot"></span>Browser-side x86-64 emulation · Alpine Linux 3.19</div>
 </main>
 <script>
 document.getElementById('start').addEventListener('click',function(){
-  window.open('https://portlandhodl.github.io/v86_64/?profile=alpine-virt','_blank','noopener');
+  window.open('https://portlandhodl.github.io/v86_64/?profile=alpine-virt&m=2048&relay_url=wss%3A%2F%2Frelay.widgetry.org%2F','_blank','noopener');
 });
 </script></body></html>
