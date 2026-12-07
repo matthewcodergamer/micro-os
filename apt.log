@@ -1,0 +1,132 @@
+Get:1 https://deb.nodesource.com/node_20.x nodistro InRelease [12.1 kB]
+Get:2 https://deb.nodesource.com/node_20.x nodistro/main arm64 Packages [14.6 kB]
+Get:3 http://ports.ubuntu.com/ubuntu-ports noble InRelease [256 kB]
+Get:4 https://ppa.launchpadcontent.net/xtradeb/apps/ubuntu noble InRelease [24.1 kB]
+Get:5 https://ppa.launchpadcontent.net/xtradeb/apps/ubuntu noble/main arm64 Packages [63.4 kB]
+Get:6 http://ports.ubuntu.com/ubuntu-ports noble-updates InRelease [126 kB]
+Get:7 http://ports.ubuntu.com/ubuntu-ports noble-security InRelease [126 kB]
+Get:8 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 Packages [19.0 MB]
+Get:9 http://ports.ubuntu.com/ubuntu-ports noble/restricted arm64 Packages [113 kB]
+Get:10 http://ports.ubuntu.com/ubuntu-ports noble/multiverse arm64 Packages [274 kB]
+Get:11 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 Packages [1776 kB]
+Get:12 http://ports.ubuntu.com/ubuntu-ports noble-updates/multiverse arm64 Packages [111 kB]
+Get:13 http://ports.ubuntu.com/ubuntu-ports noble-updates/universe arm64 Packages [2268 kB]
+Get:14 http://ports.ubuntu.com/ubuntu-ports noble-updates/main arm64 Packages [1982 kB]
+Get:15 http://ports.ubuntu.com/ubuntu-ports noble-updates/restricted arm64 Packages [3768 kB]
+Get:16 http://ports.ubuntu.com/ubuntu-ports noble-security/multiverse arm64 Packages [119 kB]
+Get:17 http://ports.ubuntu.com/ubuntu-ports noble-security/restricted arm64 Packages [3525 kB]
+Get:18 http://ports.ubuntu.com/ubuntu-ports noble-security/main arm64 Packages [1635 kB]
+Get:19 http://ports.ubuntu.com/ubuntu-ports noble-security/universe arm64 Packages [1701 kB]
+Fetched 36.9 MB in 4s (9868 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+xterm is already the newest version (390-1ubuntu3).
+fonts-dejavu-core is already the newest version (2.37-8).
+The following additional packages will be installed:
+  bsdextrautils groff-base imagemagick-6.q16 libpipeline1 libxcb-damage0
+  man-db
+Suggested packages:
+  groff imagemagick-6-doc autotrace cups-bsd | lpr | lprng enscript gnuplot
+  grads hp2xx html2ps libwmf-bin mplayer povray radiance sane-utils
+  texlive-base-bin transfig libraw-bin apparmor
+Recommended packages:
+  libmagickcore-6.q16-7-extra ghostscript netpbm
+The following NEW packages will be installed:
+  bsdextrautils groff-base imagemagick imagemagick-6.q16 libpipeline1
+  libxcb-damage0 man-db x11-apps
+0 upgraded, 8 newly installed, 0 to remove and 0 not upgraded.
+Need to get 3285 kB of archives.
+After this operation, 12.8 MB of additional disk space will be used.
+Get:1 http://ports.ubuntu.com/ubuntu-ports noble-updates/main arm64 bsdextrautils arm64 2.39.3-9ubuntu6.7 [71.5 kB]
+Get:2 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 groff-base arm64 1.23.0-3build2 [993 kB]
+Get:3 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 libpipeline1 arm64 1.5.7-2 [23.7 kB]
+Get:4 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 man-db arm64 2.12.0-4build2 [1232 kB]
+Get:5 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 imagemagick-6.q16 arm64 8:6.9.12.98+dfsg1-5.2build2 [254 kB]
+Get:6 http://ports.ubuntu.com/ubuntu-ports noble/universe arm64 imagemagick arm64 8:6.9.12.98+dfsg1-5.2build2 [14.2 kB]
+Get:7 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 libxcb-damage0 arm64 1.15-1ubuntu2 [5124 B]
+Get:8 http://ports.ubuntu.com/ubuntu-ports noble/main arm64 x11-apps arm64 7.7+11build3 [691 kB]
+Preconfiguring packages ...
+Fetched 3285 kB in 2s (2008 kB/s)
+Selecting previously unselected package bsdextrautils.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 72227 files and directories currently installed.)
+Preparing to unpack .../0-bsdextrautils_2.39.3-9ubuntu6.7_arm64.deb ...
+Unpacking bsdextrautils (2.39.3-9ubuntu6.7) ...
+Selecting previously unselected package groff-base.
+Preparing to unpack .../1-groff-base_1.23.0-3build2_arm64.deb ...
+Unpacking groff-base (1.23.0-3build2) ...
+Selecting previously unselected package libpipeline1:arm64.
+Preparing to unpack .../2-libpipeline1_1.5.7-2_arm64.deb ...
+Unpacking libpipeline1:arm64 (1.5.7-2) ...
+Selecting previously unselected package man-db.
+Preparing to unpack .../3-man-db_2.12.0-4build2_arm64.deb ...
+Unpacking man-db (2.12.0-4build2) ...
+Selecting previously unselected package imagemagick-6.q16.
+Preparing to unpack .../4-imagemagick-6.q16_8%3a6.9.12.98+dfsg1-5.2build2_arm64.deb ...
+Unpacking imagemagick-6.q16 (8:6.9.12.98+dfsg1-5.2build2) ...
+Selecting previously unselected package imagemagick.
+Preparing to unpack .../5-imagemagick_8%3a6.9.12.98+dfsg1-5.2build2_arm64.deb ...
+Unpacking imagemagick (8:6.9.12.98+dfsg1-5.2build2) ...
+Selecting previously unselected package libxcb-damage0:arm64.
+Preparing to unpack .../6-libxcb-damage0_1.15-1ubuntu2_arm64.deb ...
+Unpacking libxcb-damage0:arm64 (1.15-1ubuntu2) ...
+Selecting previously unselected package x11-apps.
+Preparing to unpack .../7-x11-apps_7.7+11build3_arm64.deb ...
+Unpacking x11-apps (7.7+11build3) ...
+Setting up libpipeline1:arm64 (1.5.7-2) ...
+Setting up bsdextrautils (2.39.3-9ubuntu6.7) ...
+Setting up imagemagick-6.q16 (8:6.9.12.98+dfsg1-5.2build2) ...
+update-alternatives: using /usr/bin/compare-im6.q16 to provide /usr/bin/compare (compare) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/compare.1.gz because associated file /usr/share/man/man1/compare-im6.q16.1.gz (of link group compare) doesn't exist
+update-alternatives: using /usr/bin/compare-im6.q16 to provide /usr/bin/compare-im6 (compare-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/compare-im6.1.gz because associated file /usr/share/man/man1/compare-im6.q16.1.gz (of link group compare-im6) doesn't exist
+update-alternatives: using /usr/bin/animate-im6.q16 to provide /usr/bin/animate (animate) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/animate.1.gz because associated file /usr/share/man/man1/animate-im6.q16.1.gz (of link group animate) doesn't exist
+update-alternatives: using /usr/bin/animate-im6.q16 to provide /usr/bin/animate-im6 (animate-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/animate-im6.1.gz because associated file /usr/share/man/man1/animate-im6.q16.1.gz (of link group animate-im6) doesn't exist
+update-alternatives: using /usr/bin/convert-im6.q16 to provide /usr/bin/convert (convert) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/convert.1.gz because associated file /usr/share/man/man1/convert-im6.q16.1.gz (of link group convert) doesn't exist
+update-alternatives: using /usr/bin/convert-im6.q16 to provide /usr/bin/convert-im6 (convert-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/convert-im6.1.gz because associated file /usr/share/man/man1/convert-im6.q16.1.gz (of link group convert-im6) doesn't exist
+update-alternatives: using /usr/bin/composite-im6.q16 to provide /usr/bin/composite (composite) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/composite.1.gz because associated file /usr/share/man/man1/composite-im6.q16.1.gz (of link group composite) doesn't exist
+update-alternatives: using /usr/bin/composite-im6.q16 to provide /usr/bin/composite-im6 (composite-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/composite-im6.1.gz because associated file /usr/share/man/man1/composite-im6.q16.1.gz (of link group composite-im6) doesn't exist
+update-alternatives: using /usr/bin/conjure-im6.q16 to provide /usr/bin/conjure (conjure) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/conjure.1.gz because associated file /usr/share/man/man1/conjure-im6.q16.1.gz (of link group conjure) doesn't exist
+update-alternatives: using /usr/bin/conjure-im6.q16 to provide /usr/bin/conjure-im6 (conjure-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/conjure-im6.1.gz because associated file /usr/share/man/man1/conjure-im6.q16.1.gz (of link group conjure-im6) doesn't exist
+update-alternatives: using /usr/bin/import-im6.q16 to provide /usr/bin/import (import) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/import.1.gz because associated file /usr/share/man/man1/import-im6.q16.1.gz (of link group import) doesn't exist
+update-alternatives: using /usr/bin/import-im6.q16 to provide /usr/bin/import-im6 (import-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/import-im6.1.gz because associated file /usr/share/man/man1/import-im6.q16.1.gz (of link group import-im6) doesn't exist
+update-alternatives: using /usr/bin/identify-im6.q16 to provide /usr/bin/identify (identify) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/identify.1.gz because associated file /usr/share/man/man1/identify-im6.q16.1.gz (of link group identify) doesn't exist
+update-alternatives: using /usr/bin/identify-im6.q16 to provide /usr/bin/identify-im6 (identify-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/identify-im6.1.gz because associated file /usr/share/man/man1/identify-im6.q16.1.gz (of link group identify-im6) doesn't exist
+update-alternatives: using /usr/bin/stream-im6.q16 to provide /usr/bin/stream (stream) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/stream.1.gz because associated file /usr/share/man/man1/stream-im6.q16.1.gz (of link group stream) doesn't exist
+update-alternatives: using /usr/bin/stream-im6.q16 to provide /usr/bin/stream-im6 (stream-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/stream-im6.1.gz because associated file /usr/share/man/man1/stream-im6.q16.1.gz (of link group stream-im6) doesn't exist
+update-alternatives: using /usr/bin/display-im6.q16 to provide /usr/bin/display (display) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/display.1.gz because associated file /usr/share/man/man1/display-im6.q16.1.gz (of link group display) doesn't exist
+update-alternatives: using /usr/bin/display-im6.q16 to provide /usr/bin/display-im6 (display-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/display-im6.1.gz because associated file /usr/share/man/man1/display-im6.q16.1.gz (of link group display-im6) doesn't exist
+update-alternatives: using /usr/bin/montage-im6.q16 to provide /usr/bin/montage (montage) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/montage.1.gz because associated file /usr/share/man/man1/montage-im6.q16.1.gz (of link group montage) doesn't exist
+update-alternatives: using /usr/bin/montage-im6.q16 to provide /usr/bin/montage-im6 (montage-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/montage-im6.1.gz because associated file /usr/share/man/man1/montage-im6.q16.1.gz (of link group montage-im6) doesn't exist
+update-alternatives: using /usr/bin/mogrify-im6.q16 to provide /usr/bin/mogrify (mogrify) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/mogrify.1.gz because associated file /usr/share/man/man1/mogrify-im6.q16.1.gz (of link group mogrify) doesn't exist
+update-alternatives: using /usr/bin/mogrify-im6.q16 to provide /usr/bin/mogrify-im6 (mogrify-im6) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/mogrify-im6.1.gz because associated file /usr/share/man/man1/mogrify-im6.q16.1.gz (of link group mogrify-im6) doesn't exist
+Setting up groff-base (1.23.0-3build2) ...
+Setting up libxcb-damage0:arm64 (1.15-1ubuntu2) ...
+Setting up man-db (2.12.0-4build2) ...
+Building database of manual pages ...
+Created symlink /etc/systemd/system/timers.target.wants/man-db.timer → /usr/lib/systemd/system/man-db.timer.
+Setting up imagemagick (8:6.9.12.98+dfsg1-5.2build2) ...
+Setting up x11-apps (7.7+11build3) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
