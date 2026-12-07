@@ -16,6 +16,54 @@ class LinuxOnlyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // OpenCode and Claude Code need a real Linux process, not the browser
+    // edition's simulated WebShellPty. The browser edition therefore opens
+    // the x86-64 guest VM (CPU + Linux kernel + userspace execute locally in
+    // the browser) instead of rendering a fake agent terminal.
+    if (app == AppId.opencode || app == AppId.claude) {
+      final agent = app == AppId.opencode ? 'OpenCode' : 'Claude Code';
+      final install = app == AppId.opencode
+          ? 'curl -fsSL https://opencode.ai/v2/install | bash'
+          : 'curl -fsSL https://claude.ai/install.sh | bash';
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: MicroColors.windowBody,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$agent · real x86-64 Linux guest',
+                  style: const TextStyle(color: MicroColors.text, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'The virtual machine runs in this browser. Boot Alpine, log in as root (no password), '
+                  'then install the agent in its Linux terminal. Guest files are separate from your phone files.',
+                  style: TextStyle(color: MicroColors.subtle, fontSize: 12, height: 1.35),
+                ),
+                const SizedBox(height: 6),
+                SelectableText(
+                  'apk update && apk add curl bash tar\n$install',
+                  style: const TextStyle(color: MicroColors.text, fontSize: 11, fontFamily: 'monospace'),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'OpenCode has an Alpine/musl build. Claude Code may require glibc compatibility; '
+                  'this guest is an experimental runtime and agent installation is not yet verified.',
+                  style: TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.3),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: webIframe('https://portlandhodl.github.io/v86_64/?profile=alpine-virt'),
+          ),
+        ],
+      );
+    }
     final title = linuxApp?.title ?? app?.title ?? 'This app';
     final Widget icon = linuxApp != null
         ? LinuxAppIcon(app: linuxApp!, size: 72)
