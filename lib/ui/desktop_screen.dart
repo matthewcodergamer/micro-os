@@ -817,10 +817,10 @@ class _DesktopScreenState extends State<DesktopScreen>
 
   Widget _contentFor(ManagedWindow window, AppScope scope, {required bool mobile}) {
     if (kIsWeb) {
-      // The browser edition has no Ubuntu: say so instead of a blank window.
+      // The browser edition has no Ubuntu. OpenCode and Claude Code run in
+      // the tab's real x86-64 Linux (the Terminal below boots it); the other
+      // agents and the Linux desktop say plainly that they need the app.
       switch (window.app) {
-        case AppId.opencode:
-        case AppId.claude:
         case AppId.codex:
         case AppId.gemini:
           return LinuxOnlyApp(app: window.app);

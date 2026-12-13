@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - uses: subosito/flutter-action@v2
         with:
@@ -45,14 +47,43 @@ jobs:
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
 
+      - name: Cache the emulator build
+        uses: actions/cache@v4
+        with:
+          path: third_party/v86_64/build
+          key: v86_64-${{ hashFiles('.gitmodules') }}-${{ github.sha }}
+          restore-keys: v86_64-${{ hashFiles('.gitmodules') }}-
+
+      - name: Add the in-tab Linux (v86_64 + Alpine Linux x86_64)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add wasm32-unknown-unknown
+          make -C third_party/v86_64 build/libv86.mjs build/v86.wasm
+          L=build/web/linux
+          mkdir -p $L/v86 $L/alpine
+          cp third_party/v86_64/build/libv86.mjs third_party/v86_64/build/v86.wasm $L/v86/
+          cp third_party/v86_64/bios/seabios.bin third_party/v86_64/bios/vgabios.bin $L/v86/
+          # The official ISO (its packages are the guest's root file system)
+          # and its kernel and initramfs, booted directly with a serial console.
+          curl -fsSL -o $L/alpine/alpine.iso https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso
+          echo "$(curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso.sha256 | cut -d' ' -f1)  $L/alpine/alpine.iso" | sha256sum -c -
+          (cd /tmp && 7z x -y "$GITHUB_WORKSPACE/$L/alpine/alpine.iso" boot/vmlinuz-virt boot/initramfs-virt > /dev/null)
+          cp /tmp/boot/vmlinuz-virt /tmp/boot/initramfs-virt $L/alpine/
+          du -sh $L/* && du -sh build/web
+
       - name: WebKit smoke test (iPhone 11 and desktop)
         id: smoke
         continue-on-error: true
         run: |
           mkdir -p site/micro-os
           cp -r build/web/. site/micro-os/
-          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &)
-          npm install --no-save --silent playwright@1.49.1
+          # v86 streams the Alpine ISO with HTTP range requests, which
+          # Python's http.server lacks; v86's own server has them.
+          node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8080 --root site > /tmp/serve.log 2>&1 &
+          sleep 2
+          # A current WebKit, like iOS 26/27 Safari (WebKit 18.2 crashed in its
+          # top WebAssembly tier as soon as the Linux emulator's JIT ran).
+          npm install --no-save --silent playwright@1.66.0
           npx playwright install --with-deps webkit
           node tool/web/smoke.mjs http://localhost:8080/micro-os/ build/web-smoke
 

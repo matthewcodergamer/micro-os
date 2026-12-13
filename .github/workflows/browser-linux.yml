@@ -1,0 +1,125 @@
+# Browser Linux probe: can the official OpenCode and Claude Code Linux builds
+# run inside the browser-local x86-64 Linux (v86_64 + Alpine)? Builds the
+# pinned emulator, boots Alpine on Node's WebAssembly engine with a local Wisp
+# proxy for internet, installs both agents in the guest and times them.
+# Results: the job summary and the ci/browser-linux branch (probe.json).
+# Desktop-class timings, not an iPhone measurement.
+name: Browser Linux probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      memory:
+        description: Guest RAM in MB
+        default: "2048"
+  push:
+    branches: ["claude/**"]
+    paths:
+      - tool/browser-linux/**
+      - .github/workflows/browser-linux.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: browser-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Node's WebAssembly engine (V8): desktop-class timings
+          - { engine: node, pw: none, mem: 2048, flags: "", jsc: "" }
+          # Current WebKit (Safari's engine; WebKit 18.2's top WebAssembly
+          # tier crashes on the emulator's JIT) at an iPhone-sized 1 GB
+          - { engine: webkit, pw: 1.66.0, mem: 1024, flags: "", jsc: "" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build v86_64
+        working-directory: third_party/v86_64
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add wasm32-unknown-unknown
+          make build/libv86.mjs build/v86.wasm
+          npm install --no-audit --no-fund
+          ls -la build
+
+      - name: Get Alpine x86_64
+        run: |
+          mkdir -p /tmp/alpine && cd /tmp/alpine
+          curl -fsSLO https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso
+          7z x -y alpine-virt-3.19.9-x86_64.iso boot/vmlinuz-virt boot/initramfs-virt > /dev/null
+          ls -la /tmp/alpine /tmp/alpine/boot
+
+      - name: Serve the probe site and a Wisp proxy
+        run: |
+          mkdir -p /tmp/site
+          ln -s "$PWD/third_party/v86_64/build" /tmp/site/build
+          ln -s "$PWD/third_party/v86_64/bios" /tmp/site/bios
+          ln -s /tmp/alpine/alpine-virt-3.19.9-x86_64.iso /tmp/site/alpine.iso
+          ln -s /tmp/alpine/boot/vmlinuz-virt /tmp/site/vmlinuz-virt
+          ln -s /tmp/alpine/boot/initramfs-virt /tmp/site/initramfs-virt
+          cp tool/browser-linux/probe.html /tmp/site/
+          node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8000 --root /tmp/site --wisp > /tmp/serve.log 2>&1 &
+          sleep 3; cat /tmp/serve.log
+
+      - name: Install WebKit
+        if: matrix.engine == 'webkit'
+        run: |
+          npm install --no-audit --no-fund --no-save playwright@${{ matrix.pw }}
+          npx playwright --version
+          npx playwright install --with-deps webkit
+
+      - name: Probe
+        run: |
+          extra="${{ matrix.flags }}"
+          if [ "${{ matrix.engine }}" = webkit ]; then extra="$extra --browser webkit"; export DEBUG=pw:browser; fi
+          for kv in ${{ matrix.jsc }}; do export "$kv"; done
+          mem="${{ matrix.mem }}"
+          node tool/browser-linux/probe.mjs $extra \
+            --iso /tmp/alpine/alpine-virt-3.19.9-x86_64.iso \
+            --kernel /tmp/alpine/boot/vmlinuz-virt --initrd /tmp/alpine/boot/initramfs-virt \
+            --wisp wisp://127.0.0.1:8000/wisp/ --mem "$mem" --out probe.json
+
+      - name: Summary
+        if: always()
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("probe.json", "utf8"))
+            const lines = ["## Browser Linux probe (v86_64, Alpine x86_64, " + r.memoryMb + " MB, " + r.engine + ")", "",
+              "login prompt: " + r.loginPromptSeconds + " s, shell: " + r.shellSeconds + " s, total: " + r.totalSeconds + " s", "",
+              "| step | result | seconds | WebKit MB |", "|---|---|---|---|"]
+            for (const s of r.steps) lines.push("| " + s.name + " | " + (s.code === 0 ? "ok" : "failed " + s.code) + " | " + (s.seconds ?? "timeout") + " | " + (s.webkitRssMb ?? "") + " |")
+            if (r.error) lines.push("", "error: " + r.error.slice(0, 500))
+            lines.push("", "### Output of each step")
+            for (const s of r.steps) lines.push("", "**" + s.name + "**", "```", s.output.slice(-1200), "```")
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n")
+          ' || cat probe.json
+
+      - name: Publish results
+        if: always()
+        run: |
+          set -e
+          stamp=$(date -u +%Y-%m-%dT%H-%M)
+          rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git clone -q --depth 1 --branch ci/browser-linux "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .; then :; else
+            git init -q -b ci/browser-linux && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; fi
+          mkdir -p "runs/$stamp"
+          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}-${{ matrix.pw }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}-job${{ strategy.job-index }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}-${{ matrix.pw }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}-job${{ strategy.job-index }}.json" 2>/dev/null || true
+          git add -A && git commit -qm "Browser Linux probe $stamp ${{ matrix.engine }} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull -q --rebase origin ci/browser-linux 2>/dev/null || true; git push -q origin HEAD:ci/browser-linux && break; sleep 5; done

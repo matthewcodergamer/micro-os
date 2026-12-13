@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../platform/pty.dart';
+import 'linux_vm.dart';
 
 /// Maps a guest path (`/root/Notes`) to the file system path that backs it.
 typedef GuestPathResolver = String? Function(String guestPath);
@@ -69,10 +70,81 @@ class WebShellPty implements Pty {
   int get pid => 1;
 
   int _cols = 80;
+  int _rows = 24;
 
   @override
   void resize(int rows, int cols) {
     if (cols > 0) _cols = cols;
+    if (rows > 0) _rows = rows;
+    if (_inLinux) LinuxVm.resize(_rows, _cols);
+  }
+
+  // ------------------------------------------------------ real Linux (VM)
+
+  /// True once this Terminal is attached to the tab's real x86-64 Linux:
+  /// keys go to the guest's console and its output comes back here.
+  bool _inLinux = false;
+  final List<void Function()> _linuxOff = <void Function()>[];
+
+  // Both agents are Bun programs. Bun's top JIT tiers (DFG/FTL) emit x86
+  // code that the emulator must translate again; with only the baseline JIT
+  // a real "opencode run" took 4m37s instead of 6m04s in CI.
+  static const String _bunTiers = 'export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0; ';
+
+  static const Map<String, String> _agentScripts = <String, String>{
+    'opencode': '${_bunTiers}export PATH="\$HOME/.opencode/bin:\$PATH"; '
+        'command -v opencode >/dev/null || { echo "Installing OpenCode (first run in this tab)..."; '
+        'apk add -q bash curl libgcc libstdc++ ripgrep git && '
+        'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path; }; '
+        'mkdir -p ~/project && cd ~/project && opencode',
+    'claude': '${_bunTiers}export PATH="\$HOME/.local/bin:\$PATH" USE_BUILTIN_RIPGREP=0; '
+        'command -v claude >/dev/null || { echo "Installing Claude Code (first run in this tab)..."; '
+        'apk add -q bash curl libgcc libstdc++ ripgrep git && '
+        'curl -fsSL https://claude.ai/install.sh | bash; }; '
+        'mkdir -p ~/project && cd ~/project && claude',
+  };
+
+  /// Attaches this Terminal to the real Linux, booting it if needed, and
+  /// types [command] once the guest is ready.
+  void _enterLinux({String? command}) {
+    if (!LinuxVm.available) {
+      _println('${_red}Real Linux did not load in this browser.$_reset');
+      return;
+    }
+    _inLinux = true;
+    LinuxVm.resize(_rows, _cols);
+    _linuxOff.add(LinuxVm.onData((text) {
+      if (!_out.isClosed) _out.add(Uint8List.fromList(text.codeUnits));
+    }));
+    void whenReady() {
+      if (command != null) LinuxVm.run(command);
+    }
+
+    switch (LinuxVm.status) {
+      case 'ready':
+        // Already running (another Terminal started it): show its screen.
+        final screen = LinuxVm.backlog;
+        if (screen.isNotEmpty) _out.add(Uint8List.fromList(screen.codeUnits));
+        if (command != null) {
+          whenReady();
+        } else {
+          LinuxVm.send('\n');
+        }
+      default:
+        _println('${_bold}Starting real Linux$_reset: Alpine x86_64 on the v86_64 emulator, in this tab.');
+        _println('${_dim}Booting takes a minute or more; OpenCode and Claude Code then take minutes per answer.$_reset');
+        _println('${_dim}Its files are separate from Finder and are lost when the page reloads.$_reset');
+        _linuxOff.add(LinuxVm.onStatus((status, detail) {
+          if (status == 'ready') {
+            if (detail == 'offline') _println('${_red}No internet in Linux: the network proxy did not answer.$_reset');
+            whenReady();
+          } else if (status == 'failed') {
+            _println('$_red Linux failed to start: ${detail ?? 'unknown error'}$_reset');
+          }
+        }));
+        // 1 GB: one agent (a ~220 MB binary in the RAM disk) fits.
+        unawaited(LinuxVm.start(memoryMb: 1024).catchError((Object _) {}));
+    }
   }
 
   @override
@@ -80,6 +152,10 @@ class WebShellPty implements Pty {
 
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    for (final off in _linuxOff) {
+      off();
+    }
+    _linuxOff.clear();
     _finish(0);
     return true;
   }
@@ -104,12 +180,17 @@ class WebShellPty implements Pty {
     final agentAt = arguments.indexOf('misty-agent');
     if (agentAt >= 0 && arguments.length > agentAt + 2) {
       final command = arguments[agentAt + 2];
+      final script = _agentScripts[command];
+      if (script != null && LinuxVm.available) {
+        _enterLinux(command: script);
+        return;
+      }
       _println('$_bold$command$_reset needs Misty\'s Ubuntu, which runs in the Android app.');
       _println('${_dim}The browser edition has Misty\'s built-in shell instead. Type "help".$_reset');
       _println();
     } else {
       _println('${_bold}Misty OS$_reset browser shell. Your files are saved in this browser.');
-      _println('${_dim}Type "help" for commands. Ubuntu, OpenCode and Claude Code run in the Android app.$_reset');
+      _println('${_dim}Type "help" for commands, or "linux" for real 64-bit Linux in this tab.$_reset');
     }
     _emit(_prompt);
   }
@@ -118,6 +199,11 @@ class WebShellPty implements Pty {
 
   @override
   void write(Uint8List data) {
+    if (_inLinux) {
+      // Raw bytes, one char each: the serial line carries UTF-8 untouched.
+      LinuxVm.send(String.fromCharCodes(data));
+      return;
+    }
     var text = _pendingEscape + utf8.decode(data, allowMalformed: true);
     _pendingEscape = '';
     // Bracketed paste markers: the text between them is plain input.
@@ -191,7 +277,7 @@ class WebShellPty implements Pty {
       }
       _historyAt = _history.length;
       _run(line);
-      if (!_exit.isCompleted) _emit(_prompt);
+      if (!_exit.isCompleted && !_inLinux) _emit(_prompt);
       return;
     }
     if (code == 127 || code == 8) {
@@ -414,6 +500,17 @@ class WebShellPty implements Pty {
     final flags = args.where((a) => a.startsWith('-') && a.length > 1).join();
     final paths = args.where((a) => !a.startsWith('-') || a == '-').toList();
     switch (name) {
+      case 'linux':
+        _enterLinux();
+        return true;
+      case 'opencode':
+      case 'claude':
+        if (LinuxVm.available) {
+          _enterLinux(command: _agentScripts[name]);
+          return true;
+        }
+        out.writeln('$name: needs Linux, which did not load in this browser.');
+        return false;
       case 'help':
         out.writeln('${_bold}Misty browser shell$_reset — commands:');
         out.writeln('  ls [-la] [dir]   cd [dir]      pwd           cat FILE...');
@@ -421,7 +518,8 @@ class WebShellPty implements Pty {
         out.writeln('  mv FROM TO       cp FROM TO    head/tail F   wc FILE');
         out.writeln('  clear  date  whoami  uname  history  df  exit');
         out.writeln('  > and >> redirect output; ; and && chain commands; Tab completes.');
-        out.writeln('${_dim}Ubuntu, OpenCode, Claude Code and Linux apps run in the Android app.$_reset');
+        out.writeln('  linux            real 64-bit Linux (Alpine) in this tab: apk, git, python...');
+        out.writeln('  opencode, claude start Linux and run the real agent in it');
         return true;
       case 'pwd':
         out.writeln(_cwd);
@@ -569,7 +667,7 @@ class WebShellPty implements Pty {
         return true;
       default:
         if (_linuxOnly.contains(name)) {
-          out.writeln('$name: needs Misty\'s Ubuntu, which runs in the Android app.');
+          out.writeln('$name: runs in real Linux. Type "linux" to start it in this tab, then run $name there.');
         } else {
           out.writeln('$name: command not found (type "help")');
         }

@@ -177,6 +177,9 @@ function smartInstalled() {
 }
 
 // ---------------------------------------------------------------- running
+// No output and no finished step for this long means the model never answered.
+const STALL_SECONDS = Number(process.env.MISTY_EVAL_STALL_SECONDS) || 300
+
 function runAgent({ work, prompt, mode, model, variant, timeout, title, eventsFile }) {
   return new Promise((resolve) => {
     const args = ["run", "--format", "json", "--auto", "--dir", work, "--title", title]
@@ -193,8 +196,10 @@ function runAgent({ work, prompt, mode, model, variant, timeout, title, eventsFi
       tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, lastText: "", errors: [] }
     let buffer = ""
     let stderr = ""
+    let lastEvent = Date.now()
     const handle = (line) => {
       if (!line.trim()) return
+      lastEvent = Date.now()
       log.write(line + "\n")
       let ev
       try { ev = JSON.parse(line) } catch { return }
@@ -226,18 +231,31 @@ function runAgent({ work, prompt, mode, model, variant, timeout, title, eventsFi
     })
     child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-4000) })
     let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
+    let stalled = false
+    const stop = () => {
       try { process.kill(-child.pid, "SIGTERM") } catch {}
       setTimeout(() => { try { process.kill(-child.pid, "SIGKILL") } catch {} }, 5000)
-    }, timeout * 1000)
+    }
+    const timer = setTimeout(() => { timedOut = true; stop() }, timeout * 1000)
+    // A model that never answers (no event at all, not one finished step) is
+    // a provider stall, not the agent failing the task: stop early so the run
+    // can retry it instead of waiting out the whole time limit.
+    const watchdog = setInterval(() => {
+      if (stats.steps === 0 && Date.now() - lastEvent > STALL_SECONDS * 1000) {
+        stalled = true
+        timedOut = true
+        clearInterval(watchdog)
+        stop()
+      }
+    }, 5000)
     const finish = (code, error) => {
       clearTimeout(timer)
+      clearInterval(watchdog)
       handle(buffer)
       log.end()
       if (error) stats.errors.push(String(error.message || error))
       if (code && !timedOut && stderr.trim()) stats.errors.push(clip(stderr.trim(), 800))
-      resolve({ ...stats, exitCode: code, timedOut, seconds: Math.round((Date.now() - started) / 100) / 10 })
+      resolve({ ...stats, exitCode: code, timedOut, stalled, seconds: Math.round((Date.now() - started) / 100) / 10 })
     }
     child.on("error", (e) => finish(null, e))
     child.on("close", (code) => finish(code))
@@ -326,18 +344,27 @@ async function cmdRun(args) {
         if (run.results.some((r) => r.task === taskId && r.mode === mode && r.rep === rep)) continue
         n++
         const slot = path.join(WORK, run.id, `${taskId}-${mode}${run.repeat > 1 ? "-" + rep : ""}`)
-        fs.rmSync(slot, { recursive: true, force: true })
         const work = path.join(slot, "repo")
         const hidden = path.join(slot, "hidden")
-        writeTree(work, repoFiles(task))
-        git(work, "init", "-q", "-b", "main")
-        git(work, "add", "-A")
-        git(work, "commit", "-q", "-m", "start")
-        const startSha = (git(work, "rev-parse", "HEAD").stdout || "").trim()
-        process.stdout.write(`[${n}/${total}] ${pad(taskId, 26)} ${pad(mode, 5)} … `)
-        const agent = await runAgent({ work, prompt: task.prompt, mode, model: run.model, variant: run.variant,
-          timeout: Number(args.timeout) || task.timeout || 600, title: `misty-eval ${taskId} (${mode})`,
-          eventsFile: path.join(slot, "events.jsonl") })
+        let agent
+        let startSha
+        let attempts = 0
+        // A provider stall (the model never answered) gets one fresh retry.
+        do {
+          attempts++
+          fs.rmSync(slot, { recursive: true, force: true })
+          writeTree(work, repoFiles(task))
+          git(work, "init", "-q", "-b", "main")
+          git(work, "add", "-A")
+          git(work, "commit", "-q", "-m", "start")
+          startSha = (git(work, "rev-parse", "HEAD").stdout || "").trim()
+          process.stdout.write(`[${n}/${total}] ${pad(taskId, 26)} ${pad(mode, 5)} ${attempts > 1 ? "(retry after a stall) " : ""}… `)
+          agent = await runAgent({ work, prompt: task.prompt, mode, model: run.model, variant: run.variant,
+            timeout: Number(args.timeout) || task.timeout || 600, title: `misty-eval ${taskId} (${mode})`,
+            eventsFile: path.join(slot, "events.jsonl") })
+          if (agent.stalled) console.log(`stalled: no answer from the model in ${STALL_SECONDS}s`)
+        } while (agent.stalled && attempts < 2)
+        agent.attempts = attempts
         const diff = diffStats(work, startSha)
         // The checks only appear once the agent has finished.
         writeTree(hidden, hiddenFiles(task))
@@ -349,7 +376,7 @@ async function cmdRun(args) {
         saveRun(run)
         const tools = Object.values(agent.tools).reduce((a, b) => a + b, 0)
         console.log(`${check.passed ? "PASS" : "FAIL"}  ${rpad(agent.seconds + "s", 7)} ${rpad(kTokens(agent.tokens.input + agent.tokens.output), 6)} tok` +
-          `  ${tools} tools${agent.timedOut ? "  (timed out)" : ""}${agent.errors.length ? "  error: " + clip(agent.errors[0], 120) : ""}`)
+          `  ${tools} tools${agent.stalled ? "  (model stalled)" : agent.timedOut ? "  (timed out)" : ""}${agent.errors.length ? "  error: " + clip(agent.errors[0], 120) : ""}`)
       }
     }
   }
@@ -361,7 +388,7 @@ async function cmdRun(args) {
 
 // ---------------------------------------------------------------- reports
 function summarize(results) {
-  const s = { total: results.length, passed: 0, seconds: 0, tokens: 0, cost: 0, tools: 0, timeouts: 0 }
+  const s = { total: results.length, passed: 0, seconds: 0, tokens: 0, cost: 0, tools: 0, timeouts: 0, stalls: 0 }
   for (const r of results) {
     if (r.passed) s.passed++
     s.seconds += r.seconds || 0
@@ -369,6 +396,7 @@ function summarize(results) {
     s.cost += r.cost || 0
     s.tools += Object.values(r.tools || {}).reduce((a, b) => a + b, 0)
     if (r.timedOut) s.timeouts++
+    if (r.stalled) s.stalls++
   }
   return s
 }
@@ -402,6 +430,8 @@ function report(run, args) {
     say(`Smart Mode vs plain: ${d >= 0 ? "+" : ""}${d} points` +
       (byMode.plain.tokens ? `, ${Math.round((100 * byMode.smart.tokens) / byMode.plain.tokens)}% of the tokens` : ""))
   }
+  const stalls = Object.values(byMode).reduce((a, m) => a + m.stalls, 0)
+  if (stalls) say(`${stalls} run${stalls > 1 ? "s" : ""} got no answer from the model even after a retry (provider stall, not a wrong answer).`)
   say("")
   say(`${pad("task", 28)}${pad("category", 14)}${run.modes.map((m) => pad(m, 8)).join("")}`)
   for (const taskId of run.tasks) {
@@ -411,7 +441,7 @@ function report(run, args) {
       const mine = rs.filter((r) => r.mode === m)
       if (!mine.length) return pad("-", 8)
       const passed = mine.filter((r) => r.passed).length
-      return pad(mine.length > 1 ? `${passed}/${mine.length}` : passed ? "pass" : mine[0].timedOut ? "timeout" : "FAIL", 8)
+      return pad(mine.length > 1 ? `${passed}/${mine.length}` : passed ? "pass" : mine[0].stalled ? "stall" : mine[0].timedOut ? "timeout" : "FAIL", 8)
     })
     say(`${pad(taskId, 28)}${pad(rs[0].category || "", 14)}${cells.join("")}`)
   }
@@ -437,7 +467,7 @@ function report(run, args) {
     for (const r of run.results.filter((x) => !x.passed)) {
       const task = all.find((t) => t.id === r.task)
       say("")
-      say(`### ${r.task} (${r.mode})${r.timedOut ? " — timed out" : ""}`)
+      say(`### ${r.task} (${r.mode})${r.stalled ? " — the model never answered (provider stall, retried once)" : r.timedOut ? " — timed out" : ""}`)
       if (task) say(`Task: ${clip(task.prompt, 600)}`)
       say(`Hidden check said: ${clip(r.check, 700) || "(nothing)"}`)
       say(`Agent's last words: ${clip(r.lastText, 500) || "(nothing)"}`)

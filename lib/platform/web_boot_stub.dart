@@ -11,3 +11,7 @@ Widget webIframe(String url) => const SizedBox.shrink();
 
 /// Opens [url] in a new browser tab (browser build only).
 void openInNewTab(String url) {}
+
+/// Calls [open] with the app named in `#open=<app>` whenever the page's hash
+/// changes (browser build only).
+void onOpenLink(void Function(String app) open) {}
