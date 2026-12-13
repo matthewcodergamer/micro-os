@@ -6,7 +6,7 @@ name: Web edition
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, "claude/**", "feat/browser-native-linux-x64"]
   pull_request:
   workflow_dispatch:
 
