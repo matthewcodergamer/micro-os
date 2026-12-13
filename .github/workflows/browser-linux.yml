@@ -34,10 +34,14 @@ jobs:
           # Node's WebAssembly engine (V8): desktop-class timings, full run
           # (running separately on claude/browser-linux; re-enable after)
           # - { engine: node, mem: 2048, flags: "" }
-          # WebKit (Safari's engine): find out why the page crashes
-          - { engine: webkit, mem: 256, flags: "--boot-only" }
-          - { engine: webkit, mem: 256, flags: "--boot-only --no-jit" }
-          - { engine: webkit, mem: 1024, flags: "--boot-only --no-jit" }
+          # WebKit 18.2 crashed the page as soon as the emulator's JIT ran
+          # (with the JIT off it boots). Newest WebKit, closest to iOS 27:
+          - { engine: webkit, pw: latest, mem: 256, flags: "--boot-only", jsc: "" }
+          - { engine: webkit, pw: latest, mem: 1024, flags: "", jsc: "" }
+          # WebKit 18.2 with one JavaScriptCore WebAssembly tier switched off,
+          # to find the tier that crashes:
+          - { engine: webkit, pw: 1.49.1, mem: 256, flags: "--boot-only", jsc: "JSC_useOMGJIT=0" }
+          - { engine: webkit, pw: 1.49.1, mem: 256, flags: "--boot-only", jsc: "JSC_useBBQJIT=0" }
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -80,13 +84,15 @@ jobs:
       - name: Install WebKit
         if: matrix.engine == 'webkit'
         run: |
-          npm install --no-audit --no-fund --no-save playwright@1.49.1
+          npm install --no-audit --no-fund --no-save playwright@${{ matrix.pw }}
+          npx playwright --version
           npx playwright install --with-deps webkit
 
       - name: Probe
         run: |
           extra="${{ matrix.flags }}"
           if [ "${{ matrix.engine }}" = webkit ]; then extra="$extra --browser webkit"; export DEBUG=pw:browser; fi
+          for kv in ${{ matrix.jsc }}; do export "$kv"; done
           mem="${{ matrix.mem }}"
           node tool/browser-linux/probe.mjs $extra \
             --iso /tmp/alpine/alpine-virt-3.19.9-x86_64.iso \
@@ -113,13 +119,13 @@ jobs:
         run: |
           set -e
           stamp=$(date -u +%Y-%m-%dT%H-%M)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git clone -q --depth 1 --branch ci/browser-linux "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .; then :; else
             git init -q -b ci/browser-linux && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; fi
           mkdir -p "runs/$stamp"
-          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}.json" 2>/dev/null || true
-          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}-${{ matrix.pw }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}-job${{ strategy.job-index }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}-${{ matrix.pw }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}-job${{ strategy.job-index }}.json" 2>/dev/null || true
           git add -A && git commit -qm "Browser Linux probe $stamp ${{ matrix.engine }} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull -q --rebase origin ci/browser-linux 2>/dev/null || true; git push -q origin HEAD:ci/browser-linux && break; sleep 5; done
