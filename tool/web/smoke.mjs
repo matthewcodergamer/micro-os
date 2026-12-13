@@ -219,7 +219,9 @@ async function run(name, context, { phone }) {
   const onSoakErr = (e) => soak.problems.push(String(e).slice(0, 300))
   page.on("console", onSoakLog)
   page.on("pageerror", onSoakErr)
-  const soakApps = apps.filter((a) => a !== "desktop")
+  // The agents boot the in-tab Linux (measured on its own below), which
+  // would hide a leak in the apps themselves.
+  const soakApps = apps.filter((a) => !["desktop", "opencode", "claude"].includes(a))
   for (let round = 1; round <= 4; round++) {
     for (const app of soakApps) {
       await page.evaluate((app) => { location.hash = `open=${app}` }, app)
@@ -239,8 +241,41 @@ async function run(name, context, { phone }) {
   steps.push({ step: "soak: 4 rounds through every app", ok: soak.ok,
     error: soak.ok ? undefined : `memory ${soak.rounds.join(" -> ")} MB; ${soak.problems[0] || ""}` })
 
+  // Real Linux: type "linux" in a fresh Terminal, wait for the x86-64
+  // Alpine guest to boot in the tab, then run a command in it and read the
+  // answer back from the console. iPhone profile only (it takes minutes).
+  const linux = { ok: null }
+  if (phone) {
+    await step("real Linux boots in the Terminal and runs a command", async () => {
+      await page.goto(url + "?open=terminal", { waitUntil: "load" })
+      await firstFrame(page)
+      await page.waitForTimeout(3000)
+      await touchTap(page, size.width / 2, size.height * 0.35)
+      await page.waitForTimeout(800)
+      const before = webkitRssMb()
+      const started = Date.now()
+      await page.keyboard.type("linux", { delay: 20 })
+      await page.keyboard.press("Enter")
+      const status = await page.waitForFunction(
+        () => window.mistyLinux && ["ready", "failed"].includes(window.mistyLinux.status) && window.mistyLinux.status,
+        null, { timeout: 8 * 60e3, polling: 1000 }).then((h) => h.jsonValue())
+      linux.bootSeconds = Math.round((Date.now() - started) / 1000)
+      linux.status = status
+      linux.rssBeforeMb = before
+      linux.rssBootedMb = webkitRssMb()
+      if (status !== "ready") throw new Error(`Linux status ${status}`)
+      await page.keyboard.type("echo MISTY_$((6*7)) $(uname -m)", { delay: 20 })
+      await page.keyboard.press("Enter")
+      await page.waitForFunction(() => /MISTY_42 x86_64/.test(window.mistyLinux.backlog), null, { timeout: 120e3, polling: 500 })
+      linux.commandSeconds = Math.round((Date.now() - started) / 1000) - linux.bootSeconds
+      linux.ok = true
+      await shot("linux-terminal")
+    })
+    if (linux.ok !== true) linux.ok = false
+  }
+
   report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived, apps: appResults,
-    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, soak, errors, steps })
+    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, soak, linux, errors, steps })
   await page.close()
 }
 
@@ -270,9 +305,11 @@ try {
 }
 fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
 console.log(JSON.stringify(report, null, 2))
-const healthy = (r) => r.firstFrame && r.apps.every((a) => a.ok) && r.soak.ok
+const healthy = (r) => r.firstFrame && r.apps.every((a) => a.ok) && r.soak.ok && r.linux.ok !== false
 for (const r of report.runs) {
   console.log(`${r.name}: first frame ${r.firstFrameMs} ms, apps ${r.apps.filter((a) => a.ok).length}/${r.apps.length}, ` +
-    `soak memory ${r.soak.startMb} -> ${r.soak.rounds.join(" -> ")} MB, ${healthy(r) ? "OK" : "FAILED"}`)
+    `soak memory ${r.soak.startMb} -> ${r.soak.rounds.join(" -> ")} MB` +
+    (r.linux.ok == null ? "" : `, Linux ${r.linux.ok ? "booted in " + r.linux.bootSeconds + " s (" + r.linux.rssBeforeMb + " -> " + r.linux.rssBootedMb + " MB)" : "FAILED (" + r.linux.status + ")"}`) +
+    `, ${healthy(r) ? "OK" : "FAILED"}`)
 }
 process.exit(report.runs.every(healthy) ? 0 : 1)

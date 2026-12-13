@@ -16,65 +16,6 @@ class LinuxOnlyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // OpenCode and Claude Code need a real Linux process, not the browser
-    // edition's simulated WebShellPty. The browser edition therefore opens
-    // the x86-64 guest VM (CPU + Linux kernel + userspace execute locally in
-    // the browser) instead of rendering a fake agent terminal.
-    if (app == AppId.opencode || app == AppId.claude) {
-      final isOpenCode = app == AppId.opencode;
-      final agent = isOpenCode ? 'OpenCode' : 'Claude Code';
-      final commands = isOpenCode
-          ? 'apk update && apk add bash curl tar git\n'
-              'curl -fsSL https://opencode.ai/v2/install | bash\n'
-              'export PATH="\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH"\n'
-              'opencode'
-          : 'apk update && apk add bash curl libgcc libstdc++ ripgrep git\n'
-              'curl -fsSL https://claude.ai/install.sh | bash\n'
-              'mkdir -p ~/.claude\n'
-              'printf \'{"env":{"USE_BUILTIN_RIPGREP":"0"}}\n\' > ~/.claude/settings.json\n'
-              'export PATH="\$HOME/.local/bin:\$PATH"\n'
-              'claude';
-      return Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            color: MicroColors.windowBody,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$agent · browser-local x86-64 Linux',
-                  style: const TextStyle(color: MicroColors.text, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'This opens a real Alpine Linux guest. Sign in to Alpine as root (no password), '
-                  'then paste the commands below into its terminal. The guest runs on this device; '
-                  'its files are separate from Misty Files and your phone storage.',
-                  style: TextStyle(color: MicroColors.subtle, fontSize: 12, height: 1.35),
-                ),
-                const SizedBox(height: 6),
-                SelectableText(
-                  commands,
-                  style: const TextStyle(color: MicroColors.text, fontSize: 11, fontFamily: 'monospace'),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'The guest has outbound internet through a public WebSocket Ethernet relay. '
-                  'Its 1 GB RAM setting is experimental on phones; close other tabs if the browser reloads.',
-                  style: TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.3),
-                ),
-              ],
-            ),
-          ),
-          // The VM reserves a large block of memory as soon as it loads, so
-          // it starts only when asked: opening the app must never be what
-          // makes Safari reload the tab.
-          const Expanded(child: _StartOnTap()),
-        ],
-      );
-    }
     final title = linuxApp?.title ?? app?.title ?? 'This app';
     final Widget icon = linuxApp != null
         ? LinuxAppIcon(app: linuxApp!, size: 72)
@@ -341,35 +282,5 @@ class _ToolbarButton extends StatelessWidget {
       padding: EdgeInsets.zero,
     );
     return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
-  }
-}
-
-class _StartOnTap extends StatefulWidget {
-  const _StartOnTap();
-
-  @override
-  State<_StartOnTap> createState() => _StartOnTapState();
-}
-
-class _StartOnTapState extends State<_StartOnTap> {
-  bool _started = false;
-
-  @override
-  Widget build(BuildContext context) {
-    if (_started) {
-      return webIframe(
-        'https://portlandhodl.github.io/v86_64/?profile=alpine-virt&m=1024&relay_url=wss%3A%2F%2Frelay.widgetry.org%2F',
-      );
-    }
-    return ColoredBox(
-      color: MicroColors.windowBody,
-      child: Center(
-        child: FilledButton.icon(
-          onPressed: () => setState(() => _started = true),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Start Linux x86-64'),
-        ),
-      ),
-    );
   }
 }
