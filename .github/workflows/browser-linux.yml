@@ -30,9 +30,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # node: Node's WebAssembly engine (V8, desktop-class timings)
-        # webkit: inside WebKit, Safari's engine, at an iPhone-sized 1 GB
-        engine: [node, webkit]
+        include:
+          # Node's WebAssembly engine (V8): desktop-class timings, full run
+          # (running separately on claude/browser-linux; re-enable after)
+          # - { engine: node, mem: 2048, flags: "" }
+          # WebKit (Safari's engine): find out why the page crashes
+          - { engine: webkit, mem: 256, flags: "--boot-only" }
+          - { engine: webkit, mem: 256, flags: "--boot-only --no-jit" }
+          - { engine: webkit, mem: 1024, flags: "--boot-only --no-jit" }
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -80,7 +85,9 @@ jobs:
 
       - name: Probe
         run: |
-          if [ "${{ matrix.engine }}" = webkit ]; then mem=1024; extra="--browser webkit"; else mem="${{ inputs.memory || '2048' }}"; extra=""; fi
+          extra="${{ matrix.flags }}"
+          if [ "${{ matrix.engine }}" = webkit ]; then extra="$extra --browser webkit"; export DEBUG=pw:browser; fi
+          mem="${{ matrix.mem }}"
           node tool/browser-linux/probe.mjs $extra \
             --iso /tmp/alpine/alpine-virt-3.19.9-x86_64.iso \
             --kernel /tmp/alpine/boot/vmlinuz-virt --initrd /tmp/alpine/boot/initramfs-virt \
@@ -112,7 +119,7 @@ jobs:
           if git clone -q --depth 1 --branch ci/browser-linux "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .; then :; else
             git init -q -b ci/browser-linux && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; fi
           mkdir -p "runs/$stamp"
-          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}.json" 2>/dev/null || true
-          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}-${{ matrix.mem }}${{ contains(matrix.flags, 'no-jit') && '-nojit' || '' }}.json" 2>/dev/null || true
           git add -A && git commit -qm "Browser Linux probe $stamp ${{ matrix.engine }} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull -q --rebase origin ci/browser-linux 2>/dev/null || true; git push -q origin HEAD:ci/browser-linux && break; sleep 5; done

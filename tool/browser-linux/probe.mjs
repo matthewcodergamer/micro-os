@@ -32,8 +32,12 @@ const MODEL = arg("--model", "opencode/deepseek-v4.1-flash-free")
 // files are served.
 const BROWSER = arg("--browser", "")
 const SITE = arg("--site", "http://127.0.0.1:8000/")
+// --boot-only stops at the root shell; --no-jit runs the emulator's
+// interpreter only (to tell a JIT problem from a memory problem).
+const BOOT_ONLY = args.includes("--boot-only")
+const NO_JIT = args.includes("--no-jit")
 
-const report = { engine: BROWSER || "node", memoryMb: MEM, wisp: WISP, steps: [], started: new Date().toISOString() }
+const report = { engine: BROWSER || "node", jit: !NO_JIT, memoryMb: MEM, wisp: WISP, steps: [], started: new Date().toISOString() }
 const save = () => fs.writeFileSync(OUT, JSON.stringify(report, null, 2))
 const t0 = Date.now()
 const secs = (from) => Math.round((Date.now() - from) / 100) / 10
@@ -66,7 +70,8 @@ if (BROWSER === "webkit") {
   page.on("crash", () => { report.error = "WebKit page crashed"; console.log("WebKit page crashed"); save() })
   await page.exposeFunction("__serial", (t) => onText(t))
   await page.goto(SITE + "probe.html")
-  await page.evaluate(({ mem, wisp }) => window.startVM(mem, wisp), { mem: MEM, wisp: WISP })
+  page.on("console", (m) => { if (/error|fail|abort|unimplemented/i.test(m.text())) console.log("console:", m.text().slice(0, 300)) })
+  await page.evaluate(({ mem, wisp, noJit }) => window.startVM(mem, wisp, noJit), { mem: MEM, wisp: WISP, noJit: NO_JIT })
   send = (s) => page.evaluate((s) => window.vm.serial0_send(s), s).catch(() => {})
   destroy = () => browser.close()
   report.sample = () => webkitRssMb()
@@ -84,6 +89,7 @@ if (BROWSER === "webkit") {
     net_device: WISP ? { type: "virtio", relay_url: WISP } : undefined,
     autostart: true,
     log_level: 0,
+    disable_jit: NO_JIT,
   })
   emulator.add_listener("serial0-output-byte", (b) => onText(String.fromCharCode(b)))
   send = (s) => emulator.serial0_send(s)
@@ -137,7 +143,7 @@ try {
   await sh("stty -echo; export PS1='# ' TERM=dumb", 60e3)
 
   await step("cpu", "uname -m; grep -o -w -E 'sse4_2|avx|avx2|bmi2' /proc/cpuinfo | sort -u | tr '\\n' ' '; free -m | head -2", 60e3)
-  if (WISP) {
+  if (WISP && !BOOT_ONLY) {
     await step("network up", "ip link set eth0 up && udhcpc -i eth0 -q -n -t 10 && cat /etc/resolv.conf", 180e3)
     await step("repositories", "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\nhttps://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories && apk update -q", 600e3)
     await step("apk add tools", "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates", 900e3)

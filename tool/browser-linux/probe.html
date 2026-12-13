@@ -5,7 +5,7 @@
 // Boots the same Alpine x86_64 guest as probe.mjs, inside the browser, and
 // forwards its serial console to the test runner (window.__serial).
 import { V86 } from "./build/libv86.mjs"
-window.startVM = (mem, wisp) => {
+window.startVM = (mem, wisp, noJit) => {
   const vm = new V86({
     wasm_path: "./build/v86.wasm",
     bios: { url: "./bios/seabios.bin" },
@@ -18,6 +18,7 @@ window.startVM = (mem, wisp) => {
     net_device: wisp ? { type: "virtio", relay_url: wisp } : undefined,
     autostart: true,
     log_level: 0,
+    disable_jit: !!noJit,
   })
   let buf = ""
   vm.add_listener("serial0-output-byte", (b) => { buf += String.fromCharCode(b) })
