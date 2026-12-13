@@ -106,15 +106,27 @@ try {
     await step("apk add tools", "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates", 900e3)
     await step("https works", "curl -sS -o /dev/null -w '%{http_code}' https://opencode.ai/", 300e3)
 
+    // The live ISO's root is a tmpfs capped at half the RAM; the agents are
+    // ~220 MB binaries each, so give it room.
+    await step("grow root", "mount -o remount,size=85% / && df -m / | tail -1", 60e3)
+
     // OpenCode: the official installer picks the musl build and, without
     // AVX2, the baseline build.
-    await step("install opencode", "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -5; ls -la ~/.opencode/bin", 1200e3)
-    await step("opencode --version", "time ~/.opencode/bin/opencode --version", 900e3)
-    await step("opencode run", `cd /tmp && mkdir -p w && cd w && time ~/.opencode/bin/opencode run --model ${MODEL} 'Reply with exactly: misty-ok' 2>&1 | tail -5`, 1500e3)
+    await step("install opencode", "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -3; ls -la ~/.opencode/bin", 1200e3)
+    // Bun's JavaScript engine (JSC) compiles hot code to x86 at run time,
+    // which an emulator has to translate again. Compare its tiers.
+    const oc = "~/.opencode/bin/opencode"
+    await step("opencode --version (default JIT)", `time ${oc} --version`, 900e3)
+    await step("opencode --version (no JIT)", `time env BUN_JSC_useJIT=0 ${oc} --version`, 900e3)
+    await step("opencode --version (baseline JIT only)", `time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ${oc} --version`, 900e3)
+    await step("opencode --version (default, warm)", `time ${oc} --version`, 900e3)
+    await step("opencode run (baseline JIT only)", `cd /tmp && mkdir -p w && cd w && time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ${oc} run --model ${MODEL} 'Reply with exactly: misty-ok' 2>&1 | tail -4`, 1500e3)
+    await step("free space", "df -m / | tail -1; free -m | head -2", 60e3)
 
     // Claude Code: the official native installer (musl on Alpine).
-    await step("install claude code", "curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -5; ls -la ~/.local/bin", 1500e3)
-    await step("claude --version", "time ~/.local/bin/claude --version", 900e3)
+    await step("install claude code", "curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -4; ls -la ~/.local/bin", 1500e3)
+    await step("claude --version (default JIT)", "time ~/.local/bin/claude --version", 900e3)
+    await step("claude --version (baseline JIT only)", "time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.local/bin/claude --version", 900e3)
   }
   await step("memory after", "free -m | head -2", 60e3)
 } catch (e) {
