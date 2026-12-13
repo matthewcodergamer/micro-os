@@ -11,7 +11,7 @@ on:
     inputs:
       memory:
         description: Guest RAM in MB
-        default: "1024"
+        default: "2048"
   push:
     branches: ["claude/**"]
     paths:
@@ -64,7 +64,7 @@ jobs:
           node tool/browser-linux/probe.mjs \
             --iso /tmp/alpine/alpine-virt-3.19.9-x86_64.iso \
             --kernel /tmp/alpine/boot/vmlinuz-virt --initrd /tmp/alpine/boot/initramfs-virt \
-            --wisp wisp://127.0.0.1:8000/wisp/ --mem "${{ inputs.memory || '1024' }}" --out probe.json
+            --wisp wisp://127.0.0.1:8000/wisp/ --mem "${{ inputs.memory || '2048' }}" --out probe.json
 
       - name: Summary
         if: always()
