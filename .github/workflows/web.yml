@@ -81,7 +81,9 @@ jobs:
           # Python's http.server lacks; v86's own server has them.
           node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8080 --root site > /tmp/serve.log 2>&1 &
           sleep 2
-          npm install --no-save --silent playwright@1.49.1
+          # A current WebKit, like iOS 26/27 Safari (WebKit 18.2 crashed in its
+          # top WebAssembly tier as soon as the Linux emulator's JIT ran).
+          npm install --no-save --silent playwright@1.66.0
           npx playwright install --with-deps webkit
           node tool/web/smoke.mjs http://localhost:8080/micro-os/ build/web-smoke
 

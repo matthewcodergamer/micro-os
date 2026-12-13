@@ -31,6 +31,16 @@
     for (const fn of listeners) { try { fn(text) } catch (_) {} }
   }
 
+  // Safari before 26 (WebKit 18.x) crashes in its top WebAssembly tier on
+  // the emulator's JIT-generated code; there the emulator interprets
+  // instead: about four times slower, but it runs.
+  function oldSafari() {
+    const ua = navigator.userAgent
+    if (!/AppleWebKit/.test(ua) || /Chrome|CriOS|Firefox|FxiOS|Edg/.test(ua)) return false
+    const m = ua.match(/Version\/(\d+)/)
+    return !!m && Number(m[1]) < 26
+  }
+
   async function boot({ memoryMb = 768, wisp = "wisps://wisp.mercurywork.shop/v86/" } = {}) {
     setStatus("loading")
     const { V86 } = await import(base + "v86/libv86.mjs")
@@ -50,6 +60,7 @@
       disable_mouse: true,
       autostart: true,
       log_level: 0,
+      disable_jit: oldSafari(),
     })
 
     // Log in as root, bring up the network and the package mirrors once,
