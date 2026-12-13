@@ -1,0 +1,28 @@
+{
+  "engine": "webkit",
+  "jit": true,
+  "memoryMb": 256,
+  "wisp": "wisp://127.0.0.1:8000/wisp/",
+  "steps": [
+    {
+      "name": "cpu",
+      "cmd": "uname -m; grep -o -w -E 'sse4_2|avx|avx2|bmi2' /proc/cpuinfo | sort -u | tr '\\n' ' '; free -m | head -2",
+      "code": 0,
+      "output": "x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:            205          29         122          10          54         158",
+      "seconds": 0.2,
+      "webkitRssMb": 813
+    },
+    {
+      "name": "memory after",
+      "cmd": "free -m | head -2",
+      "code": 0,
+      "output": "total        used        free      shared  buff/cache   available\nMem:            205          29         122          10          54         158",
+      "seconds": 0.2,
+      "webkitRssMb": 813
+    }
+  ],
+  "started": "2026-12-13T06:30:22.243Z",
+  "loginPromptSeconds": 64.7,
+  "shellSeconds": 65.1,
+  "totalSeconds": 65.9
+}
