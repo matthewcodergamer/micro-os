@@ -89,7 +89,8 @@ void main() {
       expect(out, contains('hi there'));
       expect(out, contains('site'));
       expect(out, contains('/root/projects/site'));
-      expect(out, contains('needs Misty\'s Ubuntu'));
+      // No browser in a unit test, so no in-tab Linux to run it in.
+      expect(out, contains('opencode: needs Linux, which did not load in this browser.'));
     });
   });
 
