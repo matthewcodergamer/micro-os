@@ -1,0 +1,151 @@
+{
+  "engine": "webkit",
+  "jit": true,
+  "memoryMb": 1024,
+  "wisp": "wisp://127.0.0.1:8000/wisp/",
+  "steps": [
+    {
+      "name": "cpu",
+      "cmd": "uname -m; grep -o -w -E 'sse4_2|avx|avx2|bmi2' /proc/cpuinfo | sort -u | tr '\\n' ' '; free -m | head -2",
+      "code": 0,
+      "output": "x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:            960          39         867          10          54         819",
+      "seconds": 0.2,
+      "webkitRssMb": 819
+    },
+    {
+      "name": "network up",
+      "cmd": "ip link set eth0 up && udhcpc -i eth0 -q -n -t 10 && cat /etc/resolv.conf",
+      "code": 0,
+      "output": "udhcpc: started, v1.36.1\nudhcpc: broadcasting discover\nudhcpc: broadcasting select for 192.168.86.100, server 192.168.86.1\nudhcpc: lease of 192.168.86.100 obtained from 192.168.86.1, lease time 134217728\nnameserver 192.168.86.1",
+      "seconds": 0.6,
+      "webkitRssMb": 802
+    },
+    {
+      "name": "repositories",
+      "cmd": "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\nhttps://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories && apk update -q",
+      "code": 0,
+      "output": "",
+      "seconds": 15.4,
+      "webkitRssMb": 904
+    },
+    {
+      "name": "apk add tools",
+      "cmd": "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates",
+      "code": 0,
+      "output": "",
+      "seconds": 21.8,
+      "webkitRssMb": 964
+    },
+    {
+      "name": "https works",
+      "cmd": "curl -sS -o /dev/null -w '%{http_code}' https://opencode.ai/",
+      "code": 0,
+      "output": "200",
+      "seconds": 1.8,
+      "webkitRssMb": 967
+    },
+    {
+      "name": "grow root",
+      "cmd": "mount -o remount,size=85% / && df -m / | tail -1",
+      "code": 0,
+      "output": "tmpfs                      816        31       784   4% /",
+      "seconds": 0.2,
+      "webkitRssMb": 966
+    },
+    {
+      "name": "install opencode",
+      "cmd": "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -3; ls -la ~/.opencode/bin",
+      "code": 0,
+      "output": "\u001b[0;2mFor more information visit \u001b[0mhttps://opencode.ai/docs\n\n\ntotal 217828\ndrwxr-xr-x    2 root     root            60 Dec 13 06:34 .\ndrwxr-xr-x    3 root     root            60 Dec 13 06:32 ..\n-rwxr-xr-x    1 1001     1001     223053224 Nov 17 06:52 opencode",
+      "seconds": 130,
+      "webkitRssMb": 1270
+    },
+    {
+      "name": "opencode --version (default JIT)",
+      "cmd": "time ~/.opencode/bin/opencode --version",
+      "code": 0,
+      "output": "1.19.6\nreal\t1m 20.64s\nuser\t1m 9.12s\nsys\t0m 2.71s",
+      "seconds": 80.7,
+      "webkitRssMb": 1468
+    },
+    {
+      "name": "opencode --version (no JIT)",
+      "cmd": "time env BUN_JSC_useJIT=0 ~/.opencode/bin/opencode --version",
+      "code": 0,
+      "output": "1.19.6\nreal\t1m 9.03s\nuser\t1m 0.19s\nsys\t0m 1.51s",
+      "seconds": 69.1,
+      "webkitRssMb": 1658
+    },
+    {
+      "name": "opencode --version (baseline JIT only)",
+      "cmd": "time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode --version",
+      "code": 0,
+      "output": "1.19.6\nreal\t0m 55.07s\nuser\t0m 47.13s\nsys\t0m 1.67s",
+      "seconds": 55.3,
+      "webkitRssMb": 1759
+    },
+    {
+      "name": "opencode --version (default, warm)",
+      "cmd": "time ~/.opencode/bin/opencode --version",
+      "code": 0,
+      "output": "1.19.6\nreal\t1m 1.00s\nuser\t0m 52.09s\nsys\t0m 2.02s",
+      "seconds": 61.1,
+      "webkitRssMb": 1900
+    },
+    {
+      "name": "opencode run (baseline JIT only)",
+      "cmd": "cd /tmp && mkdir -p w && cd w && time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode run --model opencode/deepseek-v4.1-flash-free 'Reply with exactly: misty-ok' 2>&1 | tail -4",
+      "code": 0,
+      "output": "misty-ok\nreal\t7m 50.57s\nuser\t6m 49.51s\nsys\t0m 10.23s",
+      "seconds": 470.9,
+      "webkitRssMb": 2025
+    },
+    {
+      "name": "free space",
+      "cmd": "df -m / | tail -1; free -m | head -2",
+      "code": 0,
+      "output": "tmpfs                      816       265       551  32% /\n              total        used        free      shared  buff/cache   available\nMem:            960          31         619         265         310         571",
+      "seconds": 0.2,
+      "webkitRssMb": 2020
+    },
+    {
+      "name": "install claude code",
+      "cmd": "curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -4; ls -la ~/.local/bin",
+      "code": 0,
+      "output": "Checking installationâ¦\nInstalling Claude Code native build latestâ¦bash: line 227:  1857 Killed                  ( cd \"$DOWNLOAD_DIR\" && exec \"$binary_path\" install ${TARGET:+\"$TARGET\"} )\nInstallation was killed before it could finish (exit code 137). This usually means the system ran out of memory.\nClaude Code needs roughly 512MB of free memory to install. Free up memory, then run this script again.\ntotal 0\ndrwxr-xr-x    2 root     root            40 Dec 13 06:49 .\ndrwxr-xr-x    5 root     root           100 Dec 13 06:49 ..",
+      "seconds": 198.1,
+      "webkitRssMb": 1888
+    },
+    {
+      "name": "claude --version (default JIT)",
+      "cmd": "time ~/.local/bin/claude --version",
+      "code": -1,
+      "output": "timed out waiting for /__MISTY_16__(\\d+)/ (last output: \"( cd \\\"$DOWNLOAD_DIR\\\" && exec \\\"$binary_path\\\" install ${TARGET:+\\\"$TARGET\\\"} )\\r\\nInstallation was killed before it could finish (exit code 137). This usually means the system ran out of memory.\\r\\nClaude Code needs roughly 512MB of free memory to install. Free up memory, then run this script again.\\r\\ntotal 0\\r\\ndrwxr-xr-x    2 root     root            40 Dec 13 06:49 .\\r\\ndrwxr-xr-x    5 root     root           100 Dec 13 06:49 ..\\r\\n__MISTY_15__0\\r\\n# time: can't execute '/root/.local/bin/claude': No such file or directory\\r\\nCommand exited with non-zero status 127\\r\\nreal\\t0m 0.00s\\r\\nuser\\t0m 0.00s\\r\\nsys\\t0m 0.00s\\r\\n\")",
+      "seconds": null,
+      "timedOut": true,
+      "webkitRssMb": 1887
+    },
+    {
+      "name": "claude --version (baseline JIT only)",
+      "cmd": "time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.local/bin/claude --version",
+      "code": -1,
+      "output": "timed out waiting for /__MISTY_17__(\\d+)/ (last output: \"( cd \\\"$DOWNLOAD_DIR\\\" && exec \\\"$binary_path\\\" install ${TARGET:+\\\"$TARGET\\\"} )\\r\\nInstallation was killed before it could finish (exit code 137). This usually means the system ran out of memory.\\r\\nClaude Code needs roughly 512MB of free memory to install. Free up memory, then run this script again.\\r\\ntotal 0\\r\\ndrwxr-xr-x    2 root     root            40 Dec 13 06:49 .\\r\\ndrwxr-xr-x    5 root     root           100 Dec 13 06:49 ..\\r\\n__MISTY_15__0\\r\\n# time: can't execute '/root/.local/bin/claude': No such file or directory\\r\\nCommand exited with non-zero status 127\\r\\nreal\\t0m 0.00s\\r\\nuser\\t0m 0.00s\\r\\nsys\\t0m 0.00s\\r\\n\")",
+      "seconds": null,
+      "timedOut": true,
+      "webkitRssMb": 1882
+    },
+    {
+      "name": "memory after",
+      "cmd": "free -m | head -2",
+      "code": -1,
+      "output": "timed out waiting for /__MISTY_18__(\\d+)/ (last output: \"( cd \\\"$DOWNLOAD_DIR\\\" && exec \\\"$binary_path\\\" install ${TARGET:+\\\"$TARGET\\\"} )\\r\\nInstallation was killed before it could finish (exit code 137). This usually means the system ran out of memory.\\r\\nClaude Code needs roughly 512MB of free memory to install. Free up memory, then run this script again.\\r\\ntotal 0\\r\\ndrwxr-xr-x    2 root     root            40 Dec 13 06:49 .\\r\\ndrwxr-xr-x    5 root     root           100 Dec 13 06:49 ..\\r\\n__MISTY_15__0\\r\\n# time: can't execute '/root/.local/bin/claude': No such file or directory\\r\\nCommand exited with non-zero status 127\\r\\nreal\\t0m 0.00s\\r\\nuser\\t0m 0.00s\\r\\nsys\\t0m 0.00s\\r\\n\")",
+      "seconds": null,
+      "timedOut": true,
+      "webkitRssMb": 1885
+    }
+  ],
+  "started": "2026-12-13T06:30:29.302Z",
+  "loginPromptSeconds": 65.3,
+  "shellSeconds": 65.7,
+  "totalSeconds": 3032
+}
