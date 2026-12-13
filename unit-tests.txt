@@ -1,0 +1,103 @@
+No Visual Studio installation found with the requested Microsoft.VisualStudio.Component.VC.Tools.x86.x64 component.
+
+00:00 +0: loading /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart
+00:00 +0: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +1: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +2: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +3: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +4: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +5: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +6: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +7: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: extra keys send paired down/up events and release one-shot modifiers
+00:00 +8: /home/runner/work/micro-os/micro-os/test/performance_monitor_test.dart: parseMeminfo reads total, available and swap in KiB
+00:00 +9: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +10: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +11: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +12: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +13: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +14: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +15: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +16: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +17: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +18: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +19: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +20: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +21: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +22: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +23: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:00 +24: /home/runner/work/micro-os/micro-os/test/desktop_key_bar_test.dart: modifier lock holds Ctrl until tapped a third time
+00:01 +25: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: ShellMode automatic uses full-screen apps on phones and windows on tablets
+00:01 +26: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: ShellMode explicit modes ignore the screen size
+00:01 +27: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: ShellMode storage values round-trip and unknown values fall back
+00:01 +28: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: DesktopState presentation a phone opens apps edge to edge above the home indicator
+00:01 +29: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: DesktopState presentation desktop mode keeps a floating, screen-sized window on a phone
+00:01 +30: /home/runner/work/micro-os/micro-os/test/shell_mode_test.dart: DesktopState presentation switching modes full-screens and restores windows losslessly
+00:01 +31: /home/runner/work/micro-os/micro-os/test/rootfs_extractor_test.dart: unpacks every part in parallel from byte ranges of one file
+00:02 +32: /home/runner/work/micro-os/micro-os/test/linux_apps_test.dart: a Linux app counts as installed only when its program exists
+00:02 +33: /home/runner/work/micro-os/micro-os/test/linux_apps_test.dart: install offers name the right Ubuntu package
+00:03 +34: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +35: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +36: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +37: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +38: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +39: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +40: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +41: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +42: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +43: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +44: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: animated login screen continues when no password is configured
+00:03 +45: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password field is shown right away, like macOS
+00:04 +46: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password login rejects wrong input and accepts the saved password
+00:04 +47: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:04 +48: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:04 +49: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:04 +50: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:04 +51: /home/runner/work/micro-os/micro-os/test/login_screen_test.dart: password visibility control appears once typing starts
+00:05 +52: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a tap clicks under the cursor, not under the finger
+00:05 +53: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a tap clicks under the cursor, not under the finger
+00:05 +54: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a tap clicks under the cursor, not under the finger
+00:05 +55: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a tap clicks under the cursor, not under the finger
+00:05 +56: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: dragging one finger moves the cursor and only hovers
+00:05 +57: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: a two-finger tap is a right-click
+00:05 +58: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: touch and hold, then lift, is a right-click
+00:05 +59: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: tap then touch-and-move drags with the button held
+00:05 +60: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: two fingers scroll under the cursor
+00:05 +61: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: touches pass straight through when the cursor is off
+00:05 +62: /home/runner/work/micro-os/micro-os/test/desktop_cursor_test.dart: the cursor stays inside the screen
+00:05 +63: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: every Smart Mode file exists and its folder is bundled
+00:05 +64: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: every shipped skill, agent and command is installed
+00:05 +65: /home/runner/work/micro-os/micro-os/test/opencode_pack_test.dart: install writes the pack, replaces the old MCP server and keeps user rules
+00:06 +66: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: parses a misty-show request
+00:06 +67: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: ignores files that are not requests
+00:06 +68: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: ignores relative paths
+00:06 +69: /home/runner/work/micro-os/micro-os/test/misty_show_test.dart: labels say where the pictures came from
+00:06 +70: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: splitTerminalPaste keeps every chunk within the configured UTF-16 size
+00:06 +71: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: splitTerminalPaste never splits emoji surrogate pairs and preserves UTF-8 bytes
+00:06 +72: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: splitTerminalPaste preserves multiline code and mixed Unicode exactly
+00:06 +73: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: splitTerminalPaste returns no chunks for empty input
+00:06 +74: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: splitTerminalPaste rejects chunk sizes that cannot preserve a surrogate pair
+00:06 +75: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: terminalPastePayload wraps text in bracketed-paste markers when the app asked for them
+00:06 +76: /home/runner/work/micro-os/micro-os/test/terminal_paste_test.dart: terminalPastePayload pasted text cannot end the paste early
+00:06 +77: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: an Open-Meteo forecast parses into now, 24 hours and 7 days
+00:06 +78: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: forecast requests ask for the chosen unit
+00:06 +79: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: currency conversion goes through the base currency
+00:06 +80: /home/runner/work/micro-os/micro-os/test/weather_currency_test.dart: converted amounts are formatted for reading
+00:07 +81: /home/runner/work/micro-os/micro-os/test/desktop_input_test.dart: DesktopPointerMode defaults to trackpad for unknown or missing values
+00:07 +82: /home/runner/work/micro-os/micro-os/test/desktop_input_test.dart: DesktopPointerMode round-trips both modes through storage
+00:07 +83: /home/runner/work/micro-os/micro-os/test/desktop_input_test.dart: DesktopPointerMode cycles through both pointer profiles
+00:07 +84: /home/runner/work/micro-os/micro-os/test/desktop_input_test.dart: DesktopPointerMode only trackpad mode draws the virtual cursor
+00:07 +85: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: pasted picture names are timestamped and shell friendly
+00:07 +86: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: uniqueGuestPath keeps the first free name
+00:07 +87: /home/runner/work/micro-os/micro-os/test/image_clipboard_test.dart: uniqueGuestPath falls back to the guest path without a host
+00:07 +88: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry a window opened before the screen is measured is never zero-sized
+00:07 +89: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry a compact screen pins the window to the usable area
+00:07 +90: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: DesktopState geometry rotation clamps a floating window back inside the usable area
+00:07 +91: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager focusing the front window does not rebuild the desktop
+00:07 +92: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager going home steps every window aside but keeps it running
+00:07 +93: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager new windows cascade instead of stacking exactly on top
+00:07 +94: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager snapping tiles a window to half the screen and dragging restores it
+00:07 +95: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Window manager a minimized window keeps its place in the window list
+00:07 +96: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers the Valley photo is the default wallpaper
+00:07 +97: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers every wallpaper has a blurred glass copy and a unique id
+00:07 +98: /home/runner/work/micro-os/micro-os/test/desktop_state_test.dart: Wallpapers an unknown wallpaper id falls back to the default
+00:07 +99: All tests passed!

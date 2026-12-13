@@ -1,0 +1,7 @@
+source_sha=75c60aaab8ff9fdee015a1697ce73d306a50aa19
+source_ref=claude/browser-linux-app
+analyze=success
+unit_tests=success
+screenshots=success
+smart_mode=success
+run=https://github.com/matthewcodergamer/micro-os/actions/runs/49081597198
