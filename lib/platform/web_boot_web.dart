@@ -184,3 +184,17 @@ Widget webIframe(String url) {
 void openInNewTab(String url) {
   web.window.open(url, '_blank');
 }
+
+/// In-page deep links: setting the hash to `#open=<app>` opens that app
+/// without reloading, so a bookmark, a script or the soak test can switch
+/// apps in one long session.
+void onOpenLink(void Function(String app) open) {
+  web.window.addEventListener(
+    'hashchange',
+    ((web.Event _) {
+      final hash = web.window.location.hash;
+      final match = RegExp(r'open=([A-Za-z]+)').firstMatch(hash);
+      if (match != null) open(match.group(1)!);
+    }).toJS,
+  );
+}

@@ -26,13 +26,13 @@ class LinuxOnlyApp extends StatelessWidget {
       final commands = isOpenCode
           ? 'apk update && apk add bash curl tar git\n'
               'curl -fsSL https://opencode.ai/v2/install | bash\n'
-              'export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"\n'
+              'export PATH="\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH"\n'
               'opencode'
           : 'apk update && apk add bash curl libgcc libstdc++ ripgrep git\n'
               'curl -fsSL https://claude.ai/install.sh | bash\n'
               'mkdir -p ~/.claude\n'
               'printf \'{"env":{"USE_BUILTIN_RIPGREP":"0"}}\n\' > ~/.claude/settings.json\n'
-              'export PATH="$HOME/.local/bin:$PATH"\n'
+              'export PATH="\$HOME/.local/bin:\$PATH"\n'
               'claude';
       return Column(
         children: [
@@ -62,17 +62,16 @@ class LinuxOnlyApp extends StatelessWidget {
                 const SizedBox(height: 4),
                 const Text(
                   'The guest has outbound internet through a public WebSocket Ethernet relay. '
-                  'Its 2 GB RAM setting is experimental on phones; close other tabs if the browser reloads.',
+                  'Its 1 GB RAM setting is experimental on phones; close other tabs if the browser reloads.',
                   style: TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.3),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: webIframe(
-              'https://portlandhodl.github.io/v86_64/?profile=alpine-virt&m=2048&relay_url=wss%3A%2F%2Frelay.widgetry.org%2F',
-            ),
-          ),
+          // The VM reserves a large block of memory as soon as it loads, so
+          // it starts only when asked: opening the app must never be what
+          // makes Safari reload the tab.
+          const Expanded(child: _StartOnTap()),
         ],
       );
     }
@@ -342,5 +341,35 @@ class _ToolbarButton extends StatelessWidget {
       padding: EdgeInsets.zero,
     );
     return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+  }
+}
+
+class _StartOnTap extends StatefulWidget {
+  const _StartOnTap();
+
+  @override
+  State<_StartOnTap> createState() => _StartOnTapState();
+}
+
+class _StartOnTapState extends State<_StartOnTap> {
+  bool _started = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_started) {
+      return webIframe(
+        'https://portlandhodl.github.io/v86_64/?profile=alpine-virt&m=1024&relay_url=wss%3A%2F%2Frelay.widgetry.org%2F',
+      );
+    }
+    return ColoredBox(
+      color: MicroColors.windowBody,
+      child: Center(
+        child: FilledButton.icon(
+          onPressed: () => setState(() => _started = true),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Start Linux x86-64'),
+        ),
+      ),
+    );
   }
 }

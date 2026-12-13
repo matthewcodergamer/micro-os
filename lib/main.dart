@@ -5,6 +5,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'app_scope.dart';
 import 'core/desktop_cursor.dart';
@@ -25,6 +26,9 @@ bool _appStarted = false;
 Future<void> main() async {
   // Misty's binding lets the Desktop-mode trackpad turn touches into a mouse.
   MistyBinding.ensureInitialized();
+  // Misty has no URL routes. Without this, Flutter web reads the URL hash as
+  // a page route, so an in-page link like #open=notes threw a null error.
+  if (kIsWeb) setUrlStrategy(null);
 
   // Render actionable build errors instead of leaving app windows blank.
   FlutterError.onError = FlutterError.presentError;
@@ -271,7 +275,10 @@ class _MistyOSAppState extends State<MistyOSApp> {
     _desktop = DesktopState(widget.runtime);
     widget.settings.addListener(_syncPointer);
     _syncPointer();
-    if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
+      onOpenLink(_openApp);
+    }
   }
 
   /// Browser edition deep links: `?open=notes` (or files, terminal, weather,
@@ -280,6 +287,12 @@ class _MistyOSAppState extends State<MistyOSApp> {
   void _openFromLink() {
     final name = Uri.base.queryParameters['open'];
     if (name == null || name.isEmpty) return;
+    _openApp(name);
+  }
+
+  /// Unlocks and opens the app called [name] (an [AppId] name).
+  void _openApp(String name) {
+    if (!mounted) return;
     AppId? app;
     for (final candidate in AppId.values) {
       if (candidate.name == name) app = candidate;

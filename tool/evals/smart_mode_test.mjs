@@ -94,14 +94,17 @@ await test("one weak word does not drag a skill in", async () => {
   assert.doesNotMatch(note, /misty-ui-polish/)
 })
 
-await test("skills bring the skills they depend on, and the right reviewers", async () => {
+await test("skills bring the skills they depend on; reviewers only when a review is asked for", async () => {
   const note = await noteFor("dep", "Make the settings page look like this reference", [{ mime: "image/png", uri: "file:///tmp/r.png" }])
   assert.match(note, /misty-reference-match/)
   assert.match(note, /misty-screenshots: needed by/)
-  assert.match(note, /misty-visual-qa/)
+  assert.doesNotMatch(note, /misty-visual-qa/, "no subagent nobody asked for")
   const sec = await noteFor("sec", "audit the login for a path traversal vulnerability")
   assert.match(sec, /misty-security/)
   assert.match(sec, /misty-auditor/)
+  const fix = await noteFor("fx", "fix the path traversal vulnerability in the file server")
+  assert.match(fix, /misty-security/)
+  assert.doesNotMatch(fix, /misty-auditor/)
 })
 
 const LONG = [
@@ -112,11 +115,14 @@ const LONG = [
   "Finally rename the Files app to Finder everywhere.",
 ].join(" ")
 
-await test("a complex request gets the work protocol, misty-think and a reviewer", async () => {
+await test("a complex request gets the work protocol and misty-think, with a self-review instead of a subagent", async () => {
   const note = await noteFor("cx", LONG)
   assert.match(note, /This is a complex request/)
   assert.match(note, /misty-think/)
-  assert.match(note, /misty-reviewer/)
+  assert.match(note, /self-review/)
+  assert.doesNotMatch(note, /- misty-reviewer:/)
+  const asked = await noteFor("cy", LONG + " Then get a second opinion on the diff.")
+  assert.match(asked, /misty-reviewer/)
   const simple = await noteFor("sx", "fix the typo in the README title")
   assert.doesNotMatch(simple, /complex request/)
 })
