@@ -27,6 +27,12 @@ concurrency:
 
 jobs:
   probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        # node: Node's WebAssembly engine (V8, desktop-class timings)
+        # webkit: inside WebKit, Safari's engine, at an iPhone-sized 1 GB
+        engine: [node, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -54,27 +60,41 @@ jobs:
           7z x -y alpine-virt-3.19.9-x86_64.iso boot/vmlinuz-virt boot/initramfs-virt > /dev/null
           ls -la /tmp/alpine /tmp/alpine/boot
 
-      - name: Start Wisp proxy
+      - name: Serve the probe site and a Wisp proxy
         run: |
-          node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8000 --root third_party/v86_64 --wisp > /tmp/serve.log 2>&1 &
+          mkdir -p /tmp/site
+          ln -s "$PWD/third_party/v86_64/build" /tmp/site/build
+          ln -s "$PWD/third_party/v86_64/bios" /tmp/site/bios
+          ln -s /tmp/alpine/alpine-virt-3.19.9-x86_64.iso /tmp/site/alpine.iso
+          ln -s /tmp/alpine/boot/vmlinuz-virt /tmp/site/vmlinuz-virt
+          ln -s /tmp/alpine/boot/initramfs-virt /tmp/site/initramfs-virt
+          cp tool/browser-linux/probe.html /tmp/site/
+          node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8000 --root /tmp/site --wisp > /tmp/serve.log 2>&1 &
           sleep 3; cat /tmp/serve.log
+
+      - name: Install WebKit
+        if: matrix.engine == 'webkit'
+        run: |
+          npm install --no-audit --no-fund --no-save playwright@1.49.1
+          npx playwright install --with-deps webkit
 
       - name: Probe
         run: |
-          node tool/browser-linux/probe.mjs \
+          if [ "${{ matrix.engine }}" = webkit ]; then mem=1024; extra="--browser webkit"; else mem="${{ inputs.memory || '2048' }}"; extra=""; fi
+          node tool/browser-linux/probe.mjs $extra \
             --iso /tmp/alpine/alpine-virt-3.19.9-x86_64.iso \
             --kernel /tmp/alpine/boot/vmlinuz-virt --initrd /tmp/alpine/boot/initramfs-virt \
-            --wisp wisp://127.0.0.1:8000/wisp/ --mem "${{ inputs.memory || '2048' }}" --out probe.json
+            --wisp wisp://127.0.0.1:8000/wisp/ --mem "$mem" --out probe.json
 
       - name: Summary
         if: always()
         run: |
           node -e '
             const r = JSON.parse(require("fs").readFileSync("probe.json", "utf8"))
-            const lines = ["## Browser Linux probe (v86_64, Alpine x86_64, " + r.memoryMb + " MB, Node wasm)", "",
+            const lines = ["## Browser Linux probe (v86_64, Alpine x86_64, " + r.memoryMb + " MB, " + r.engine + ")", "",
               "login prompt: " + r.loginPromptSeconds + " s, shell: " + r.shellSeconds + " s, total: " + r.totalSeconds + " s", "",
-              "| step | result | seconds |", "|---|---|---|"]
-            for (const s of r.steps) lines.push("| " + s.name + " | " + (s.code === 0 ? "ok" : "failed " + s.code) + " | " + (s.seconds ?? "timeout") + " |")
+              "| step | result | seconds | WebKit MB |", "|---|---|---|---|"]
+            for (const s of r.steps) lines.push("| " + s.name + " | " + (s.code === 0 ? "ok" : "failed " + s.code) + " | " + (s.seconds ?? "timeout") + " | " + (s.webkitRssMb ?? "") + " |")
             if (r.error) lines.push("", "error: " + r.error.slice(0, 500))
             lines.push("", "### Output of each step")
             for (const s of r.steps) lines.push("", "**" + s.name + "**", "```", s.output.slice(-1200), "```")
@@ -92,6 +112,7 @@ jobs:
           if git clone -q --depth 1 --branch ci/browser-linux "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .; then :; else
             git init -q -b ci/browser-linux && git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; fi
           mkdir -p "runs/$stamp"
-          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe.json" 2>/dev/null || true
-          cp "$GITHUB_WORKSPACE/probe.json" latest-probe.json 2>/dev/null || true
-          git add -A && git commit -qm "Browser Linux probe $stamp (${GITHUB_SHA::7})" && git push -q origin ci/browser-linux
+          cp "$GITHUB_WORKSPACE/probe.json" "runs/$stamp/probe-${{ matrix.engine }}.json" 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE/probe.json" "latest-probe-${{ matrix.engine }}.json" 2>/dev/null || true
+          git add -A && git commit -qm "Browser Linux probe $stamp ${{ matrix.engine }} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull -q --rebase origin ci/browser-linux 2>/dev/null || true; git push -q origin HEAD:ci/browser-linux && break; sleep 5; done

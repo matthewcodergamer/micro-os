@@ -13,10 +13,10 @@
 import fs from "node:fs"
 import path from "node:path"
 import url from "node:url"
+import { execSync } from "node:child_process"
 
 const here = path.dirname(url.fileURLToPath(import.meta.url))
 const v86dir = path.resolve(here, "../../third_party/v86_64")
-const { V86 } = await import(path.join(v86dir, "build/libv86.mjs"))
 
 const args = process.argv.slice(2)
 const arg = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def }
@@ -27,32 +27,68 @@ const WISP = arg("--wisp", "")
 const MEM = Number(arg("--mem", 1024))
 const OUT = arg("--out", "probe.json")
 const MODEL = arg("--model", "opencode/deepseek-v4.1-flash-free")
+// --browser webkit runs the VM inside WebKit (Safari's engine) instead of
+// Node; --site is the URL where probe.html, build/, bios/ and the Alpine
+// files are served.
+const BROWSER = arg("--browser", "")
+const SITE = arg("--site", "http://127.0.0.1:8000/")
 
-const report = { memoryMb: MEM, wisp: WISP, steps: [], started: new Date().toISOString() }
+const report = { engine: BROWSER || "node", memoryMb: MEM, wisp: WISP, steps: [], started: new Date().toISOString() }
 const save = () => fs.writeFileSync(OUT, JSON.stringify(report, null, 2))
 const t0 = Date.now()
 const secs = (from) => Math.round((Date.now() - from) / 100) / 10
 
-const emulator = new V86({
-  wasm_path: path.join(v86dir, "build/v86.wasm"),
-  bios: { url: path.join(v86dir, "bios/seabios.bin") },
-  vga_bios: { url: path.join(v86dir, "bios/vgabios.bin") },
-  cdrom: { url: ISO },
-  bzimage: { url: KERNEL },
-  initrd: { url: INITRD },
-  cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=ttyS0 quiet",
-  memory_size: MEM * 1024 * 1024,
-  net_device: WISP ? { type: "virtio", relay_url: WISP } : undefined,
-  autostart: true,
-  log_level: 0,
-})
+// The WebKit content processes' resident memory, in MB (Linux CI only).
+function webkitRssMb() {
+  try {
+    let kb = 0
+    for (const line of execSync("ps -eo rss,comm", { encoding: "utf8" }).split("\n")) {
+      const [rss, ...rest] = line.trim().split(/\s+/)
+      if (/WebKitWebProces|WebProcess/.test(rest.join(" "))) kb += Number(rss) || 0
+    }
+    return Math.round(kb / 1024)
+  } catch { return null }
+}
 
 let out = ""
-emulator.add_listener("serial0-output-byte", (b) => {
-  out += String.fromCharCode(b)
+const onText = (t) => {
+  out += t
   if (out.length > 400000) out = out.slice(-200000)
-})
-const send = (s) => emulator.serial0_send(s)
+}
+let send
+let destroy
+let browser
+if (BROWSER === "webkit") {
+  const { webkit } = await import("playwright")
+  browser = await webkit.launch()
+  const page = await (await browser.newContext()).newPage()
+  page.on("pageerror", (e) => console.log("page error:", String(e).slice(0, 300)))
+  page.on("crash", () => { report.error = "WebKit page crashed"; console.log("WebKit page crashed"); save() })
+  await page.exposeFunction("__serial", (t) => onText(t))
+  await page.goto(SITE + "probe.html")
+  await page.evaluate(({ mem, wisp }) => window.startVM(mem, wisp), { mem: MEM, wisp: WISP })
+  send = (s) => page.evaluate((s) => window.vm.serial0_send(s), s).catch(() => {})
+  destroy = () => browser.close()
+  report.sample = () => webkitRssMb()
+} else {
+  const { V86 } = await import(path.join(v86dir, "build/libv86.mjs"))
+  const emulator = new V86({
+    wasm_path: path.join(v86dir, "build/v86.wasm"),
+    bios: { url: path.join(v86dir, "bios/seabios.bin") },
+    vga_bios: { url: path.join(v86dir, "bios/vgabios.bin") },
+    cdrom: { url: ISO },
+    bzimage: { url: KERNEL },
+    initrd: { url: INITRD },
+    cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=ttyS0 quiet",
+    memory_size: MEM * 1024 * 1024,
+    net_device: WISP ? { type: "virtio", relay_url: WISP } : undefined,
+    autostart: true,
+    log_level: 0,
+  })
+  emulator.add_listener("serial0-output-byte", (b) => onText(String.fromCharCode(b)))
+  send = (s) => emulator.serial0_send(s)
+  destroy = () => emulator.destroy()
+}
 
 async function waitFor(re, ms, from = 0) {
   const end = Date.now() + ms
@@ -81,9 +117,10 @@ async function step(name, cmd, ms) {
   process.stdout.write(`[${secs(t0)}s] ${name} … `)
   let r
   try { r = await sh(cmd, ms) } catch (e) { r = { code: -1, output: String(e.message).slice(-1500), seconds: null, timedOut: true } }
+  if (report.sample) r.webkitRssMb = report.sample()
   report.steps.push({ name, cmd, ...r })
   save()
-  console.log(`${r.code === 0 ? "ok" : "FAILED (" + r.code + ")"} ${r.seconds ?? "-"}s`)
+  console.log(`${r.code === 0 ? "ok" : "FAILED (" + r.code + ")"} ${r.seconds ?? "-"}s${r.webkitRssMb ? "  WebKit " + r.webkitRssMb + " MB" : ""}`)
   if (r.code !== 0) console.log(r.output.split("\n").slice(-8).join("\n"))
   return r
 }
@@ -134,6 +171,7 @@ try {
   console.log("error:", report.error)
 }
 report.totalSeconds = secs(t0)
+delete report.sample
 save()
-emulator.destroy()
+await destroy()
 process.exit(0)
