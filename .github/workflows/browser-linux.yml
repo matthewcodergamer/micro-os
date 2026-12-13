@@ -31,17 +31,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Node's WebAssembly engine (V8): desktop-class timings, full run
-          # (running separately on claude/browser-linux; re-enable after)
-          # - { engine: node, mem: 2048, flags: "" }
-          # WebKit 18.2 crashed the page as soon as the emulator's JIT ran
-          # (with the JIT off it boots). Newest WebKit, closest to iOS 27:
-          - { engine: webkit, pw: latest, mem: 256, flags: "--boot-only", jsc: "" }
-          - { engine: webkit, pw: latest, mem: 1024, flags: "", jsc: "" }
-          # WebKit 18.2 with one JavaScriptCore WebAssembly tier switched off,
-          # to find the tier that crashes:
-          - { engine: webkit, pw: 1.49.1, mem: 256, flags: "--boot-only", jsc: "JSC_useOMGJIT=0" }
-          - { engine: webkit, pw: 1.49.1, mem: 256, flags: "--boot-only", jsc: "JSC_useBBQJIT=0" }
+          # Node's WebAssembly engine (V8): desktop-class timings
+          - { engine: node, pw: none, mem: 2048, flags: "", jsc: "" }
+          # Current WebKit (Safari's engine; WebKit 18.2's top WebAssembly
+          # tier crashes on the emulator's JIT) at an iPhone-sized 1 GB
+          - { engine: webkit, pw: 1.66.0, mem: 1024, flags: "", jsc: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

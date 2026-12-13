@@ -153,23 +153,31 @@ try {
     // ~220 MB binaries each, so give it room.
     await step("grow root", "mount -o remount,size=85% / && df -m / | tail -1", 60e3)
 
+    // Every agent command gets a hard limit inside the guest too, so one
+    // that hangs cannot block the steps after it.
+    const lim = (sec, cmd) => `timeout -s KILL ${sec} sh -c '${cmd.replace(/'/g, "'\\''")}'`
+    const BASE = "env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0"
+
     // OpenCode: the official installer picks the musl build and, without
     // AVX2, the baseline build.
-    await step("install opencode", "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -3; ls -la ~/.opencode/bin", 1200e3)
-    // Bun's JavaScript engine (JSC) compiles hot code to x86 at run time,
-    // which an emulator has to translate again. Compare its tiers.
+    await step("install opencode", lim(900, "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -2; ls -la ~/.opencode/bin"), 960e3)
     const oc = "~/.opencode/bin/opencode"
-    await step("opencode --version (default JIT)", `time ${oc} --version`, 900e3)
-    await step("opencode --version (no JIT)", `time env BUN_JSC_useJIT=0 ${oc} --version`, 900e3)
-    await step("opencode --version (baseline JIT only)", `time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ${oc} --version`, 900e3)
-    await step("opencode --version (default, warm)", `time ${oc} --version`, 900e3)
-    await step("opencode run (baseline JIT only)", `cd /tmp && mkdir -p w && cd w && time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ${oc} run --model ${MODEL} 'Reply with exactly: misty-ok' 2>&1 | tail -4`, 1500e3)
-    await step("free space", "df -m / | tail -1; free -m | head -2", 60e3)
+    // Bun's JavaScript engine (JSC) compiles hot code to x86 at run time,
+    // which the emulator then has to translate again: compare its tiers.
+    await step("opencode --version (default JIT)", "time " + lim(600, `${oc} --version`), 660e3)
+    await step("opencode --version (baseline JIT only)", "time " + lim(600, `${BASE} ${oc} --version`), 660e3)
+    await step("opencode --version (no JIT)", "time " + lim(600, `env BUN_JSC_useJIT=0 ${oc} --version`), 660e3)
 
     // Claude Code: the official native installer (musl on Alpine).
-    await step("install claude code", "curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -4; ls -la ~/.local/bin", 1500e3)
-    await step("claude --version (default JIT)", "time ~/.local/bin/claude --version", 900e3)
-    await step("claude --version (baseline JIT only)", "time env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.local/bin/claude --version", 900e3)
+    await step("install claude code", lim(900, "curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -3; ls -la ~/.local/bin"), 960e3)
+    await step("claude --version (default JIT)", "time " + lim(600, "~/.local/bin/claude --version"), 660e3)
+    await step("claude --version (baseline JIT only)", "time " + lim(600, `${BASE} ~/.local/bin/claude --version`), 660e3)
+    await step("free space", "df -m / | tail -1; free -m | head -2", 60e3)
+
+    // A real request to the free model, both ways.
+    const ask = `--model ${MODEL} 'Reply with exactly: misty-ok'`
+    await step("opencode run (default JIT)", "cd /tmp && mkdir -p w && cd w && time " + lim(1200, `${oc} run ${ask} 2>&1 | tail -3`), 1260e3)
+    await step("opencode run (baseline JIT only)", "cd /tmp/w && time " + lim(1200, `${BASE} ${oc} run ${ask} 2>&1 | tail -3`), 1260e3)
   }
   await step("memory after", "free -m | head -2", 60e3)
 } catch (e) {
