@@ -1,0 +1,10 @@
+{
+  "engine": "webkit",
+  "jit": true,
+  "memoryMb": 256,
+  "wisp": "wisp://127.0.0.1:8000/wisp/",
+  "steps": [],
+  "started": "2026-12-13T06:30:22.757Z",
+  "error": "timed out waiting for /login: $/m (last output: \"\")",
+  "totalSeconds": 605.1
+}
