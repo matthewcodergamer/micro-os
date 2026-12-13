@@ -86,13 +86,18 @@ class WebShellPty implements Pty {
   bool _inLinux = false;
   final List<void Function()> _linuxOff = <void Function()>[];
 
+  // Both agents are Bun programs. Bun's top JIT tiers (DFG/FTL) emit x86
+  // code that the emulator must translate again; with only the baseline JIT
+  // a real "opencode run" took 4m37s instead of 6m04s in CI.
+  static const String _bunTiers = 'export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0; ';
+
   static const Map<String, String> _agentScripts = <String, String>{
-    'opencode': 'export PATH="\$HOME/.opencode/bin:\$PATH"; '
+    'opencode': '${_bunTiers}export PATH="\$HOME/.opencode/bin:\$PATH"; '
         'command -v opencode >/dev/null || { echo "Installing OpenCode (first run in this tab)..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
         'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path; }; '
         'mkdir -p ~/project && cd ~/project && opencode',
-    'claude': 'export PATH="\$HOME/.local/bin:\$PATH" USE_BUILTIN_RIPGREP=0; '
+    'claude': '${_bunTiers}export PATH="\$HOME/.local/bin:\$PATH" USE_BUILTIN_RIPGREP=0; '
         'command -v claude >/dev/null || { echo "Installing Claude Code (first run in this tab)..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
         'curl -fsSL https://claude.ai/install.sh | bash; }; '
@@ -127,7 +132,8 @@ class WebShellPty implements Pty {
         }
       default:
         _println('${_bold}Starting real Linux$_reset: Alpine x86_64 on the v86_64 emulator, in this tab.');
-        _println('${_dim}The first boot takes a minute or more on a phone. Files inside it are separate from Finder.$_reset');
+        _println('${_dim}Booting takes a minute or more; OpenCode and Claude Code then take minutes per answer.$_reset');
+        _println('${_dim}Its files are separate from Finder and are lost when the page reloads.$_reset');
         _linuxOff.add(LinuxVm.onStatus((status, detail) {
           if (status == 'ready') {
             if (detail == 'offline') _println('${_red}No internet in Linux: the network proxy did not answer.$_reset');
@@ -136,7 +142,8 @@ class WebShellPty implements Pty {
             _println('$_red Linux failed to start: ${detail ?? 'unknown error'}$_reset');
           }
         }));
-        unawaited(LinuxVm.start().catchError((Object _) {}));
+        // 1 GB: one agent (a ~220 MB binary in the RAM disk) fits.
+        unawaited(LinuxVm.start(memoryMb: 1024).catchError((Object _) {}));
     }
   }
 
