@@ -1,0 +1,635 @@
+// Misty OS Smart Mode plugin for OpenCode.
+//
+// 1. Memory: every request starts with what earlier sessions saved (project
+//    notes, lessons, the open task list), so the agent does not relearn the
+//    project each time. Requests and final answers are kept day by day in
+//    .misty/history/, searchable with the misty_recall tool.
+// 2. Screenshots taken with the Playwright browser tools appear in the Misty
+//    Terminal straight away, through the misty-show command.
+// 3. Context compaction keeps the user's asks, decisions and open todos, so a
+//    long session does not forget what it was doing.
+// 4. Skill routing: each request is scored against every skill's signals;
+//    the few that fit (and the skills they depend on) are named, with the
+//    reviewer subagents to use, and complex requests get a work protocol.
+// 5. Self-check: when the agent stops after changing files on a request with
+//    several asks, it is asked once to prove each ask before it hands back.
+//
+// Installed by Misty OS Settings > Smart Mode and removed when it is turned
+// off. It only uses Node built-ins, and every hook swallows its own errors so
+// it can never break a tool call.
+import { execFile } from "node:child_process"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { isAbsolute, join, resolve } from "node:path"
+
+const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i
+// Markdown links such as "- [Screenshot of viewport](.playwright-mcp/page.png)"
+// and bare absolute paths such as "/tmp/out/page.png".
+const LINKED = /\]\(([^)\s]+)\)/g
+const ABSOLUTE = /(?:^|[\s"'`(])(\/[^\s"'`<>()|\]]+\.(?:png|jpe?g|webp|gif))/gim
+const SHOT_DIR = join(process.env.MISTY_SHOW_DIR || "/tmp/misty-show", "shots")
+
+const COMPACTION_NOTE = [
+  "Misty Smart Mode: in the summary, keep these sections so work can continue",
+  "without re-asking the user:",
+  "1. The user's requests, quoted or closely paraphrased, each marked done,",
+  "   in progress or not started.",
+  "2. Decisions made and preferences the user stated (including things they",
+  "   said NOT to do).",
+  "3. Files changed or created, with one line each on why.",
+  "4. Commands that build, test or run the project, and their last result.",
+  "5. Open problems: the exact error text, what was tried, what was ruled out.",
+  "6. The next concrete step.",
+  "Before the summary replaces the conversation, save anything a future session",
+  "needs with misty_remember, and keep misty_task up to date for long work.",
+].join("\n")
+
+// ------------------------------------------------------------------ memory
+
+const HOME = process.env.HOME || homedir()
+const GLOBAL_DIR = join(HOME, ".misty")
+const cache = new Map()
+
+/** File text, re-read only when it changes. */
+function cached(file) {
+  try {
+    const stat = statSync(file)
+    const hit = cache.get(file)
+    if (hit && hit.mtime === stat.mtimeMs) return hit.text
+    const text = readFileSync(file, "utf8")
+    cache.set(file, { mtime: stat.mtimeMs, text })
+    return text
+  } catch {
+    return ""
+  }
+}
+
+/** The last [max] characters, cut at a line start. */
+function tail(text, max) {
+  const trimmed = text.trim()
+  if (trimmed.length <= max) return trimmed
+  const cut = trimmed.slice(-max)
+  return "…\n" + cut.slice(cut.indexOf("\n") + 1)
+}
+
+function memoryBlock(root) {
+  const parts = []
+  const notes = cached(join(root, ".misty", "notes.md"))
+  const lessons = cached(join(GLOBAL_DIR, "lessons.md"))
+  const task = cached(join(root, ".misty", "task.md"))
+  if (notes.trim()) parts.push(`Project notes (.misty/notes.md):\n${tail(notes, 2400)}`)
+  if (lessons.trim() && join(root, ".misty") !== GLOBAL_DIR) parts.push(`Lessons from all projects (~/.misty/lessons.md):\n${tail(lessons, 1400)}`)
+  else if (lessons.trim()) parts.push(`Lessons (~/.misty/lessons.md):\n${tail(lessons, 1400)}`)
+  if (/^- \[( |~|!)\]/m.test(task)) parts.push(`Unfinished task (.misty/task.md), continue it unless the user asks for something else:\n${tail(task, 1200)}`)
+  if (parts.length === 0) return ""
+  return [
+    "## Misty memory from earlier sessions",
+    "Use it, but verify anything that may have changed. Search older sessions with misty_recall; save new durable facts with misty_remember.",
+    ...parts,
+  ].join("\n\n")
+}
+
+function ensureHistoryDir(root) {
+  const dir = join(root, ".misty", "history")
+  mkdirSync(dir, { recursive: true })
+  const ignore = join(root, ".misty", ".gitignore")
+  if (!existsSync(ignore)) writeFileSync(ignore, "# Misty Smart Mode memory. Delete this file to commit notes.md.\n*\n")
+  return dir
+}
+
+let pruned = false
+
+/** Appends to today's history file; keeps 60 days and 300 KB per day. */
+function logHistory(root, who, text) {
+  const body = String(text || "").trim()
+  if (!body) return
+  const dir = ensureHistoryDir(root)
+  const now = new Date()
+  const file = join(dir, `${now.toLocaleDateString("sv")}.md`)
+  try {
+    if (statSync(file).size > 300_000) return
+  } catch {}
+  const clip = body.length > 2000 ? `${body.slice(0, 2000)}\n…` : body
+  appendFileSync(file, `\n### ${now.toTimeString().slice(0, 5)} ${who}\n${clip}\n`)
+  if (!pruned) {
+    pruned = true
+    const names = readdirSync(dir).filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n)).sort()
+    for (const old of names.slice(0, Math.max(0, names.length - 60))) {
+      try {
+        unlinkSync(join(dir, old))
+      } catch {}
+    }
+  }
+}
+
+// ------------------------------------------------------------------ routing
+
+const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(HOME, ".config"), "opencode")
+
+// Each skill has weighted signals: a strong signal alone selects it, weak
+// ones only together. Scores, not first-match, so "the login page is slow"
+// picks performance over UI, and one stray word does not drag a skill in.
+// [skill, why, [[pattern, weight], ...]]
+const SIGNALS = [
+  ["misty-reference-match", "the user gave a reference to match", [
+    [/\b(reference|mock-?ups?|pixel[- ]perfect)\b/, 3],
+    [/\b(looks? (exactly )?like|match(es|ing)?|same as|copy) (this|the|that|my|these|those)\b/, 3],
+    [/\b(screenshot|image|picture|photo|design) (attached|below|above)\b/, 2],
+  ]],
+  ["misty-ocr", "text to read from a picture", [
+    [/\b(ocr|extract (the )?text|read (the )?text|copy (the )?text (from|out of))\b/, 3],
+    [/\btext (from|in|on) (this|the|that|an?) (image|screenshot|photo|picture)\b/, 3],
+  ]],
+  ["misty-performance", "speed or memory", [
+    [/\b(slow(er|ly)?|laggy|lag|jank|stutter(s|ing)?|freez(e|es|ing)|memory leak|out of memory|oom)\b/, 3],
+    [/\b(perf(ormance)?|optimi[sz]e|faster|speed( it)? up|fps|startup time|takes? (too )?long|instant(ly)?)\b/, 2],
+    [/\b(ram|cpu|battery|profil(e|ing)|benchmark)\b/, 1],
+  ]],
+  ["misty-security", "security-sensitive work", [
+    [/\b(vulnerab\w*|exploit|cve-\d+|xss|csrf|sql injection|path traversal|security (review|audit|hole|bug))\b/, 3],
+    [/\b(secure|secret|password|credential|api key|token|auth(entication|orization)?|login|permission|encrypt\w*|sanitiz\w*)\b/, 1],
+  ]],
+  ["misty-flutter", "Flutter/Dart code", [
+    [/\b(flutter|pubspec|riverpod|cupertino)\b/, 3],
+    [/\b(dart|widget|bloc|material ?3)\b/, 1],
+    [/\.dart\b/, 3],
+  ]],
+  ["misty-architecture", "a design or structural decision", [
+    [/\b(architect(ure)?|system design|re-?architect|restructur\w*|data model|schema design|monorepo)\b/, 3],
+    [/\b(design (the|a|an) (system|api|schema|database|backend)|boundar(y|ies)|modulari[sz]\w*|layer(ing|s))\b/, 2],
+  ]],
+  ["misty-experiment", "options to try and measure", [
+    [/\b(experiment|prototype|spike|a\/b test|which (one )?is (faster|better)|compare (approaches|options|libraries))\b/, 3],
+    [/\b(try (out )?(a few|several|different)|benchmark)\b/, 2],
+  ]],
+  ["misty-eval", "measuring the agent itself", [
+    [/\b(misty-eval|eval lab|evals?|agent (benchmark|score)|test collection)\b/, 3],
+  ]],
+  ["misty-debugging", "something is broken", [
+    [/\b(bug|crash(es|ed|ing)?|traceback|stack ?trace|exception|segfault|not working|doesn'?t work|won'?t (start|open|run|build|load)|broken|white (box|screen)|blank (screen|window)|stuck|hang(s|ing)?)\b/, 3],
+    [/\b(error|fails?|failing|failure|wrong|regression)\b/, 2],
+  ]],
+  ["misty-ui-polish", "visual/UI work", [
+    [/\b(ui|ux|layout|css|ugly|polish|redesign|dark mode|light mode|figma|animation|animate)\b/, 2],
+    [/\b(design|style|styling|theme|button|screen|page|icon|macos|ios|windows 11|look(s)? (bad|good|nice|better))\b/, 1],
+  ]],
+  ["misty-tdd", "tests", [
+    [/\b(write|add|fix) (a |the |some )?(unit |integration )?tests?\b/, 3],
+    [/\b(tests?|testing|coverage|tdd|regression test)\b/, 1],
+  ]],
+  ["misty-big-changes", "a large change", [
+    [/\b(refactor\w*|migrat(e|ion)|rewrite|port (it|this|the app) to|upgrade (to|the) \w+ \d)\b/, 3],
+    [/\b(across the (code|project|repo)|every (file|screen|app)|whole (app|project|codebase))\b/, 2],
+  ]],
+  ["misty-research", "facts to look up", [
+    [/\b(research|look (it )?up|latest version|release notes|documentation for|docs for)\b/, 3],
+    [/\b(which (library|tool|framework|package)|best (way|library|tool|practice)|latest|current(ly)?|is there a)\b/, 1],
+  ]],
+  ["misty-git-github", "GitHub or CI", [
+    [/\b(github|pull request|ci|actions|workflow run|merge|rebase|release)\b/, 2],
+    [/\b(commit|push|branch|\bpr\b|apk build)\b/, 1],
+  ]],
+]
+const THRESHOLD = 3
+const MAX_SKILLS = 5
+
+// Skills that make another one work: loaded together, if installed.
+const DEPENDS = {
+  "misty-reference-match": ["misty-ui-polish", "misty-screenshots"],
+  "misty-ui-polish": ["misty-screenshots"],
+  "misty-debugging": ["misty-verify-loop"],
+  "misty-big-changes": ["misty-plan-first"],
+  "misty-performance": ["misty-verify-loop"],
+}
+
+// Who should review the work when it is done, by what it touched. Only
+// offered when the user asks for a review or audit: a subagent costs a whole
+// second session, and in the evals a reviewer that hung after verified work
+// burned the rest of the time limit. A self-review of the diff is the default.
+const ASKED_FOR_REVIEW = /\b(review|audit|second opinion|double[- ]?check|fresh eyes|pen ?test)\b/
+const REVIEWERS = {
+  "misty-security": ["misty-auditor", "security review of the change"],
+  "misty-performance": ["misty-perf", "measure the change"],
+  "misty-ui-polish": ["misty-visual-qa", "compare screenshots with the request"],
+  "misty-reference-match": ["misty-visual-qa", "compare screenshots with the references"],
+  "misty-architecture": ["misty-architect", "review the design before building it"],
+}
+
+const PAST = /\b(last time|yesterday|earlier|before|previous(ly)?|we (did|discussed|decided|tried)|you (said|did|made|told)|like (we|you) did|again|remember)\b/
+const ACTION = /\b(add|make|fix|build|create|change|remove|delete|replace|implement|update|move|rename|support|show|hide|test|get rid of|redesign|improve|refactor|port|write|set up|configure|deploy|merge|publish)\b/
+
+const skillExists = new Map()
+function installed(skill) {
+  if (!skillExists.has(skill)) skillExists.set(skill, existsSync(join(CONFIG_DIR, "skills", skill, "SKILL.md")))
+  return skillExists.get(skill)
+}
+
+/** How many separate things a request asks for, roughly. */
+function countAsks(text) {
+  const pieces = text
+    .split(/\n+|(?<=[.?!])\s+|;\s+|\s+(?:and also|also|then|plus)\s+/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 8 && ACTION.test(p.toLowerCase()))
+  return pieces.length
+}
+
+/**
+ * Reads one request: the skills that fit (scored, with dependencies, only
+ * installed ones), the reviewers to use, and how complex it is.
+ */
+function classify(text, imageCount) {
+  const lower = text.toLowerCase()
+  const scores = new Map()
+  const why = new Map()
+  for (const [skill, reason, signals] of SIGNALS) {
+    let score = 0
+    for (const [pattern, weight] of signals) if (pattern.test(lower)) score += weight
+    if (score > 0) {
+      scores.set(skill, score)
+      why.set(skill, reason)
+    }
+  }
+  if (imageCount > 0) {
+    const ref = /\b(like|match|same|copy|reference|design|look|style|this|these)\b/.test(lower)
+    const ocr = /\b(text|say|says|read|ocr|error|message)\b/.test(lower)
+    if (ref) {
+      scores.set("misty-reference-match", (scores.get("misty-reference-match") ?? 0) + 3)
+      why.set("misty-reference-match", "images were attached as a reference")
+    }
+    if (ocr) {
+      scores.set("misty-ocr", (scores.get("misty-ocr") ?? 0) + 3)
+      why.set("misty-ocr", "text to read from the attached image")
+    }
+  }
+  const asks = countAsks(text)
+  const complexity = (text.length > 1200 ? 2 : text.length > 500 ? 1 : 0) + (asks >= 6 ? 2 : asks >= 3 ? 1 : 0) +
+    (scores.size >= 3 ? 1 : 0) + (imageCount > 0 ? 1 : 0)
+  const complex = complexity >= 2
+  if (complex) {
+    scores.set("misty-think", 99)
+    why.set("misty-think", `a long request with about ${asks} separate asks`)
+  }
+  const ranked = [...scores.entries()]
+    .filter(([skill, score]) => score >= THRESHOLD && installed(skill))
+    .sort((a, b) => b[1] - a[1])
+    .map(([skill]) => skill)
+  const picks = []
+  const add = (skill, reason) => {
+    if (picks.length < MAX_SKILLS && !picks.some((p) => p[0] === skill) && installed(skill)) picks.push([skill, reason])
+  }
+  for (const skill of ranked) {
+    add(skill, why.get(skill))
+    for (const dep of DEPENDS[skill] ?? []) add(dep, `needed by ${skill}`)
+  }
+  const reviewers = []
+  if (ASKED_FOR_REVIEW.test(lower)) {
+    for (const [skill] of picks) {
+      const r = REVIEWERS[skill]
+      if (r && !reviewers.some((x) => x[0] === r[0])) reviewers.push(r)
+    }
+    if (!reviewers.length) reviewers.push(["misty-reviewer", "fresh-eyes review of the diff"])
+  }
+  return { picks, reviewers, complex, asks, past: PAST.test(lower), imageCount }
+}
+
+const COMPLEX_PROTOCOL = [
+  "## This is a complex request: work like this",
+  "1. Write every ask (and implied ask) as a todo before editing. Read only the code they touch.",
+  "2. One ask at a time: change it, run the cheapest real check, read the output, then mark it done.",
+  "3. A check that fails twice the same way: change approach instead of retrying.",
+  "4. Finish with a self-review: re-read the request and `git diff`, fix what is off. No reviewer subagent unless the user asked for one.",
+  "Keep thinking short and concrete; spend the effort on checks, not on long deliberation.",
+].join("\n")
+
+/** The routing note for one user message, or "" when nothing stands out. */
+function routeNote(text, imageCount) {
+  const c = classify(text, imageCount)
+  const lines = []
+  if (c.picks.length) {
+    lines.push("## Skills that fit this request")
+    lines.push("Load these with the skill tool before you start (skip any that turn out not to fit; do not load unrelated skills):")
+    for (const [skill, why] of c.picks) lines.push(`- ${skill}: ${why}`)
+  }
+  if (c.reviewers.length) {
+    lines.push("When the work is done, review it with these subagents (task tool):")
+    for (const [agent, why] of c.reviewers) lines.push(`- ${agent}: ${why}`)
+  }
+  if (c.complex) lines.push(COMPLEX_PROTOCOL)
+  if (c.imageCount > 0) lines.push(`The user attached ${c.imageCount} image${c.imageCount > 1 ? "s" : ""}: look at every one closely before deciding anything.`)
+  if (c.past) lines.push("The user refers to earlier work: search it with misty_recall before answering from guesswork.")
+  return lines.join("\n")
+}
+
+// --------------------------------------------------------- self-check loop
+
+/**
+ * Asked once after the agent stops on a non-trivial request in which it
+ * changed files: weaker models often stop with asks half done or untested.
+ */
+function selfCheckPrompt(asks) {
+  return [
+    "[Misty self-check] Before you hand this back:",
+    `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
+    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example).",
+    "3. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
+    "4. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
+    "If everything is already done and proven, do not redo passing checks or start new work: reply with the final report only.",
+  ].join("\n")
+}
+
+/** Image files a screenshot tool reported, resolved against [directory]. */
+function screenshotFiles(text, directory) {
+  if (typeof text !== "string" || text.length === 0) return []
+  const found = []
+  for (const match of text.matchAll(LINKED)) found.push(match[1])
+  for (const match of text.matchAll(ABSOLUTE)) found.push(match[1])
+  const files = []
+  for (const candidate of found) {
+    if (!IMAGE_EXT.test(candidate)) continue
+    const file = isAbsolute(candidate) ? candidate : resolve(directory || ".", candidate)
+    if (!files.includes(file) && existsSync(file)) files.push(file)
+  }
+  return files
+}
+
+/** Text and images in a tool result, whatever shape the tool returned. */
+function resultParts(result) {
+  const texts = []
+  const images = []
+  const addText = (value) => {
+    if (typeof value === "string" && value) texts.push(value)
+  }
+  const addImage = (part) => {
+    const mime = String(part?.mimeType ?? part?.mime ?? part?.mediaType ?? "image/png")
+    if (typeof part?.data === "string" && /^image\//.test(mime)) images.push({ mime, data: part.data })
+    const match = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(String(part?.url ?? part?.uri ?? ""))
+    if (match) images.push({ mime: match[1], data: match[2] })
+  }
+  addText(result)
+  addText(result?.output)
+  addText(typeof result?.content === "string" ? result.content : "")
+  // MCP tools (Playwright) return the raw MCP content array.
+  for (const part of Array.isArray(result?.content) ? result.content : []) {
+    if (part?.type === "text") addText(part.text)
+    if (part?.type === "image" || part?.type === "file") addImage(part)
+  }
+  // Built-in tools attach images as data: URLs.
+  for (const part of Array.isArray(result?.attachments) ? result.attachments : []) addImage(part)
+  return { text: texts.join("\n"), images }
+}
+
+/** Writes base64 images to disk and returns their paths. */
+function writeImages(images, callID) {
+  const files = []
+  images.forEach((image, index) => {
+    const ext = /jpe?g/i.test(image.mime) ? "jpg" : /webp/i.test(image.mime) ? "webp" : /gif/i.test(image.mime) ? "gif" : "png"
+    mkdirSync(SHOT_DIR, { recursive: true })
+    const name = `shot-${Date.now()}-${String(callID || "call").replace(/[^\w-]/g, "")}-${index}.${ext}`
+    const file = join(SHOT_DIR, name)
+    writeFileSync(file, Buffer.from(image.data, "base64"))
+    files.push(file)
+  })
+  return files
+}
+
+function show(files, source) {
+  return new Promise((done) => {
+    execFile("misty-show", ["-s", source, ...files], { timeout: 15000 }, () => done())
+  })
+}
+
+
+/**
+ * OpenCode 1.x (the release the official installer gives today) loads
+ * `default.server(input)` and uses these hooks; OpenCode 2.x uses
+ * `default.setup(ctx)` below. Both run the same features.
+ */
+async function server(input) {
+  const directory = input?.directory || process.cwd()
+  const root = input?.worktree && input.worktree !== "/" ? input.worktree : directory
+  const shown = new Set()
+  const texts = new Map() // messageID -> latest text of an assistant message
+  const roles = new Map() // messageID -> role
+  const sessionOf = new Map() // messageID -> sessionID
+  const routes = new Map() // sessionID -> routing note for its latest request
+  const requests = new Map() // sessionID -> { asks, complex, edited, checked }
+  return {
+    "experimental.chat.system.transform": async (call, output) => {
+      try {
+        if (!call?.sessionID || !Array.isArray(output?.system)) return
+        mkdirSync(GLOBAL_DIR, { recursive: true })
+        writeFileSync(join(GLOBAL_DIR, "last-project"), root)
+        const block = memoryBlock(root)
+        if (block) output.system.push(block)
+        const note = routes.get(call.sessionID)
+        if (note) output.system.push(note)
+      } catch {
+        // Memory is a bonus; never block a request.
+      }
+    },
+    "chat.message": async (call, output) => {
+      try {
+        const parts = output?.parts ?? []
+        const text = parts
+          .filter((part) => part?.type === "text" && !part.synthetic && typeof part.text === "string")
+          .map((part) => part.text)
+          .join("\n")
+        if (text.startsWith("[Misty self-check]")) return
+        const images = parts.filter((part) => part?.type === "file" && /^image\//.test(String(part.mime || ""))).length
+        if (call?.sessionID && (text.trim() || images)) {
+          routes.set(call.sessionID, routeNote(text, images))
+          const c = classify(text, images)
+          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+        }
+        if (text.trim()) logHistory(root, "user", text)
+      } catch {}
+    },
+    event: async ({ event }) => {
+      try {
+        const props = event?.properties ?? {}
+        if (event?.type === "message.updated" && props.info?.id) {
+          roles.set(props.info.id, props.info.role)
+          sessionOf.set(props.info.id, props.info.sessionID)
+        } else if (event?.type === "message.part.updated" && props.part?.type === "text" && props.part.messageID) {
+          texts.set(props.part.messageID, props.part.text ?? "")
+          if (props.part.sessionID) sessionOf.set(props.part.messageID, props.part.sessionID)
+        } else if (event?.type === "session.idle" && props.sessionID) {
+          let last = ""
+          for (const [id, text] of texts) {
+            if (sessionOf.get(id) === props.sessionID && roles.get(id) !== "user" && text.trim()) last = text
+          }
+          for (const [id] of texts) if (sessionOf.get(id) === props.sessionID) texts.delete(id)
+          if (last) logHistory(root, "agent", last)
+          // Self-check, once per request (see selfCheckPrompt).
+          const request = requests.get(props.sessionID)
+          if (request && !request.checked && request.edited && (request.complex || request.asks >= 2) && input?.client?.session?.prompt) {
+            request.checked = true
+            input.client.session
+              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text: selfCheckPrompt(request.asks) }] } })
+              .catch(() => {})
+          }
+        }
+      } catch {}
+    },
+    "tool.execute.after": async (call, result) => {
+      try {
+        const name = String(call?.tool ?? "")
+        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
+          const request = requests.get(call?.sessionID)
+          if (request) request.edited = true
+        }
+      } catch {}
+      try {
+        if (!/screenshot/i.test(String(call?.tool ?? ""))) return
+        const { text, images } = resultParts(result)
+        let files = screenshotFiles(text, directory)
+        if (files.length === 0) files = writeImages(images, call?.callID)
+        files = files.filter((file) => !shown.has(file))
+        if (files.length === 0) return
+        for (const file of files) shown.add(file)
+        await show(files, "playwright")
+      } catch {
+        // Showing a screenshot must never break the tool call.
+      }
+    },
+    "experimental.session.compacting": async (_session, output) => {
+      try {
+        if (Array.isArray(output?.context)) output.context.push(COMPACTION_NOTE)
+      } catch {
+        // Keep the default compaction if anything goes wrong.
+      }
+    },
+  }
+}
+
+export default {
+  id: "misty.smart-mode",
+  server,
+  async setup(ctx) {
+    const directory = ctx?.location?.directory || process.cwd()
+    const root = ctx?.location?.worktree && ctx.location.worktree !== "/" ? ctx.location.worktree : directory
+    const shown = new Set()
+    const texts = new Map() // messageID -> latest text of an assistant message
+    const roles = new Map() // messageID -> role
+    const sessionOf = new Map() // messageID -> sessionID
+    const routes = new Map() // sessionID -> routing note for its latest request
+    const requests = new Map() // sessionID -> { asks, complex, edited, checked }
+
+    // Tells the misty MCP tools which project this session is in.
+    try {
+      mkdirSync(GLOBAL_DIR, { recursive: true })
+      writeFileSync(join(GLOBAL_DIR, "last-project"), root)
+    } catch {}
+
+    await ctx.session.hook("context", (event) => {
+      try {
+        const block = memoryBlock(root)
+        if (block) event.system.push({ type: "text", text: block })
+        const note = routes.get(event.sessionID)
+        if (note) event.system.push({ type: "text", text: note })
+      } catch {
+        // Memory is a bonus; never block a request.
+      }
+    })
+
+    await ctx.session.hook("compaction", (event) => {
+      try {
+        event.system.push({ type: "text", text: COMPACTION_NOTE })
+      } catch {
+        // Keep the default compaction if anything goes wrong.
+      }
+    })
+
+    await ctx.session.hook("prompt", (event) => {
+      try {
+        const text = String(event?.prompt?.text ?? "")
+        const files = Array.isArray(event?.prompt?.files) ? event.prompt.files : []
+        const images = files.filter(
+          (file) =>
+            /^image\//.test(String(file?.mime ?? file?.mediaType ?? "")) ||
+            /^data:image\//.test(String(file?.uri ?? file?.url ?? "")),
+        ).length
+        if (text.startsWith("[Misty self-check]")) return
+        if (event?.sessionID && (text.trim() || images)) {
+          routes.set(event.sessionID, routeNote(text, images))
+          const c = classify(text, images)
+          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+        }
+        if (text.trim()) logHistory(root, "user", text)
+      } catch {}
+    })
+
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
+          const data = event?.data ?? event?.properties ?? {}
+          if (event?.type === "message.updated" && data.info?.id) {
+            roles.set(data.info.id, data.info.role)
+            sessionOf.set(data.info.id, data.info.sessionID ?? data.sessionID)
+          } else if (event?.type === "message.part.updated" && data.part?.type === "text" && data.part.messageID) {
+            texts.set(data.part.messageID, data.part.text ?? "")
+            if (data.part.sessionID) sessionOf.set(data.part.messageID, data.part.sessionID)
+            else if (data.sessionID) sessionOf.set(data.part.messageID, data.sessionID)
+          } else if (event?.type === "session.idle" && (data.sessionID ?? data.sessionId)) {
+            const sessionID = data.sessionID ?? data.sessionId
+            let last = ""
+            for (const [id, text] of texts) {
+              if (sessionOf.get(id) === sessionID && roles.get(id) !== "user" && text.trim()) last = text
+            }
+            for (const [id] of texts) if (sessionOf.get(id) === sessionID) texts.delete(id)
+            if (last) logHistory(root, "agent", last)
+          }
+        }
+      } catch {
+        // The subscription ends when the plugin unloads.
+      }
+    })()
+
+    // Self-check: once per request, when the agent changed files on a
+    // request with several asks, it is asked to prove every ask before it
+    // stops. Bounded to one extra turn, so it can never loop.
+    try {
+      await ctx.session.hook("experimental.idle", async (event) => {
+        try {
+          const request = requests.get(event?.sessionID)
+          if (!request || request.checked || !request.edited) return
+          if (!request.complex && request.asks < 2) return
+          const own = (event?.background ?? []).some((work) => work?.sessionID === event.sessionID)
+          if (own) return
+          request.checked = true
+          await ctx.session.synthetic({ sessionID: event.sessionID, text: selfCheckPrompt(request.asks) })
+        } catch {
+          // Without the self-check the session simply ends as before.
+        }
+      })
+    } catch {
+      // Older OpenCode without the experimental idle hook.
+    }
+
+    await ctx.tool.hook("execute.after", async (event) => {
+      try {
+        const name = String(event?.tool ?? "")
+        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
+          const request = requests.get(event?.sessionID)
+          if (request) request.edited = true
+        }
+      } catch {}
+      try {
+        if (!/screenshot/i.test(String(event?.tool ?? ""))) return
+        if (event?.status && event.status !== "completed") return
+        const { text, images } = resultParts(event?.result)
+        let files = screenshotFiles(text, directory)
+        if (files.length === 0) files = writeImages(images, event?.callID ?? event?.id)
+        files = files.filter((file) => !shown.has(file))
+        if (files.length === 0) return
+        for (const file of files) shown.add(file)
+        await show(files, "playwright")
+      } catch {
+        // Showing a screenshot must never break the tool call.
+      }
+    })
+
+    return () => controller.abort()
+  },
+}
