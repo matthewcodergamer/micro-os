@@ -194,7 +194,10 @@ stage 79 "Configuring low-latency desktop audio"
 mkdir -p /etc/pulse
 cat > /etc/pulse/microos.pa <<'PULSE'
 load-module module-native-protocol-unix socket=/tmp/microos-pulse.sock auth-anonymous=1
-load-module module-pipe-sink sink_name=microos file=/tmp/microos-audio.pcm format=s16le rate=48000 channels=2
+# Paced by the clock. Without it the sink renders as fast as the pipe drains:
+# sound ran up to twice too fast into every buffer on the way to the speaker,
+# which plays seconds behind the picture (or races when nobody listens).
+load-module module-pipe-sink sink_name=microos file=/tmp/microos-audio.pcm format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes
 set-default-sink microos
 PULSE
 cat > /etc/pulse/client.conf <<'PULSECLIENT'
@@ -267,7 +270,29 @@ BROWSER_HOME=/home/microos-browser
 STATE_FILE=/tmp/.microos/browser.state
 mkdir -p /tmp/.microos
 report() { printf '%s\n' "$*" >"$STATE_FILE.new" 2>/dev/null && mv -f "$STATE_FILE.new" "$STATE_FILE" 2>/dev/null || true; }
-report starting
+# True when PID is a Chromium *browser* process (not one of its helpers).
+# Chromium rewrites its command line into one space-separated string, and
+# under PRoot /proc/PID/exe names the loader, so look at the words. The old
+# check compared the whole string with "*/chromium" and never matched: every
+# tap on Chrome dropped the running browser's profile lock and started another
+# complete browser beside it.
+is_browser_process() {
+  local line
+  line="$(tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null)" || return 1
+  case "${line%% *}" in */chromium|*/chrome) ;; *) return 1 ;; esac
+  case "$line" in *' --type='*) return 1 ;; esac
+  return 0
+}
+# The launcher that owns the running browser. It lives exactly as long as the
+# browser does, and it is on record before Chromium itself has started, so two
+# quick taps cannot start two browsers either.
+OWNER_FILE=/tmp/.microos/browser.pid
+OWNER="$(cat "$OWNER_FILE" 2>/dev/null || true)"
+OWNER_ALIVE=0
+if [ -n "$OWNER" ] && [ "$OWNER" != "$$" ] && tr '\0' ' ' <"/proc/$OWNER/cmdline" 2>/dev/null | grep -q start-browser; then
+  OWNER_ALIVE=1
+fi
+[ "$OWNER_ALIVE" = 1 ] || { printf '%s\n' "$$" >"$OWNER_FILE"; report starting; }
 # There is no D-Bus in the guest. Without an address every Chromium start
 # tries to auto-launch one through X11 and waits for it to fail.
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/nonexistent}"
@@ -290,16 +315,7 @@ if [ -L "$CHROMIUM_LOCK" ]; then
   case "$LOCK_PID" in
     ''|*[!0-9]*) ;;
     *)
-      if kill -0 "$LOCK_PID" 2>/dev/null; then
-        # Under PRoot /proc/<pid>/exe often names the proot loader instead of
-        # Chromium, so the first argument of the command line is the reliable
-        # identity here.
-        LOCK_ARGV0=""
-        IFS= read -r -d '' LOCK_ARGV0 <"/proc/$LOCK_PID/cmdline" 2>/dev/null || true
-        case "$LOCK_ARGV0" in
-          */chromium|*/chrome) LOCK_ALIVE=1 ;;
-        esac
-      fi
+      if [ "$OWNER_ALIVE" = 1 ] || is_browser_process "$LOCK_PID"; then LOCK_ALIVE=1; fi
       ;;
   esac
   if [ "$LOCK_ALIVE" = 0 ]; then
@@ -309,7 +325,8 @@ if [ -L "$CHROMIUM_LOCK" ]; then
 fi
 # Python takes over a second to start on a slow phone, so the preferences are
 # only rewritten when something in them needs to change.
-if ! { [ -s "$CHROMIUM_PREFS" ] && [ -e "$BROWSER_HOME/.config/chromium/.microos-github-pinned" ] \
+# A running browser owns the file: never write under it.
+if [ "$OWNER_ALIVE" = 0 ] && ! { [ -s "$CHROMIUM_PREFS" ] && [ -e "$BROWSER_HOME/.config/chromium/.microos-github-pinned" ] \
     && grep -q '"exit_type":"Normal"' "$CHROMIUM_PREFS" \
     && grep -q '"default_directory":"/mnt/android/Download"' "$CHROMIUM_PREFS"; }; then
 python3 - "$CHROMIUM_PREFS" <<'CHROMIUM_PREFS'
@@ -463,21 +480,20 @@ fi
 # focus it, and stay alive for as long as it runs so the caller's session has
 # the same lifetime as a normal launch.
 EXISTING_BROWSER=""
-for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
-  [ -r "/proc/$pid/cmdline" ] || continue
-  # /proc/<pid>/exe is unreliable under PRoot (it can name the proot loader
-  # for a browser started from another session), which is exactly how a second
-  # Chromium used to take over the profile and raise "Something went wrong
-  # when opening your profile". The command-line identity does not lie.
-  argv0=""
-  IFS= read -r -d '' argv0 <"/proc/$pid/cmdline" 2>/dev/null || true
-  case "$argv0" in */chromium|*/chrome) ;; *) continue ;; esac
-  if tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '^--type='; then
-    continue
-  fi
-  EXISTING_BROWSER="$pid"
-  break
-done
+if [ "$OWNER_ALIVE" = 1 ]; then
+  EXISTING_BROWSER="$OWNER"
+  # Still starting? Wait for its window instead of racing it.
+  for _ in $(seq 1 480); do
+    case "$(cat "$STATE_FILE" 2>/dev/null)" in window|ready|exit*) break ;; esac
+    [ -z "$(xdotool search --onlyvisible --class chromium 2>/dev/null)" ] || break
+    kill -0 "$OWNER" 2>/dev/null || break
+    sleep 0.25
+  done
+else
+  for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
+    if is_browser_process "$pid"; then EXISTING_BROWSER="$pid"; break; fi
+  done
+fi
 if [ -n "$EXISTING_BROWSER" ]; then
   echo "[microos] Chromium is already running (pid $EXISTING_BROWSER); focusing it"
   TARGET_URL=""
@@ -514,8 +530,9 @@ if [ -n "$EXISTING_BROWSER" ]; then
     fi
   fi
   report ready
+  # The owner writes the final state itself.
   while kill -0 "$EXISTING_BROWSER" 2>/dev/null; do sleep 2; done
-  report "exit 0"
+  [ "$OWNER_ALIVE" = 1 ] || report "exit 0"
   exit 0
 fi
 

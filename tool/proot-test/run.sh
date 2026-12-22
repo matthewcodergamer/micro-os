@@ -66,8 +66,8 @@ for _ in $(seq 1 900); do
   case "$title" in ''|*Untitled*|*'New Tab'*|Chromium|*www.*|*://*) sleep 0.1 ;; *) break ;; esac
 done
 row chromium-page "$(( $(now) - t0 )) ms [$title]"
-row browser-state "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
 sleep 8
+row browser-state "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
 import -window root "$OUT/$MODE-page.png" 2>/dev/null
 
 # Sound: a page plays a tone; the same socket the Android app plays from must
@@ -87,9 +87,32 @@ row sound-tone "$(listen 4)"
 import -window root "$OUT/$MODE-tone.png" 2>/dev/null
 "${GUEST[@]}" /bin/bash -lc "/usr/local/bin/microos-browse 'https://www.youtube.com/watch?v=jNQXAC9IVRw'" >/dev/null 2>&1 &
 THIRD=$!
-sleep 20
-row sound-youtube "$(listen 5)"
+sleep 18
 import -window root "$OUT/$MODE-youtube.png" 2>/dev/null
+# YouTube asks CI's servers to sign in, so playback is measured on a page of
+# our own: an H.264/AAC file, plus which YouTube codecs Chromium can decode.
+cat >"$GUEST_TMP/video.html" <<'HTML'
+<title>Loading video</title><body style="margin:0;background:#000">
+<video id=v autoplay loop width=1100 src="https://www.w3schools.com/html/mov_bbb.mp4"></video><script>
+const ok = (t) => MediaSource.isTypeSupported(t) ? 'yes' : 'NO'
+const codecs = 'h264 ' + ok('video/mp4; codecs="avc1.640028"') + ', vp9 ' + ok('video/webm; codecs="vp9"') +
+  ', av1 ' + ok('video/mp4; codecs="av01.0.05M.08"') + ', opus ' + ok('audio/webm; codecs="opus"')
+let start = 0, base = 0
+setInterval(() => {
+  const q = v.getVideoPlaybackQuality(), n = performance.now() / 1000
+  if (!start && v.currentTime > 0) { start = n; base = v.currentTime }
+  document.title = `Video ${(v.currentTime - base).toFixed(1)}s in ${(n - start).toFixed(1)}s, ` +
+    `${q.totalVideoFrames - q.droppedVideoFrames}/${q.totalVideoFrames} frames, ${codecs}`
+}, 500)
+</script>
+HTML
+"${GUEST[@]}" /bin/bash -lc "/usr/local/bin/microos-browse file:///tmp/video.html" >/dev/null 2>&1 &
+FOURTH=$!
+sleep 14
+row video "$(xdotool getwindowname "$(xdotool getactivewindow 2>/dev/null)" 2>/dev/null)"
+row sound-video "$(listen 5)"
+import -window root "$OUT/$MODE-video.png" 2>/dev/null
+row chromium-browsers "$(ps -u "$(id -u)" -o args= | grep -E '^/usr/lib/chromium/chromium ' | grep -vc -- '--type=')"
 ps -u "$(id -u)" -o pid,ppid,rss,etimes,time,args --sort=-rss | cut -c1-220 >"$OUT/$MODE-processes.txt"
 row guest-processes "$(grep -cE 'proot|chromium|Xvfb|openbox|pulseaudio|microos|pcmanfm' "$OUT/$MODE-processes.txt")"
 mkdir -p "$OUT/$MODE-logs" && cp "$GUEST_TMP"/.microos/*.log "$OUT/$MODE-logs/" 2>/dev/null
@@ -98,7 +121,7 @@ pkill -9 -f 'chromium.*user-data-dir=/home/microos-browser' 2>/dev/null
 sleep 3
 row state-after-kill "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
 # End this run's own PRoot sessions and everything they started.
-kill -9 "$BROWSER" "$DESKTOP" "$SECOND" "$THIRD" 2>/dev/null
+kill -9 "$BROWSER" "$DESKTOP" "$SECOND" "$THIRD" "$FOURTH" 2>/dev/null
 pkill -9 -f "$BASE/rootfs" 2>/dev/null
 pkill -9 -f user-data-dir=/home/microos-browser 2>/dev/null
 pkill -9 -x Xvfb 2>/dev/null

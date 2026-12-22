@@ -149,6 +149,25 @@ await test("after edits on a multi-ask request the agent is asked to prove each 
   assert.equal(synthetic.length, 1)
 })
 
+await test("OpenCode 1.x: thinking level follows the request, never over the user's own", async () => {
+  const v1 = await plugin.server({ directory: project, worktree: project, client: { session: { prompt: async () => {} } } })
+  const variants = { low: { reasoningEffort: "low" }, high: { reasoningEffort: "high" }, max: { reasoningEffort: "max" } }
+  const level = async (id, text, { agent = "build", message = {}, model = { variants } } = {}) => {
+    await v1["chat.message"]({ sessionID: id }, { parts: [{ type: "text", text }] })
+    const out = { options: { keep: 1 } }
+    await v1["chat.params"]({ sessionID: id, agent, model, message }, out)
+    assert.equal(out.options.keep, 1)
+    return out.options.reasoningEffort
+  }
+  assert.equal(await level("e1", LONG), "max")
+  assert.equal(await level("e2", "Fix the crash in parser.js when the file is empty"), "high")
+  assert.equal(await level("e3", "thanks, looks good"), undefined)
+  assert.equal(await level("e4", LONG, { agent: "title" }), undefined, "titles do not need thinking")
+  assert.equal(await level("e5", LONG, { message: { model: { variant: "low" } } }), undefined, "the user chose")
+  assert.equal(await level("e6", LONG, { model: { variants: {} } }), undefined, "a model without levels")
+  assert.equal(await level("e7", LONG, { model: { variants: { high: { reasoningEffort: "high" } } } }), "high")
+})
+
 await test("OpenCode 1.x: default.server() gives the same routing and the self-check", async () => {
   assert.equal(typeof plugin.server, "function", "1.19 needs default.server()")
   const prompts = []

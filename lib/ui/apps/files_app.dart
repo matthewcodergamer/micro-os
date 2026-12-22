@@ -899,7 +899,10 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         final wide = constraints.maxWidth >= 620;
         return ColoredBox(
           color: _content,
-          child: wide ? _desktopLayout() : _phoneLayout(constraints.maxWidth),
+          child: wide
+              ? _desktopLayout()
+              // A quarter-tiled window has no room for a phone's tall header.
+              : _phoneLayout(constraints.maxWidth, short: constraints.maxHeight < 330),
         );
       },
     );
@@ -1158,17 +1161,17 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   // --------------------------------------------------------- phone layout
 
-  Widget _phoneLayout(double width) {
+  Widget _phoneLayout(double width, {bool short = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _phoneHeader(),
+        _phoneHeader(short: short),
         Expanded(child: _contentArea(wide: false, width: width)),
       ],
     );
   }
 
-  Widget _phoneHeader() {
+  Widget _phoneHeader({bool short = false}) {
     final crumbs = _crumbs(_path);
     final parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
     return Padding(
@@ -1180,7 +1183,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           // header of a phone file manager. A separate action row used to float
           // above the title with an empty left half on the home screen.
           SizedBox(
-            height: 46,
+            height: short ? 38 : 46,
             child: Row(
               children: [
                 if (parent != null)
@@ -1200,9 +1203,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                       _titleFor(_path),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
-                        fontSize: 30,
+                        fontSize: short ? 17 : 30,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.6,
                       ),
@@ -1248,6 +1251,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               ],
             ),
           ),
+          if (!short) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 1, 10, 10),
             child: Text(_loading ? ' ' : _statusText, style: const TextStyle(color: _secondary, fontSize: 13)),
@@ -1290,6 +1294,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             ),
           ),
           const SizedBox(height: 6),
+          ],
           const Divider(height: 1, thickness: 0.6, color: _hairline),
         ],
       ),

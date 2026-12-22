@@ -292,6 +292,30 @@ function classify(text, imageCount) {
   return { picks, reviewers, complex, asks, past: PAST.test(lower), imageCount }
 }
 
+// How hard the model should think about a request, best level first. Models
+// name their levels differently (OpenCode lists them as "variants"), and many
+// have none. Left alone, the free DeepSeek model spent about 1,400 thinking
+// tokens on a four-part task in the evals and got one part wrong.
+const EFFORT = {
+  complex: ["max", "xhigh", "high"],
+  work: ["high", "medium"],
+}
+const WORK = /\b(fix|add|build|make|create|write|implement|change|update|refactor|rename|test|debug|why|error|bug|fail|broken|crash|optimi[sz]e|design|plan|review|compare)\w*\b/
+
+/** "complex", "work" or null (small talk and quick questions). */
+function effortFor(text, c) {
+  if (c.complex || c.asks >= 4) return "complex"
+  if (c.picks.length || c.asks >= 2 || c.imageCount || text.length > 160 || WORK.test(text.toLowerCase())) return "work"
+  return null
+}
+
+/** The model's own settings for [effort], or null when it has no such level. */
+function effortOptions(variants, effort) {
+  if (!effort || !variants || typeof variants !== "object") return null
+  for (const name of EFFORT[effort]) if (variants[name]) return variants[name]
+  return null
+}
+
 const COMPLEX_PROTOCOL = [
   "## This is a complex request: work like this",
   "1. Write every ask (and implied ask) as a todo before editing. Read only the code they touch.",
@@ -427,6 +451,17 @@ async function server(input) {
         // Memory is a bonus; never block a request.
       }
     },
+    // Think as hard as the request deserves, unless the user picked a level.
+    "chat.params": async (call, output) => {
+      try {
+        if (/^(title|summary|compaction)$/.test(String(call?.agent?.name ?? call?.agent ?? ""))) return
+        if (call?.message?.model?.variant || call?.message?.variant) return
+        const chosen = effortOptions(call?.model?.variants, requests.get(call?.sessionID)?.effort)
+        if (chosen && output) output.options = { ...(output.options ?? {}), ...chosen }
+      } catch {
+        // The model's default level still works.
+      }
+    },
     "chat.message": async (call, output) => {
       try {
         const parts = output?.parts ?? []
@@ -439,7 +474,8 @@ async function server(input) {
         if (call?.sessionID && (text.trim() || images)) {
           routes.set(call.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false,
+            effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
       } catch {}
