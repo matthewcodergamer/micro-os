@@ -1,0 +1,1 @@
+opencode/deepseek-v4.1-flash-free both 70c9035694f59ddf68a93b662254021e53d476ea claude/misty-desktop
