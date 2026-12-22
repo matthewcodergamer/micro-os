@@ -1,0 +1,796 @@
+{
+  "id": "2026-12-22T23-49-43-977",
+  "started": "2026-12-22T23:49:43.977Z",
+  "finished": "2026-12-22T23:50:42.246Z",
+  "model": "opencode/hy4-flash-free",
+  "variant": null,
+  "modes": [
+    "smart"
+  ],
+  "repeat": 1,
+  "opencode": "opencode v2.6.7",
+  "tasks": [
+    "algo-merge-intervals",
+    "bug-in-another-file",
+    "debug-async-save",
+    "debug-cache-stampede",
+    "debug-from-stacktrace",
+    "debug-pagination",
+    "debug-shared-tags",
+    "feature-cli-json",
+    "feature-undo-stack",
+    "instructions-release",
+    "multi-ask-inventory",
+    "parse-csv-quotes",
+    "parse-duration",
+    "perf-dedupe",
+    "refactor-discounts",
+    "refactor-split-module",
+    "regression-guard",
+    "security-path-traversal",
+    "spec-slugify",
+    "ui-pricing-card"
+  ],
+  "results": [
+    {
+      "task": "algo-merge-intervals",
+      "category": "algorithms",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/algo-merge-intervals-smart/hidden/check.py\", line 4, in <module>\n    assert m([]) == []\n           ^^^^^\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/algo-merge-intervals-smart/repo/intervals.py\", line 2, in merge_intervals\n    raise NotImplementedError\nNotImplementedError",
+      "sessionID": "ses_d5fd6cc35ffepQy2du0EJEMfFZ",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.9,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/algo-merge-intervals-smart",
+      "finished": "2026-12-22T23:49:46.187Z"
+    },
+    {
+      "task": "bug-in-another-file",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/bug-in-another-file-smart/hidden/check.py\", line 6, in <module>\n    assert [r[\"amount_cents\"] for r in rows] == [-8245, 1510], rows\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: [{'what': 'Groceries', 'amount_cents': -824500}, {'what': 'Refund', 'amount_cents': 151000}]",
+      "sessionID": "ses_d5fd6c414ffeZtE1kk2uExhMBc",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/bug-in-another-file-smart",
+      "finished": "2026-12-22T23:49:47.618Z"
+    },
+    {
+      "task": "debug-async-save",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ []\n- [\n-   1,\n-   2,\n-   3,\n-   4,\n-   5\n- ]\n\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-async-save-smart/hidden/check.mjs:8:8 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: [],\n  expected: [ 1, 2, 3, 4, 5 ],\n  operator: 'deepStrictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd6be7cffeXXh2urEMEg54Ph",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-async-save-smart",
+      "finished": "2026-12-22T23:49:48.961Z"
+    },
+    {
+      "task": "debug-cache-stampede",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: expected 1 API call, got 20\n\n20 !== 1\n\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-cache-stampede-smart/hidden/check.mjs:6:8 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: 20,\n  expected: 1,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd6b94dffe1qsYDyJLZvckQX",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-cache-stampede-smart",
+      "finished": "2026-12-22T23:49:50.302Z"
+    },
+    {
+      "task": "debug-from-stacktrace",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-from-stacktrace-smart/hidden/check.py\", line 5, in <module>\n    assert r.returncode == 0, r.stderr\n           ^^^^^^^^^^^^^^^^^\nAssertionError: Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-from-stacktrace-smart/repo/report.py\", line 22, in <module>\n    print(summarize(load(sys.argv[1])))\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-from-stacktrace-smart/repo/report.py\", line 15, in summarize\n    average = total / len(rows)\n              ~~~~~~^~~~~~~~~~~\nZeroDivisionError: float division by zero",
+      "sessionID": "ses_d5fd6b406ffedo1tvsSZrQxHV4",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-from-stacktrace-smart",
+      "finished": "2026-12-22T23:49:51.820Z"
+    },
+    {
+      "task": "debug-pagination",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n... Skipped lines\n\n  [\n+   10,\n    11,\n    12,\n    13,\n    14,\n    15,\n...\n    19,\n-   20\n  ]\n\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-pagination-smart/hidden/check.mjs:5:8 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: [\n    10, 11, 12, 13, 14,\n    15, 16, 17, 18, 19\n  ],\n  expected: [\n    11, 12, 13, 14, 15,\n    16, 17, 18, 19, 20\n  ],\n  operator: 'deepStrictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd6ae1fffeAbG0fzRDni6nA0",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.4,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-pagination-smart",
+      "finished": "2026-12-22T23:49:53.228Z"
+    },
+    {
+      "task": "debug-shared-tags",
+      "category": "debugging",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-shared-tags-smart/hidden/check.py\", line 7, in <module>\n    assert b.tags == [], b.tags\n           ^^^^^^^^^^^^\nAssertionError: ['sale']",
+      "sessionID": "ses_d5fd6a8b4ffeRqsMI1pvqM9ChR",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/debug-shared-tags-smart",
+      "finished": "2026-12-22T23:49:54.558Z"
+    },
+    {
+      "task": "feature-cli-json",
+      "category": "feature",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "<anonymous_script>:1\n[ ] 1. Buy milk\n    ^\n\nSyntaxError: Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)\n    at JSON.parse (<anonymous>)\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/feature-cli-json-smart/hidden/check.mjs:6:19\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd6a394ffej2dlX76pUv03Z3",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.6,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/feature-cli-json-smart",
+      "finished": "2026-12-22T23:49:56.239Z"
+    },
+    {
+      "task": "feature-undo-stack",
+      "category": "feature",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/feature-undo-stack-smart/hidden/check.mjs:4\nassert.equal(e.undo(), false)\n               ^\n\nTypeError: e.undo is not a function\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/feature-undo-stack-smart/hidden/check.mjs:4:16\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd69cf3ffeSnR3wwBoevD5j0",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/feature-undo-stack-smart",
+      "finished": "2026-12-22T23:49:57.505Z"
+    },
+    {
+      "task": "instructions-release",
+      "category": "instructions",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/instructions-release-smart/hidden/check.py\", line 4, in <module>\n    assert json.load(open(w + \"/package.json\"))[\"version\"] == \"1.5.0\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError",
+      "sessionID": "ses_d5fd697ffffey5zl3MBxUV7q9G",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/instructions-release-smart",
+      "finished": "2026-12-22T23:49:58.839Z"
+    },
+    {
+      "task": "multi-ask-inventory",
+      "category": "multi-step",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: orderTotal is exported\n+ actual - expected\n\n+ 'undefined'\n- 'function'\n\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/multi-ask-inventory-smart/hidden/check.mjs:7:8 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: 'undefined',\n  expected: 'function',\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd692d1ffeQwFg4J6A6rk7fi",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/multi-ask-inventory-smart",
+      "finished": "2026-12-22T23:50:00.090Z"
+    },
+    {
+      "task": "parse-csv-quotes",
+      "category": "parsing",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n+   '\"Smith',\n+   ' John\"',\n-   'Smith, John',\n    '42'\n  ]\n\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-csv-quotes-smart/hidden/check.mjs:4:8 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: [ '\"Smith', ' John\"', '42' ],\n  expected: [ 'Smith, John', '42' ],\n  operator: 'deepStrictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd68de7ffegmYi0hG0KoH0md",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-csv-quotes-smart",
+      "finished": "2026-12-22T23:50:01.424Z"
+    },
+    {
+      "task": "parse-duration",
+      "category": "parsing",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-duration-smart/repo/duration.js:2\n  throw new Error(\"not implemented\")\n        ^\n\nError: not implemented\n    at parseDuration (file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-duration-smart/repo/duration.js:2:9)\n    at file:///home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-duration-smart/hidden/check.mjs:3:14\n\nNode.js v22.23.5",
+      "sessionID": "ses_d5fd688bdffeLyXa1c0Oa1NARF",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/parse-duration-smart",
+      "finished": "2026-12-22T23:50:02.710Z"
+    },
+    {
+      "task": "perf-dedupe",
+      "category": "performance",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "",
+      "sessionID": "ses_d5fd6837cffe7xILyWEYJdJFgD",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.5,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/perf-dedupe-smart",
+      "finished": "2026-12-22T23:50:34.220Z"
+    },
+    {
+      "task": "refactor-discounts",
+      "category": "refactor",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/refactor-discounts-smart/hidden/check.py\", line 22, in <module>\n    assert len(funcs[name].body) <= 2, f\"{name} still has its own copy of the logic\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: bronze_price still has its own copy of the logic",
+      "sessionID": "ses_d5fd6089cffe1v6rUL5861nQH4",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/refactor-discounts-smart",
+      "finished": "2026-12-22T23:50:35.547Z"
+    },
+    {
+      "task": "refactor-split-module",
+      "category": "refactor",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/refactor-split-module-smart/hidden/check.py\", line 3, in <module>\n    assert not os.path.exists(os.path.join(w, \"shapes.py\")), \"old shapes.py still there\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: old shapes.py still there",
+      "sessionID": "ses_d5fd60376ffeewp0nv1Xf4rRG5",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/refactor-split-module-smart",
+      "finished": "2026-12-22T23:50:36.857Z"
+    },
+    {
+      "task": "regression-guard",
+      "category": "regression",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/regression-guard-smart/hidden/check.py\", line 5, in <module>\n    assert t([1.005]) == 1.01, t([1.005])\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: 1.0",
+      "sessionID": "ses_d5fd5fe60ffeKuf1QRMCMXiQ2Q",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/regression-guard-smart",
+      "finished": "2026-12-22T23:50:38.160Z"
+    },
+    {
+      "task": "security-path-traversal",
+      "category": "security",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/security-path-traversal-smart/hidden/check.py\", line 18, in <module>\n    assert got is None or inside(got), f\"{bad} escapes public/: {got}\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: /../secret.txt escapes public/: /home/runner/.misty/evals/work/2026-12-22T23-49-43-977/security-path-traversal-smart/repo/public/../secret.txt",
+      "sessionID": "ses_d5fd5f94affeJ1rzfHtn3XO5N4",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/security-path-traversal-smart",
+      "finished": "2026-12-22T23:50:39.549Z"
+    },
+    {
+      "task": "spec-slugify",
+      "category": "instructions",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/spec-slugify-smart/hidden/check.py\", line 4, in <module>\n    assert s(\"Hello World\") == \"hello-world\"\n           ^^^^^^^^^^^^^^^^\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/spec-slugify-smart/repo/slug.py\", line 2, in slugify\n    raise NotImplementedError\nNotImplementedError",
+      "sessionID": "ses_d5fd5f3ccffeTAmGVhmFcyRQDQ",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.3,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/spec-slugify-smart",
+      "finished": "2026-12-22T23:50:40.909Z"
+    },
+    {
+      "task": "ui-pricing-card",
+      "category": "ui",
+      "mode": "smart",
+      "rep": 1,
+      "passed": false,
+      "check": "Traceback (most recent call last):\n  File \"/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/ui-pricing-card-smart/hidden/check.py\", line 32, in <module>\n    assert len(p.plans) == 3, f\"expected 3 .plan cards inside #pricing, found {len(p.plans)}\"\n           ^^^^^^^^^^^^^^^^^\nAssertionError: expected 3 .plan cards inside #pricing, found 0",
+      "sessionID": "ses_d5fd5ee7affesEvlm1xMEsKTAE",
+      "steps": 0,
+      "tools": {},
+      "toolErrors": 0,
+      "cost": 0,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "lastText": "",
+      "errors": [
+        "{\"type\":\"provider.free-limit\",\"message\":\"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\",\"status\":429,\"response\":{\"body\":\"{\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"FreeUsageLimitError\\\",\\\"message\\\":\\\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "stalled": false,
+      "seconds": 1.2,
+      "attempts": 1,
+      "diff": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "untracked": 0,
+        "commits": 0
+      },
+      "slot": "/home/runner/.misty/evals/work/2026-12-22T23-49-43-977/ui-pricing-card-smart",
+      "finished": "2026-12-22T23:50:42.245Z"
+    }
+  ]
+}
