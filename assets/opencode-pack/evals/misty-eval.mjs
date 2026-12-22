@@ -180,11 +180,24 @@ function smartInstalled() {
 // No output and no finished step for this long means the model never answered.
 const STALL_SECONDS = Number(process.env.MISTY_EVAL_STALL_SECONDS) || 300
 
+let majorVersion = null
+/** OpenCode's major version: 1 prints "1.19.6", 2 prints "opencode v2.6.7". */
+function major() {
+  if (majorVersion === null) majorVersion = Number(String(opencodeVersion() || "").match(/(\d+)\.\d+/)?.[1] ?? 1)
+  return majorVersion
+}
+
 function runAgent({ work, prompt, mode, model, variant, timeout, title, eventsFile }) {
   return new Promise((resolve) => {
-    const args = ["run", "--format", "json", "--auto", "--dir", work, "--title", title]
-    if (model) args.push("--model", model)
-    if (variant) args.push("--variant", variant)
+    // OpenCode 2 runs in the current folder (no --dir), takes the thinking
+    // level as part of the model name, and would otherwise share one
+    // background server between all runs.
+    const v2 = major() >= 2
+    const args = ["run", "--format", "json", "--auto", "--title", title]
+    if (v2) args.push("--standalone")
+    else args.push("--dir", work)
+    if (model) args.push("--model", v2 && variant ? `${model}#${variant}` : model)
+    if (variant && !v2) args.push("--variant", variant)
     const started = Date.now()
     // The prompt goes in on stdin: OpenCode quotes a message given as an
     // argument, and stdin keeps newlines and indentation (stack traces) as is.

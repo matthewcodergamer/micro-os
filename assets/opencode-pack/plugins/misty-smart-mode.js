@@ -318,7 +318,7 @@ function effortOptions(variants, effort) {
 
 const COMPLEX_PROTOCOL = [
   "## This is a complex request: work like this",
-  "1. Write every ask (and implied ask) as a todo before editing. Read only the code they touch.",
+  "1. Write every ask (and implied ask) down before editing: as todos, or with misty_task when there is no todo tool. Read only the code they touch.",
   "2. One ask at a time: change it, run the cheapest real check, read the output, then mark it done.",
   "3. A check that fails twice the same way: change approach instead of retrying.",
   "4. Finish with a self-review: re-read the request and `git diff`, fix what is off. No reviewer subagent unless the user asked for one.",
@@ -557,7 +557,50 @@ export default {
       writeFileSync(join(GLOBAL_DIR, "last-project"), root)
     } catch {}
 
-    await ctx.session.hook("context", (event) => {
+    // Hook names still change between 2.x releases; one that is gone must not
+    // take the others down with it.
+    const hook = async (name, callback) => {
+      try {
+        await ctx.session.hook(name, callback)
+      } catch {}
+    }
+
+    // Think as hard as the request deserves, unless the user picked a level.
+    // The levels a model has come from OpenCode's own model list.
+    const levels = new Map() // provider/model -> its variants, by name
+    const variantsOf = async (model) => {
+      const key = `${model.providerID}/${model.id}`
+      if (!levels.has(key)) {
+        let names = {}
+        try {
+          const answer = await ctx.model.list()
+          const all = Array.isArray(answer) ? answer : (answer?.data ?? answer?.models ?? [])
+          const info = all.find((m) => m?.id === model.id && (m.providerID ?? m.provider) === model.providerID)
+          const found = info?.variants
+          names = Array.isArray(found)
+            ? Object.fromEntries(found.map((v) => [typeof v === "string" ? v : (v?.id ?? v?.name), v]))
+            : (found ?? {})
+        } catch {}
+        levels.set(key, names)
+      }
+      return levels.get(key)
+    }
+    await hook("experimental.model.resolve", async (event) => {
+      try {
+        if (event?.kind && event.kind !== "primary") return
+        // "default" is how 2.x says that no level was picked.
+        if (!event?.model || (event.model.variant && event.model.variant !== "default")) return
+        const effort = requests.get(event.sessionID)?.effort
+        if (!effort) return
+        const variants = await variantsOf(event.model)
+        const name = EFFORT[effort].find((n) => variants[n])
+        if (name) event.model = { ...event.model, variant: name }
+      } catch {
+        // The model's default level still works.
+      }
+    })
+
+    await hook("context", (event) => {
       try {
         const block = memoryBlock(root)
         if (block) event.system.push({ type: "text", text: block })
@@ -568,7 +611,7 @@ export default {
       }
     })
 
-    await ctx.session.hook("compaction", (event) => {
+    await hook("compaction", (event) => {
       try {
         event.system.push({ type: "text", text: COMPACTION_NOTE })
       } catch {
@@ -576,7 +619,7 @@ export default {
       }
     })
 
-    await ctx.session.hook("prompt", (event) => {
+    await hook("prompt", (event) => {
       try {
         const text = String(event?.prompt?.text ?? "")
         const files = Array.isArray(event?.prompt?.files) ? event.prompt.files : []
@@ -589,12 +632,29 @@ export default {
         if (event?.sessionID && (text.trim() || images)) {
           routes.set(event.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false })
+          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false,
+            effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
       } catch {}
     })
 
+    // Self-check: once per request, when the agent changed files on a request
+    // with several asks, it is asked to prove every ask before it stops.
+    // Bounded to one extra turn, so it can never loop.
+    const selfCheck = async (sessionID) => {
+      try {
+        const request = requests.get(sessionID)
+        if (!request || request.checked || !request.edited) return
+        if (!request.complex && request.asks < 2) return
+        request.checked = true
+        await ctx.session.synthetic({ sessionID, text: selfCheckPrompt(request.asks) })
+      } catch {
+        // Without the self-check the session simply ends as before.
+      }
+    }
+
+    const replies = new Map() // sessionID -> latest finished reply (2.6 events)
     const controller = new AbortController()
     void (async () => {
       try {
@@ -607,6 +667,13 @@ export default {
             texts.set(data.part.messageID, data.part.text ?? "")
             if (data.part.sessionID) sessionOf.set(data.part.messageID, data.part.sessionID)
             else if (data.sessionID) sessionOf.set(data.part.messageID, data.sessionID)
+          } else if (event?.type === "session.text.ended" && data.sessionID && data.text?.trim()) {
+            // OpenCode 2.6: finished replies, then the end of the whole run.
+            replies.set(data.sessionID, data.text)
+          } else if (event?.type === "session.execution.succeeded" && data.sessionID) {
+            const last = replies.get(data.sessionID)
+            replies.delete(data.sessionID)
+            if (last) logHistory(root, "agent", last)
           } else if (event?.type === "session.idle" && (data.sessionID ?? data.sessionId)) {
             const sessionID = data.sessionID ?? data.sessionId
             let last = ""
@@ -615,6 +682,7 @@ export default {
             }
             for (const [id] of texts) if (sessionOf.get(id) === sessionID) texts.delete(id)
             if (last) logHistory(root, "agent", last)
+            await selfCheck(sessionID)
           }
         }
       } catch {
@@ -622,26 +690,11 @@ export default {
       }
     })()
 
-    // Self-check: once per request, when the agent changed files on a
-    // request with several asks, it is asked to prove every ask before it
-    // stops. Bounded to one extra turn, so it can never loop.
-    try {
-      await ctx.session.hook("experimental.idle", async (event) => {
-        try {
-          const request = requests.get(event?.sessionID)
-          if (!request || request.checked || !request.edited) return
-          if (!request.complex && request.asks < 2) return
-          const own = (event?.background ?? []).some((work) => work?.sessionID === event.sessionID)
-          if (own) return
-          request.checked = true
-          await ctx.session.synthetic({ sessionID: event.sessionID, text: selfCheckPrompt(request.asks) })
-        } catch {
-          // Without the self-check the session simply ends as before.
-        }
-      })
-    } catch {
-      // Older OpenCode without the experimental idle hook.
-    }
+    // Older 2.x releases announce it through a hook, newer ones as an event.
+    await hook("experimental.idle", async (event) => {
+      if ((event?.background ?? []).some((work) => work?.sessionID === event.sessionID)) return
+      await selfCheck(event?.sessionID)
+    })
 
     await ctx.tool.hook("execute.after", async (event) => {
       try {

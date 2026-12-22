@@ -45,6 +45,7 @@ const plugin = (await import(path.join(PACK, "plugins", "misty-smart-mode.js")))
 assert.equal(plugin.id, "misty.smart-mode")
 const hooks = { session: {}, tool: {} }
 const synthetic = []
+const modelList = [{ providerID: "p", id: "thinker", variants: { low: {}, high: {}, max: {} } }, { providerID: "p", id: "plain" }]
 await plugin.setup({
   location: { directory: project, worktree: project },
   session: {
@@ -52,6 +53,7 @@ await plugin.setup({
     synthetic: async (message) => { synthetic.push(message) },
   },
   tool: { hook: async (name, callback) => { hooks.tool[name] = callback } },
+  model: { list: async () => modelList },
   event: { subscribe: async function* () {} },
 })
 
@@ -147,6 +149,21 @@ await test("after edits on a multi-ask request the agent is asked to prove each 
   await hooks.tool["execute.after"]({ tool: "edit", sessionID: "one", status: "completed", result: {} })
   await hooks.session["experimental.idle"]({ sessionID: "one", background: [] })
   assert.equal(synthetic.length, 1)
+})
+
+await test("OpenCode 2.x: thinking level follows the request through model.resolve", async () => {
+  const level = async (id, text, model = { providerID: "p", id: "thinker" }, kind = "primary") => {
+    await hooks.session.prompt({ sessionID: id, prompt: { text, files: [] } })
+    const event = { sessionID: id, agent: "build", kind, model }
+    await hooks.session["experimental.model.resolve"](event)
+    return event.model.variant
+  }
+  assert.equal(await level("m1", LONG), "max")
+  assert.equal(await level("m2", "Fix the crash in parser.js when the file is empty"), "high")
+  assert.equal(await level("m3", "thanks, looks good"), undefined)
+  assert.equal(await level("m4", LONG, { providerID: "p", id: "plain" }), undefined, "a model without levels")
+  assert.equal(await level("m5", LONG, { providerID: "p", id: "thinker", variant: "low" }), "low", "the user chose")
+  assert.equal(await level("m6", LONG, undefined, "title"), undefined, "titles do not need thinking")
 })
 
 await test("OpenCode 1.x: thinking level follows the request, never over the user's own", async () => {
