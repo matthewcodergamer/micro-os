@@ -1,0 +1,111 @@
+Misty Eval Lab · 20 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-22T22-50-20-933.json
+[1/40] algo-merge-intervals       smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[2/40] algo-merge-intervals       plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[3/40] bug-in-another-file        smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[4/40] bug-in-another-file        plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[5/40] debug-async-save           smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[6/40] debug-async-save           plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[7/40] debug-cache-stampede       smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[8/40] debug-cache-stampede       plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[9/40] debug-from-stacktrace      smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[10/40] debug-from-stacktrace      plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[11/40] debug-pagination           smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[12/40] debug-pagination           plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[13/40] debug-shared-tags          smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[14/40] debug-shared-tags          plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[15/40] feature-cli-json           smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[16/40] feature-cli-json           plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[17/40] feature-undo-stack         smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[18/40] feature-undo-stack         plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[19/40] instructions-release       smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[20/40] instructions-release       plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[21/40] multi-ask-inventory        smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[22/40] multi-ask-inventory        plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[23/40] parse-csv-quotes           smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[24/40] parse-csv-quotes           plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[25/40] parse-duration             smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[26/40] parse-duration             plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[27/40] perf-dedupe                smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[28/40] perf-dedupe                plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[29/40] refactor-discounts         smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[30/40] refactor-discounts         plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[31/40] refactor-split-module      smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[32/40] refactor-split-module      plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[33/40] regression-guard           smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[34/40] regression-guard           plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[35/40] security-path-traversal    smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[36/40] security-path-traversal    plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[37/40] spec-slugify               smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[38/40] spec-slugify               plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[39/40] ui-pricing-card            smart … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+[40/40] ui-pricing-card            plain … FAIL     0.1s      0 tok  0 tools  error: ERROR
+  Unrecognized flag: --dir in command opencode run
+
+Run 2026-12-22T22-50-20-933 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart        0/20     0%       2s        0   $0.000      0
+plain        0/20     0%       2s        0   $0.000      0
+
+Smart Mode vs plain: +0 points
+
+task                        category      smart   plain   
+algo-merge-intervals        algorithms    FAIL    FAIL    
+bug-in-another-file         debugging     FAIL    FAIL    
+debug-async-save            debugging     FAIL    FAIL    
+debug-cache-stampede        debugging     FAIL    FAIL    
+debug-from-stacktrace       debugging     FAIL    FAIL    
+debug-pagination            debugging     FAIL    FAIL    
+debug-shared-tags           debugging     FAIL    FAIL    
+feature-cli-json            feature       FAIL    FAIL    
+feature-undo-stack          feature       FAIL    FAIL    
+instructions-release        instructions  FAIL    FAIL    
+multi-ask-inventory         multi-step    FAIL    FAIL    
+parse-csv-quotes            parsing       FAIL    FAIL    
+parse-duration              parsing       FAIL    FAIL    
+perf-dedupe                 performance   FAIL    FAIL    
+refactor-discounts          refactor      FAIL    FAIL    
+refactor-split-module       refactor      FAIL    FAIL    
+regression-guard            regression    FAIL    FAIL    
+security-path-traversal     security      FAIL    FAIL    
+spec-slugify                instructions  FAIL    FAIL    
+ui-pricing-card             ui            FAIL    FAIL    
