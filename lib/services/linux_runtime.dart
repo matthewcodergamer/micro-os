@@ -292,7 +292,11 @@ class LinuxRuntime extends ChangeNotifier {
   Map<String, String> get _prootEnv => <String, String>{
         'PROOT_LOADER': p.join(base.path, 'proot', 'loader'),
         'PROOT_TMP_DIR': p.join(base.path, 'tmp'),
-        'PROOT_NO_SECCOMP': '1',
+        // Without this PRoot stops guest programs twice on *every* system
+        // call; with it, only on the ones that carry file paths. In CI, under
+        // this same PRoot, Chromium's window came up in 0.8 s instead of 1.9.
+        // See _checkFastTracing for phones whose kernel cannot do it.
+        if (!fastTracing) 'PROOT_NO_SECCOMP': '1',
         'LD_LIBRARY_PATH': p.join(base.path, 'proot'),
         'HOME': '/root',
         'TERM': 'xterm-256color',
@@ -322,6 +326,82 @@ class LinuxRuntime extends ChangeNotifier {
           'HF_TOKEN': _huggingFaceToken!,
       };
 
+  // ------------------------------------------------------------ fast tracing
+
+  /// Whether PRoot filters system calls in the kernel (fast) instead of
+  /// stopping on every one of them.
+  bool fastTracing = false;
+
+  File get _fastTracingFile => File(p.join(base.path, 'fast-tracing'));
+
+  /// Tries fast tracing once per phone kernel and PRoot build with a small
+  /// but representative guest script (programs, threads of shells, links,
+  /// fake root) and remembers the answer. A phone that fails, or hangs, keeps
+  /// the slow mode that works everywhere.
+  Future<void> _checkFastTracing() async {
+    if (!_canLaunch) return;
+    var key = '';
+    try {
+      final kernel = File('/proc/version').existsSync()
+          ? (await File('/proc/version').readAsString()).trim()
+          : Platform.operatingSystemVersion;
+      key = '$kernel|${await File(prootPath).length()}';
+      if (_fastTracingFile.existsSync()) {
+        final saved = await _fastTracingFile.readAsLines();
+        if (saved.length >= 2 && (saved[0] == key || saved[1].startsWith('user'))) {
+          fastTracing = saved[1].endsWith('on');
+          return;
+        }
+      }
+    } catch (_) {
+      // Unreadable: test again.
+    }
+    fastTracing = true;
+    var ok = false;
+    final watch = Stopwatch()..start();
+    try {
+      final process = await Process.start(
+        prootPath,
+        _prootArgs(<String>[
+          '/bin/bash',
+          '-c',
+          r'd=$(mktemp -d) && echo misty > $d/a && ln $d/a $d/b && ln -s b $d/c && '
+              r'[ "$(cat $d/c)" = misty ] && [ "$(id -u)" = 0 ] && '
+              r'for i in 1 2 3 4; do (ls /usr/bin | wc -l >/dev/null) & done && wait && '
+              r'grep -q Ubuntu /etc/os-release && echo MISTY_FAST_OK',
+        ]),
+        environment: _prootEnv,
+      );
+      final output = StringBuffer();
+      final done = process.stdout.transform(utf8.decoder).forEach(output.write);
+      unawaited(process.stderr.drain<void>());
+      final code = await process.exitCode.timeout(const Duration(seconds: 12), onTimeout: () {
+        process.kill(ProcessSignal.sigkill);
+        return -1;
+      });
+      await done.timeout(const Duration(seconds: 1), onTimeout: () {});
+      ok = code == 0 && output.toString().contains('MISTY_FAST_OK');
+    } catch (e) {
+      _appendLog('[microos] fast tracing test: $e');
+    }
+    fastTracing = ok;
+    _appendLog('[microos] fast system calls: ${ok ? 'on' : 'off, this phone needs the compatible mode'} '
+        '(tested in ${watch.elapsedMilliseconds} ms)');
+    try {
+      await _fastTracingFile.writeAsString('$key\nauto ${ok ? 'on' : 'off'}\n');
+    } catch (_) {}
+  }
+
+  /// The user's own choice (Settings → Linux). Applies to programs started
+  /// from now on.
+  Future<void> setFastTracing(bool value) async {
+    fastTracing = value;
+    _notify();
+    try {
+      await _fastTracingFile.writeAsString('-\nuser ${value ? 'on' : 'off'}\n');
+    } catch (_) {}
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   Future<void> init() async {
@@ -342,6 +422,8 @@ class LinuxRuntime extends ChangeNotifier {
       await _base!.create(recursive: true);
       await Directory(p.join(base.path, 'tmp')).create(recursive: true);
 
+      // Before the first guest program starts; a saved answer takes no time.
+      if (_hasCurrentImage) await _checkFastTracing();
       status = _hasCurrentImage ? RuntimeStatus.ready : RuntimeStatus.missing;
       stage = status == RuntimeStatus.ready
           ? 'Pre-baked Linux ready'
@@ -483,6 +565,7 @@ class LinuxRuntime extends ChangeNotifier {
       if (_hasCurrentImage) {
         // The APK already contains the complete toolchain; nothing is
         // downloaded on the phone. Hand over to the desktop immediately.
+        await _checkFastTracing();
         status = RuntimeStatus.ready;
         progress = 1;
         stage = 'Pre-baked Linux ready';
@@ -953,11 +1036,13 @@ class LinuxRuntime extends ChangeNotifier {
     _displayRequested = true;
     start();
 
-    var up = await _waitForDisplay(const Duration(seconds: 18));
+    // A slow phone can need most of a minute for a cold start. Starting a
+    // second one after 18 s, as this used to, only made the first one slower.
+    var up = await _waitForDisplay(const Duration(seconds: 75));
     if (!up) {
       _appendLog('[microos] native X11 socket did not appear; restarting the display once');
       start();
-      up = await _waitForDisplay(const Duration(seconds: 22));
+      up = await _waitForDisplay(const Duration(seconds: 45));
     }
     if (!up) {
       _appendLog('[microos] DISPLAY NOT READY: missing $displaySocketPath');
@@ -992,6 +1077,26 @@ class LinuxRuntime extends ChangeNotifier {
     }
   }
 
+  /// How far a launched program is: `starting`, `window` (mapped but still
+  /// blank), `ready` (painted) or `exit CODE`; null before it reports. Written
+  /// by start-browser.sh and microos-app inside the guest.
+  String? launchState({required bool browser}) {
+    try {
+      final file = File(p.join(base.path, 'tmp', '.microos', browser ? 'browser.state' : 'app.state'));
+      return file.existsSync() ? file.readAsStringSync().trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Forgets the previous launch, so its result is never taken for the next.
+  void clearLaunchState({required bool browser}) {
+    try {
+      final file = File(p.join(base.path, 'tmp', '.microos', browser ? 'browser.state' : 'app.state'));
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
+  }
+
   /// Launches the desktop browser inside the guest.
   ///
   /// Launches the native Linux browser as a normal X11 desktop window.
@@ -1014,6 +1119,7 @@ class LinuxRuntime extends ChangeNotifier {
     final normalizedUrl = BrowserNavigation.normalizeAddress(
       url ?? 'https://www.google.com',
     );
+    clearLaunchState(browser: true);
     final launcher = browser == 'firefox'
         ? '/usr/local/bin/start-firefox.sh'
         : '/usr/local/bin/microos-browse';
@@ -1049,6 +1155,7 @@ class LinuxRuntime extends ChangeNotifier {
     if (!known) {
       throw ArgumentError.value(app.id, 'app', 'Unknown Linux application');
     }
+    clearLaunchState(browser: app.command.contains('start-browser'));
     final displayUp = await ensureDisplay();
     if (!displayUp) {
       _appendLog(
@@ -1057,7 +1164,7 @@ class LinuxRuntime extends ChangeNotifier {
       return;
     }
     runDetached(
-      <String>['/bin/bash', '-lc', 'exec ${app.command}'],
+      <String>['/bin/bash', '-lc', 'exec microos-app ${app.command}'],
       extraEnv: const <String, String>{'DISPLAY': ':0'},
     );
   }

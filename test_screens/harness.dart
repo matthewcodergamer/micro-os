@@ -83,6 +83,16 @@ class DeviceProfile {
     bottomGesture: 14,
   );
 
+  /// The same landscape phone in the Desktop experience, on the larger canvas
+  /// Misty lays it out on (see desktopUiScale; the binding that does it is not
+  /// active in widget tests).
+  static const phoneDesktop = DeviceProfile(
+    name: 'phone-desktop',
+    size: Size(1110, 500),
+    pixelRatio: 1.648,
+    bottomGesture: 17,
+  );
+
   static const tablet = DeviceProfile(
     name: 'tablet',
     size: Size(1280, 800),

@@ -224,6 +224,8 @@ class _StatusBarState extends State<StatusBar> {
           arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.left, screen)),
       _item('Tile Window to Right of Screen',
           arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.right, screen)),
+      const PopupMenuDivider(),
+      _item('Show Desktop', desktop.windows.isEmpty ? null : desktop.toggleShowDesktop),
       if (desktop.windows.isNotEmpty) const PopupMenuDivider(),
       for (final window in desktop.ordered.reversed)
         CheckedPopupMenuItem<void>(

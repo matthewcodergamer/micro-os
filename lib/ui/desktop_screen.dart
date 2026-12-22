@@ -9,6 +9,7 @@ import '../app_scope.dart';
 import '../core/ai_agents.dart';
 import '../core/desktop_input.dart';
 import '../core/linux_apps.dart';
+import '../core/misty_binding.dart';
 import '../core/opencode_themes.dart';
 import '../core/shell_mode.dart';
 import '../core/terminal_profiles.dart';
@@ -18,6 +19,7 @@ import '../models/window_state.dart';
 import '../services/image_clipboard.dart';
 import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
+import '../state/desktop_state.dart';
 import '../web/web_apps.dart';
 import 'app_switcher.dart';
 import 'apps/calculator_app.dart';
@@ -81,6 +83,61 @@ class _DesktopScreenState extends State<DesktopScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onShortcut);
+  }
+
+  /// Window shortcuts for a real (Bluetooth or USB) keyboard in Desktop mode:
+  /// the Command key as on a Mac, or Ctrl+Alt where Android keeps the
+  /// Command key (Alt+Tab, Command+Space) for itself.
+  bool _onShortcut(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    final scope = AppScope.of(context);
+    final desktop = scope.desktop;
+    if (desktop.locked || !scope.runtime.isReady || desktop.mobileMode) return false;
+    final keys = HardwareKeyboard.instance;
+    final command = keys.isMetaPressed || (keys.isControlPressed && keys.isAltPressed);
+    final screen = MediaQuery.sizeOf(context);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.tab && (keys.isAltPressed || keys.isMetaPressed)) {
+      desktop.cycleWindows(backwards: keys.isShiftPressed);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.escape && (_switcher || _spotlight || _launchpad || _control)) {
+      setState(() => _switcher = false);
+      _closeOverlays();
+      return true;
+    }
+    if (!command) return false;
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      desktop.tileFocused(SnapZone.left, screen);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      desktop.tileFocused(SnapZone.right, screen);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      desktop.tileFocused(SnapZone.maximize, screen);
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      desktop.tileFocused(null, screen);
+    } else if (key == LogicalKeyboardKey.keyD) {
+      desktop.toggleShowDesktop();
+    } else if (key == LogicalKeyboardKey.keyM) {
+      final window = desktop.focused;
+      if (window != null) desktop.minimize(window.id);
+    } else if (key == LogicalKeyboardKey.keyW || key == LogicalKeyboardKey.keyQ) {
+      final window = desktop.focused;
+      if (window != null) desktop.close(window.id);
+    } else if (key == LogicalKeyboardKey.keyE) {
+      setState(() => _switcher = !_switcher);
+    } else if (key == LogicalKeyboardKey.space) {
+      setState(() {
+        _spotlight = !_spotlight;
+        _launchpad = false;
+        _control = false;
+      });
+    } else if (key == LogicalKeyboardKey.keyT) {
+      _openApp(AppId.terminal, newWindow: true);
+    } else {
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -88,7 +145,7 @@ class _DesktopScreenState extends State<DesktopScreen>
     if (!mounted) return;
     final view = View.maybeOf(context);
     if (view == null) return;
-    final raw = view.viewInsets.bottom / view.devicePixelRatio;
+    final raw = view.viewInsets.bottom / view.devicePixelRatio * MistyBinding.uiScale;
     if ((raw - _rawKeyboardInset).abs() <= 0.5) return;
     _rawKeyboardInset = raw;
     _keyboardTimer?.cancel();
@@ -138,6 +195,7 @@ class _DesktopScreenState extends State<DesktopScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onShortcut);
     _dockTimer?.cancel();
     _keyboardTimer?.cancel();
     super.dispose();
@@ -283,6 +341,7 @@ class _DesktopScreenState extends State<DesktopScreen>
         PopupMenuItem(value: 'note', height: 38, child: Text('New Note')),
         PopupMenuDivider(),
         PopupMenuItem(value: 'wallpaper', height: 38, child: Text('Change Wallpaper…')),
+        PopupMenuItem(value: 'overview', height: 38, child: Text('Show All Windows')),
         PopupMenuItem(value: 'launchpad', height: 38, child: Text('Show Launchpad')),
         PopupMenuItem(value: 'settings', height: 38, child: Text('System Settings…')),
       ],
@@ -299,6 +358,8 @@ class _DesktopScreenState extends State<DesktopScreen>
         _openApp(AppId.notes);
       case 'wallpaper':
         await _pickWallpaper(context, settings);
+      case 'overview':
+        setState(() => _switcher = true);
       case 'launchpad':
         setState(() => _launchpad = true);
       case 'settings':
@@ -666,7 +727,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                     },
                   ),
                 ),
-              if (_switcher && mobile)
+              if (_switcher)
                 _animateOverlay(
                   'app-switcher',
                   AppSwitcherOverlay(
@@ -679,7 +740,12 @@ class _DesktopScreenState extends State<DesktopScreen>
                   'control-center',
                   ControlCenterOverlay(
                     topPadding: top,
+                    mobile: mobile,
                     onClose: () => setState(() => _control = false),
+                    onShowWindows: () => setState(() {
+                      _control = false;
+                      _switcher = true;
+                    }),
                     runtime: runtime,
                     stats: stats,
                     settings: settings,

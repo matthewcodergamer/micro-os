@@ -261,8 +261,18 @@ set -euo pipefail
 export DISPLAY="${DISPLAY:-:0}"
 export PULSE_SERVER="${PULSE_SERVER:-unix:/tmp/microos-pulse.sock}"
 BROWSER_HOME=/home/microos-browser
+# What the app shows while Chrome opens: "starting", "window" (mapped, still
+# blank), "ready" (painted), or "exit CODE". On a slow phone the blank window
+# can last many seconds, and it used to be uncovered as a black screen.
+STATE_FILE=/tmp/.microos/browser.state
+mkdir -p /tmp/.microos
+report() { printf '%s\n' "$*" >"$STATE_FILE.new" 2>/dev/null && mv -f "$STATE_FILE.new" "$STATE_FILE" 2>/dev/null || true; }
+report starting
+# There is no D-Bus in the guest. Without an address every Chromium start
+# tries to auto-launch one through X11 and waits for it to fail.
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/nonexistent}"
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
-if [ -z "$CHROMIUM_BIN" ]; then echo "[microos] Chromium .deb is not installed" >&2; exit 127; fi
+if [ -z "$CHROMIUM_BIN" ]; then report "exit 127"; echo "[microos] Chromium .deb is not installed" >&2; exit 127; fi
 install -d -o microos-browser -g microos-browser -m 700 "$BROWSER_HOME" "$BROWSER_HOME/.config/chromium" "$BROWSER_HOME/.config/chromium/Default" "$BROWSER_HOME/.cache"
 CHROMIUM_PREFS="$BROWSER_HOME/.config/chromium/Default/Preferences"
 # Chromium refuses to start when its profile lock names another computer
@@ -297,6 +307,11 @@ if [ -L "$CHROMIUM_LOCK" ]; then
       "$BROWSER_HOME/.config/chromium/SingletonSocket"
   fi
 fi
+# Python takes over a second to start on a slow phone, so the preferences are
+# only rewritten when something in them needs to change.
+if ! { [ -s "$CHROMIUM_PREFS" ] && [ -e "$BROWSER_HOME/.config/chromium/.microos-github-pinned" ] \
+    && grep -q '"exit_type":"Normal"' "$CHROMIUM_PREFS" \
+    && grep -q '"default_directory":"/mnt/android/Download"' "$CHROMIUM_PREFS"; }; then
 python3 - "$CHROMIUM_PREFS" <<'CHROMIUM_PREFS'
 import json
 import os
@@ -360,6 +375,7 @@ if changed or not os.path.exists(path):
         json.dump(preferences, target, separators=(",", ":"))
     os.replace(temporary, path)
 CHROMIUM_PREFS
+fi
 chown microos-browser:microos-browser "$CHROMIUM_PREFS"
 chown microos-browser:microos-browser "$BROWSER_HOME/.config/chromium/.microos-github-pinned" 2>/dev/null || true
 
@@ -497,9 +513,32 @@ if [ -n "$EXISTING_BROWSER" ]; then
       fi
     fi
   fi
+  report ready
   while kill -0 "$EXISTING_BROWSER" 2>/dev/null; do sleep 2; done
+  report "exit 0"
   exit 0
 fi
+
+# Follows the new browser until its page is on screen (see STATE_FILE).
+watch_browser_window() {
+  local window="" wid width title mapped=0
+  for _ in $(seq 1 1000); do
+    if [ -z "$window" ]; then
+      for wid in $(xdotool search --onlyvisible --class chromium 2>/dev/null); do
+        width="$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null | awk -F= '$1=="WIDTH"{print $2}' || true)"
+        if [ "${width:-0}" -ge 300 ]; then window="$wid"; report window; break; fi
+      done
+    else
+      mapped=$((mapped + 1))
+      title="$(xdotool getwindowname "$window" 2>/dev/null || true)"
+      case "$title" in
+        ''|Chromium|Untitled*) [ "$mapped" -lt 40 ] || { report ready; return; } ;;
+        *) report ready; return ;;
+      esac
+    fi
+    sleep 0.25
+  done
+}
 
 # TMPDIR moves the singleton socket out of Android's cache directory (which
 # the system is free to trim at any time) and into the guest's /tmp.
@@ -512,7 +551,10 @@ if [ -n "${SCREEN_WIDTH:-}" ] && [ "$SCREEN_WIDTH" -ge 320 ] && [ "$SCREEN_WIDTH
 else
   CHROMIUM_EXTRA_ARGS+=(--force-device-scale-factor=1)
 fi
-exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
+watch_browser_window &
+WATCHER=$!
+CODE=0
+runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
   "${CHROMIUM_EXTRA_ARGS[@]}" \
   --no-sandbox \
   --disable-gpu-sandbox \
@@ -533,7 +575,11 @@ exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_S
   --disable-low-res-tiling \
   --disk-cache-size=67108864 --media-cache-size=16777216 \
   --start-maximized \
-  --user-data-dir="$BROWSER_HOME/.config/chromium" "$@"
+  --user-data-dir="$BROWSER_HOME/.config/chromium" "$@" || CODE=$?
+kill "$WATCHER" 2>/dev/null || true
+report "exit $CODE"
+echo "[microos] Chromium ended with code $CODE"
+exit "$CODE"
 BROWSER
 chmod 755 /usr/local/bin/start-browser.sh
 
@@ -597,6 +643,37 @@ cat > /usr/local/bin/microos-browse <<'BROWSER'
 exec /usr/local/bin/start-browser.sh "$@"
 BROWSER
 chmod 755 /usr/local/bin/microos-browse
+
+# Starts a Linux program and tells the app when its window is really there,
+# with the same states as the browser (see start-browser.sh).
+cat > /usr/local/bin/microos-app <<'RUN'
+#!/usr/bin/env bash
+set -u
+export DISPLAY="${DISPLAY:-:0}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/nonexistent}"
+STATE_FILE=/tmp/.microos/app.state
+mkdir -p /tmp/.microos
+report() { printf '%s\n' "$*" >"$STATE_FILE.new" 2>/dev/null && mv -f "$STATE_FILE.new" "$STATE_FILE" 2>/dev/null || true; }
+visible() { xdotool search --onlyvisible --name '.' 2>/dev/null | sort; }
+report starting
+BEFORE="$(visible)"
+(
+  for _ in $(seq 1 1000); do
+    for wid in $(comm -13 <(printf '%s\n' "$BEFORE") <(visible)); do
+      width="$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null | awk -F= '$1=="WIDTH"{print $2}' || true)"
+      if [ "${width:-0}" -ge 150 ]; then sleep 0.6; report ready; exit 0; fi
+    done
+    sleep 0.3
+  done
+) &
+WATCHER=$!
+"$@"
+CODE=$?
+kill "$WATCHER" 2>/dev/null
+report "exit $CODE"
+exit "$CODE"
+RUN
+chmod 755 /usr/local/bin/microos-app
 
 cat > /usr/local/bin/microos-browser-control <<'BROWSER'
 #!/usr/bin/env bash
@@ -1217,40 +1294,44 @@ done
 # them with the old X server so a restarted desktop always gets a fresh window.
 pkill -9 -f 'user-data-dir=/home/microos-browser' 2>/dev/null || true
 pkill -9 -x firefox 2>/dev/null || true
-sleep 0.5
+for _ in $(seq 1 20); do pgrep -x Xvfb >/dev/null 2>&1 || break; sleep 0.05; done
 rm -f "$SOCKET" "$AUDIO_SOCKET" "$AUDIO_FIFO" /tmp/microos-pulse.sock
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
+
+# The X server starts first and loads while audio comes up.
+Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
+XVFB_PID=$!
 
 # Audio comes up first: the bridge creates the FIFO, then PulseAudio opens its
 # pipe sink. This order prevents the sink from blocking on a missing reader.
 if [ -x /usr/local/bin/microos-audio ]; then
   microos-audio --socket "$AUDIO_SOCKET" --fifo "$AUDIO_FIFO" >"$LOG/audio.log" 2>&1 &
   AUDIO_PID=$!
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 200); do
     [ -S "$AUDIO_SOCKET" ] && [ -p "$AUDIO_FIFO" ] && break
-    sleep 0.1
+    sleep 0.02
   done
 fi
 if command -v pulseaudio >/dev/null 2>&1; then
   pulseaudio -n -F /etc/pulse/microos.pa --daemonize=no --exit-idle-time=-1 \
     --disable-shm --log-target=stderr >"$LOG/pulse.log" 2>&1 &
   PULSE_PID=$!
-  for _ in $(seq 1 40); do
-    [ -S /tmp/microos-pulse.sock ] && break
-    sleep 0.1
-  done
-  if [ ! -S /tmp/microos-pulse.sock ]; then
-    echo "[microos] WARN: PulseAudio did not start; inspect $LOG/pulse.log" >&2
-  fi
 fi
-
-Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
-XVFB_PID=$!
 cleanup() {
   kill ${PULSE_PID:-} ${AUDIO_PID:-} ${BRIDGE_PID:-} ${OPENBOX_PID:-} ${PCMANFM_PID:-} "$XVFB_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
-wait_for_x() { for _ in $(seq 1 60); do xset -display "$DISPLAY" q >/dev/null 2>&1 && return 0; kill -0 "$XVFB_PID" 2>/dev/null || { cat "$LOG/xvfb.log" >&2 || true; return 1; }; sleep 0.2; done; return 1; }
+# Testing for the socket file is free; starting xset is not (each try is a new
+# process), so it only confirms once the socket is there.
+wait_for_x() {
+  for _ in $(seq 1 1200); do
+    if [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ] && xset -display "$DISPLAY" q >/dev/null 2>&1; then return 0; fi
+    kill -0 "$XVFB_PID" 2>/dev/null || { cat "$LOG/xvfb.log" >&2 || true; return 1; }
+    sleep 0.05
+  done
+  return 1
+}
 if ! wait_for_x; then echo "[microos] ERROR: Xvfb $DISPLAY did not become usable" >&2; exit 1; fi
 if [ -x /usr/local/bin/microos-resize ]; then
   /usr/local/bin/microos-resize "$DESKTOP_WIDTH" "$DESKTOP_HEIGHT" >"$LOG/resize.log" 2>&1 \
@@ -1299,11 +1380,6 @@ show_desktop=1
 show_wm_menu=1
 PCMANFM
 PCMANFM_PID=
-if command -v pcmanfm >/dev/null 2>&1; then
-  DISPLAY="$DISPLAY" pcmanfm --desktop --profile=default --wallpaper-mode=color \
-    >"$LOG/pcmanfm.log" 2>&1 &
-  PCMANFM_PID=$!
-fi
 if [ ! -x /usr/local/bin/microos-xbridge ]; then
   echo "[microos] ERROR: native X11 bridge is missing" >&2
   exit 1
@@ -1311,9 +1387,10 @@ fi
 microos-xbridge --display "$DISPLAY" --socket "$SOCKET" \
   --resize-helper /usr/local/bin/microos-resize >"$LOG/xbridge.log" 2>&1 &
 BRIDGE_PID=$!
-for _ in $(seq 1 80); do
-  [ -S "$SOCKET" ] && kill -0 "$BRIDGE_PID" 2>/dev/null && break
-  sleep 0.25
+for _ in $(seq 1 600); do
+  [ -S "$SOCKET" ] && break
+  kill -0 "$BRIDGE_PID" 2>/dev/null || break
+  sleep 0.05
 done
 if [ ! -S "$SOCKET" ] || ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   echo "[microos] ERROR: native X11 bridge did not create $SOCKET" >&2
@@ -1332,6 +1409,16 @@ if [ "${MICROOS_AUTOSTART_CHROME:-0}" = "1" ] && ! pgrep -f 'user-data-dir=/home
   /usr/local/bin/start-browser.sh --new-window chrome://newtab/ >"$LOG/chromium.log" 2>&1 &
 fi
 announce_ready
+# Desktop icons are not needed to show an app, so they load after it is up.
+if command -v pcmanfm >/dev/null 2>&1; then
+  ( sleep 4; exec env DISPLAY="$DISPLAY" pcmanfm --desktop --profile=default --wallpaper-mode=color ) \
+    >"$LOG/pcmanfm.log" 2>&1 &
+  PCMANFM_PID=$!
+fi
+if [ -n "${PULSE_PID:-}" ] && [ ! -S /tmp/microos-pulse.sock ]; then
+  sleep 3
+  [ -S /tmp/microos-pulse.sock ] || echo "[microos] WARN: PulseAudio did not start; inspect $LOG/pulse.log" >&2
+fi
 while :; do
   if ! kill -0 "$XVFB_PID" 2>/dev/null || ! kill -0 "$OPENBOX_PID" 2>/dev/null; then
     break

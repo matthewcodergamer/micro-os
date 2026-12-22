@@ -10,6 +10,7 @@ on:
     branches: ["claude/**"]
     paths:
       - tool/proot-test/**
+      - tool/setup.sh
       - .github/workflows/proot-chrome.yml
 
 permissions:
@@ -63,7 +64,10 @@ jobs:
           du -sh "$B/rootfs"
           df -h / | tail -1
 
-      - name: Today's flags (every syscall traced)
+      - name: Put this commit's scripts into the image
+        run: python3 tool/proot-test/patch_rootfs.py tool/setup.sh "$RUNNER_TEMP/base/rootfs"
+
+      - name: Compatible mode (every syscall traced)
         run: tool/proot-test/run.sh "$RUNNER_TEMP/base" trace-all out
 
       - name: Seccomp-filtered PRoot

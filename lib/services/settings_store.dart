@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/desktop_input.dart';
 import '../core/opencode_themes.dart';
+import '../core/display_scale.dart';
 import '../core/shell_mode.dart';
 import '../core/terminal_profiles.dart';
 import '../core/wallpapers.dart';
@@ -30,6 +31,8 @@ class SettingsStore extends ChangeNotifier {
   static const _kDesktopPointerMode = 'desktop.pointer_mode';
   static const _kDesktopCursorSpeed = 'desktop.cursor_speed';
   static const _kCursorMode = 'shell.cursor_mode';
+  static const _kDesktopDensity = 'desktop.density';
+  static const _kDesktopLandscape = 'desktop.landscape';
   static const _kExperienceChosen = 'shell.experience_chosen';
   static const _kLinuxDisplayScale = 'desktop.display_scale';
   static const _kBrowserGpu = 'browser.gpu';
@@ -64,6 +67,12 @@ class SettingsStore extends ChangeNotifier {
   /// Desktop experience: fingers drive an on-screen mouse cursor everywhere
   /// (Flutter shell and Linux desktop alike). Off = direct touch.
   bool cursorMode = false;
+
+  /// How much fits on a phone screen in the Desktop experience.
+  DesktopDensity desktopDensity = DesktopDensity.standard;
+
+  /// Turn a phone to landscape for the Desktop experience.
+  bool desktopLandscape = true;
 
   /// Whether the first-run "Desktop or Mobile" choice has been made.
   bool experienceChosen = false;
@@ -119,6 +128,8 @@ class SettingsStore extends ChangeNotifier {
     desktopCursorSpeed =
         (prefs.getDouble(_kDesktopCursorSpeed) ?? 1.35).clamp(0.8, 2.0).toDouble();
     cursorMode = prefs.getBool(_kCursorMode) ?? false;
+    desktopDensity = desktopDensityFromStorage(prefs.getString(_kDesktopDensity));
+    desktopLandscape = prefs.getBool(_kDesktopLandscape) ?? true;
     experienceChosen = prefs.getBool(_kExperienceChosen) ?? false;
     linuxDisplayScale =
         (prefs.getDouble(_kLinuxDisplayScale) ?? 0).clamp(0.0, 2.0).toDouble();
@@ -329,6 +340,22 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kCursorMode, value);
+  }
+
+  Future<void> setDesktopDensity(DesktopDensity value) async {
+    if (desktopDensity == value) return;
+    desktopDensity = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDesktopDensity, value.name);
+  }
+
+  Future<void> setDesktopLandscape(bool value) async {
+    if (desktopLandscape == value) return;
+    desktopLandscape = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kDesktopLandscape, value);
   }
 
   Future<void> setLinuxDisplayScale(double value) async {

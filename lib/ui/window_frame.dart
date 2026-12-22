@@ -378,8 +378,15 @@ class _TitleBarState extends State<_TitleBar> {
   SnapZone? _zoneFor(Offset global) {
     final screen = widget.screen;
     if (global.dy <= widget.desktop.topReserve + 2) return SnapZone.maximize;
-    if (global.dx <= _edge) return SnapZone.left;
-    if (global.dx >= screen.width - _edge) return SnapZone.right;
+    // Near a corner the window takes a quarter, along the side a half.
+    final low = global.dy > screen.height * 0.78;
+    final high = global.dy < widget.desktop.topReserve + screen.height * 0.16;
+    if (global.dx <= _edge) {
+      return low ? SnapZone.bottomLeft : (high ? SnapZone.topLeft : SnapZone.left);
+    }
+    if (global.dx >= screen.width - _edge) {
+      return low ? SnapZone.bottomRight : (high ? SnapZone.topRight : SnapZone.right);
+    }
     return null;
   }
 

@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../app_scope.dart';
 import '../../core/desktop_input.dart';
+import '../../core/display_scale.dart';
 import '../../core/macos_design.dart';
 import '../../core/opencode_themes.dart';
 import '../../core/shell_mode.dart';
@@ -409,6 +410,51 @@ class _DesktopPage extends StatelessWidget {
             ],
           ],
         ),
+        if (settings.shellMode == ShellMode.desktop)
+          _Section(
+            title: 'Desktop on this phone',
+            caption: 'How much fits on the screen, like Displays on a Mac. Tablets '
+                'already have room and keep their own size.',
+            children: [
+              _ChoiceGroup<DesktopDensity>(
+                value: settings.desktopDensity,
+                options: [
+                  for (final density in DesktopDensity.values)
+                    _Choice(
+                      value: density,
+                      title: density.title,
+                      description: density.description,
+                      icon: switch (density) {
+                        DesktopDensity.larger => Icons.text_increase_rounded,
+                        DesktopDensity.standard => Icons.laptop_mac_rounded,
+                        DesktopDensity.moreSpace => Icons.desktop_windows_rounded,
+                      },
+                    ),
+                ],
+                onChanged: settings.setDesktopDensity,
+              ),
+              const SizedBox(height: 10),
+              _Card(
+                children: [
+                  _SwitchRow(
+                    icon: Icons.screen_rotation_rounded,
+                    iconColor: Sequoia.blue,
+                    title: 'Turn to landscape',
+                    subtitle: 'The Desktop experience opens sideways, like a laptop screen.',
+                    value: settings.desktopLandscape,
+                    onChanged: settings.setDesktopLandscape,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const _InfoNote(
+                icon: Icons.keyboard_rounded,
+                text: 'With a Bluetooth keyboard: Command or Ctrl+Alt with the arrow keys tiles '
+                'the window, D shows the desktop, E shows all windows, W closes, T opens a '
+                'Terminal. Alt+Tab switches windows. Drag a window to a side or corner to tile it.',
+              ),
+            ],
+          ),
         _Section(
           title: 'Window style',
           caption:
@@ -1495,6 +1541,15 @@ class _LinuxPage extends StatelessWidget {
                   title: 'Android storage access',
                   subtitle: 'Allow Linux apps to read shared folders.',
                   onTap: () => _requestStorage(context),
+                ),
+                _SwitchRow(
+                  icon: Icons.bolt_rounded,
+                  iconColor: Sequoia.green,
+                  title: 'Fast system calls',
+                  subtitle: 'Linux programs start about twice as fast. Misty tests this on '
+                      'your phone by itself; turn it off only if Linux programs crash.',
+                  value: runtime.fastTracing,
+                  onChanged: runtime.setFastTracing,
                 ),
                 _ActionRow(
                   icon: Icons.healing_rounded,

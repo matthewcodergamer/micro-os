@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'desktop_cursor.dart';
@@ -26,12 +27,47 @@ class MistyBinding extends WidgetsFlutterBinding {
     return WidgetsBinding.instance;
   }
 
+  static double _uiScale = 1;
+
+  /// Lays the whole app out on a canvas this many times larger than the
+  /// device's own logical size (see desktopUiScale). Done here, at the root of
+  /// the render tree, so global positions, menus, window dragging and hit
+  /// testing all agree; a Transform inside the app would split them.
+  static double get uiScale => _uiScale;
+
+  static set uiScale(double value) {
+    final binding = _misty;
+    if (binding == null || (value - _uiScale).abs() < 0.001) return;
+    _uiScale = value;
+    // Re-reads createViewConfigurationFor for every view.
+    binding.handleMetricsChanged();
+  }
+
+  @override
+  ViewConfiguration createViewConfigurationFor(RenderView renderView) {
+    final base = super.createViewConfigurationFor(renderView);
+    if (_uiScale == 1) return base;
+    final ratio = base.devicePixelRatio / _uiScale;
+    return ViewConfiguration(
+      physicalConstraints: base.physicalConstraints,
+      logicalConstraints: base.physicalConstraints / ratio,
+      devicePixelRatio: ratio,
+    );
+  }
+
   /// Delivers a synthetic event straight to the gesture system, bypassing
   /// the trackpad interception below.
   void dispatchSynthetic(PointerEvent event) => super.handlePointerEvent(event);
 
   @override
   void handlePointerEvent(PointerEvent event) {
+    if (_uiScale != 1) {
+      // Flutter converted this event with the device's own pixel ratio.
+      event = event.copyWith(
+        position: event.position * _uiScale,
+        delta: event.delta * _uiScale,
+      );
+    }
     final engine = touchpad;
     if (engine != null && engine.handles(event)) {
       engine.handle(event);

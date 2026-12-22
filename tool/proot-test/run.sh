@@ -66,13 +66,39 @@ for _ in $(seq 1 900); do
   case "$title" in ''|*Untitled*|*'New Tab'*|Chromium|*www.*|*://*) sleep 0.1 ;; *) break ;; esac
 done
 row chromium-page "$(( $(now) - t0 )) ms [$title]"
+row browser-state "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
 sleep 8
 import -window root "$OUT/$MODE-page.png" 2>/dev/null
+
+# Sound: a page plays a tone; the same socket the Android app plays from must
+# carry it. Opening it in the running Chromium also covers "tap Chrome again".
+cat >"$GUEST_TMP/tone.html" <<'HTML'
+<title>Tone playing</title><body style="background:#246"><script>
+const c = new AudioContext(), o = c.createOscillator(), g = c.createGain()
+o.frequency.value = 440; g.gain.value = 0.5; o.connect(g).connect(c.destination); o.start(); c.resume()
+</script>
+HTML
+listen() { python3 "$(dirname "$FILTER")/listen.py" "$GUEST_TMP/microos-audio.sock" "$1"; }
+row sound-before "$(listen 2)"
+"${GUEST[@]}" /bin/bash -lc "/usr/local/bin/microos-browse file:///tmp/tone.html" >"$OUT/$MODE-second-tap.log" 2>&1 &
+SECOND=$!
+sleep 9
+row sound-tone "$(listen 4)"
+import -window root "$OUT/$MODE-tone.png" 2>/dev/null
+"${GUEST[@]}" /bin/bash -lc "/usr/local/bin/microos-browse 'https://www.youtube.com/watch?v=jNQXAC9IVRw'" >/dev/null 2>&1 &
+THIRD=$!
+sleep 20
+row sound-youtube "$(listen 5)"
+import -window root "$OUT/$MODE-youtube.png" 2>/dev/null
 ps -u "$(id -u)" -o pid,ppid,rss,etimes,time,args --sort=-rss | cut -c1-220 >"$OUT/$MODE-processes.txt"
 row guest-processes "$(grep -cE 'proot|chromium|Xvfb|openbox|pulseaudio|microos|pcmanfm' "$OUT/$MODE-processes.txt")"
 mkdir -p "$OUT/$MODE-logs" && cp "$GUEST_TMP"/.microos/*.log "$OUT/$MODE-logs/" 2>/dev/null
-# End this run's own two PRoot sessions and everything they started.
-kill -9 "$BROWSER" "$DESKTOP" 2>/dev/null
+# Chrome killed from outside, as Android does when memory runs out.
+pkill -9 -f 'chromium.*user-data-dir=/home/microos-browser' 2>/dev/null
+sleep 3
+row state-after-kill "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
+# End this run's own PRoot sessions and everything they started.
+kill -9 "$BROWSER" "$DESKTOP" "$SECOND" "$THIRD" 2>/dev/null
 pkill -9 -f "$BASE/rootfs" 2>/dev/null
 pkill -9 -f user-data-dir=/home/microos-browser 2>/dev/null
 pkill -9 -x Xvfb 2>/dev/null

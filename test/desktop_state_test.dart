@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:micro_os/core/shell_mode.dart';
 import 'package:micro_os/core/wallpapers.dart';
 import 'package:micro_os/models/window_state.dart';
 import 'package:micro_os/services/linux_runtime.dart';
@@ -108,6 +109,71 @@ void main() {
 
       desktop.unsnap(window.id, Offset(window.rect.center.dx, window.rect.top + 10));
       expect(window.rect.size, floating);
+      desktop.dispose();
+    });
+
+    test('corner zones take a quarter of the screen', () {
+      final desktop = DesktopState(LinuxRuntime());
+      const screen = Size(1280, 800);
+      desktop.syncToScreen(screen);
+      final left = desktop.snapRect(SnapZone.left, screen);
+      final top = desktop.snapRect(SnapZone.topLeft, screen);
+      final bottom = desktop.snapRect(SnapZone.bottomRight, screen);
+      expect(top.width, closeTo(left.width, 0.01));
+      expect(top.height, closeTo(left.height / 2, 0.01));
+      expect(bottom.bottom, closeTo(left.bottom, 0.01));
+      expect(bottom.right, closeTo(1280, 0.01));
+      desktop.dispose();
+    });
+
+    test('keyboard tiling fills, halves and restores the window', () {
+      final desktop = DesktopState(LinuxRuntime());
+      const screen = Size(1280, 800);
+      desktop.syncToScreen(screen, shellMode: ShellMode.desktop);
+      final window = desktop.open(AppId.notes, screen: screen);
+      final floating = window.rect;
+      desktop.tileFocused(SnapZone.right, screen);
+      expect(window.rect.left, closeTo(640, 0.01));
+      desktop.tileFocused(null, screen);
+      expect(window.rect, floating);
+      desktop.tileFocused(SnapZone.maximize, screen);
+      expect(window.maximized, isTrue);
+      desktop.tileFocused(null, screen);
+      expect(window.maximized, isFalse);
+      desktop.dispose();
+    });
+
+    test('Alt-Tab cycles through every window', () {
+      final desktop = DesktopState(LinuxRuntime());
+      const screen = Size(1280, 800);
+      desktop.syncToScreen(screen, shellMode: ShellMode.desktop);
+      final a = desktop.open(AppId.notes, screen: screen);
+      final b = desktop.open(AppId.files, screen: screen);
+      final c = desktop.open(AppId.terminal, screen: screen);
+      final seen = <int>[];
+      for (var i = 0; i < 3; i++) {
+        desktop.cycleWindows();
+        seen.add(desktop.focused!.id);
+      }
+      expect(seen.toSet(), {a.id, b.id, c.id});
+      desktop.cycleWindows(backwards: true);
+      expect(desktop.focused!.id, seen[1]);
+      desktop.dispose();
+    });
+
+    test('Show Desktop hides the windows and brings the same ones back', () {
+      final desktop = DesktopState(LinuxRuntime());
+      const screen = Size(1280, 800);
+      desktop.syncToScreen(screen, shellMode: ShellMode.desktop);
+      final hidden = desktop.open(AppId.notes, screen: screen);
+      desktop.minimize(hidden.id);
+      desktop.open(AppId.files, screen: screen);
+      final front = desktop.open(AppId.terminal, screen: screen);
+      desktop.toggleShowDesktop();
+      expect(desktop.focused, isNull);
+      desktop.toggleShowDesktop();
+      expect(desktop.focused!.id, front.id);
+      expect(hidden.minimized, isTrue);
       desktop.dispose();
     });
 

@@ -9,7 +9,9 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'app_scope.dart';
 import 'core/desktop_cursor.dart';
+import 'core/display_scale.dart';
 import 'core/misty_binding.dart';
+import 'core/shell_mode.dart';
 import 'core/theme.dart';
 import 'models/window_state.dart';
 import 'platform/web_boot.dart';
@@ -264,7 +266,7 @@ class MistyOSApp extends StatefulWidget {
   State<MistyOSApp> createState() => _MistyOSAppState();
 }
 
-class _MistyOSAppState extends State<MistyOSApp> {
+class _MistyOSAppState extends State<MistyOSApp> with WidgetsBindingObserver {
   late final DesktopState _desktop;
   final DesktopCursor _cursor = DesktopCursor();
   TouchpadEngine? _touchpad;
@@ -274,7 +276,10 @@ class _MistyOSAppState extends State<MistyOSApp> {
     super.initState();
     _desktop = DesktopState(widget.runtime);
     widget.settings.addListener(_syncPointer);
+    widget.settings.addListener(_syncDisplay);
+    WidgetsBinding.instance.addObserver(this);
     _syncPointer();
+    _syncDisplay();
     if (kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openFromLink());
       onOpenLink(_openApp);
@@ -299,9 +304,49 @@ class _MistyOSAppState extends State<MistyOSApp> {
     }
     if (app == null) return;
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
-    final screen = view.physicalSize / view.devicePixelRatio;
+    final screen = view.physicalSize / view.devicePixelRatio * MistyBinding.uiScale;
     _desktop.unlock();
     _desktop.open(app, screen: screen);
+  }
+
+  @override
+  void didChangeMetrics() => _syncDisplay();
+
+  bool? _landscapeOnly;
+
+  /// The Desktop experience on a phone is a landscape desktop laid out at
+  /// laptop size; everything else follows the device.
+  void _syncDisplay() {
+    if (!mounted) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final shortest = view.physicalSize.shortestSide / view.devicePixelRatio;
+    if (shortest <= 0) return;
+    final settings = widget.settings;
+    final scale = desktopUiScale(
+      mode: settings.shellMode,
+      shortestSide: shortest,
+      density: settings.desktopDensity,
+    );
+    if (MistyBinding.isActive && (scale - MistyBinding.uiScale).abs() > 0.001) {
+      // Not while a frame is being laid out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        MistyBinding.uiScale = scale;
+        setState(() {});
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    if (kIsWeb) return; // Safari cannot lock the orientation.
+    final landscape =
+        settings.shellMode == ShellMode.desktop && settings.desktopLandscape && shortest < 600;
+    if (landscape == _landscapeOnly) return;
+    _landscapeOnly = landscape;
+    unawaited(SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+      if (!landscape) ...[DeviceOrientation.portraitUp, DeviceOrientation.portraitDown],
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]));
   }
 
   /// Turns the virtual trackpad on or off to match the settings.
@@ -342,6 +387,8 @@ class _MistyOSAppState extends State<MistyOSApp> {
   @override
   void dispose() {
     widget.settings.removeListener(_syncPointer);
+    widget.settings.removeListener(_syncDisplay);
+    WidgetsBinding.instance.removeObserver(this);
     if (identical(MistyBinding.touchpad, _touchpad)) {
       MistyBinding.touchpad = null;
     }
@@ -367,7 +414,19 @@ class _MistyOSAppState extends State<MistyOSApp> {
         debugShowCheckedModeBanner: false,
         theme: buildMicroTheme(),
         builder: (context, child) {
-          final media = MediaQuery.of(context);
+          final device = MediaQuery.of(context);
+          final ui = MistyBinding.uiScale;
+          // Matches the canvas the binding lays the app out on.
+          final media = ui == 1
+              ? device
+              : device.copyWith(
+                  size: device.size * ui,
+                  devicePixelRatio: device.devicePixelRatio / ui,
+                  padding: device.padding * ui,
+                  viewPadding: device.viewPadding * ui,
+                  viewInsets: device.viewInsets * ui,
+                  systemGestureInsets: device.systemGestureInsets * ui,
+                );
           // Keep the desktop chrome from exploding on phones with huge
           // accessibility font settings.
           final scale = media.textScaler.scale(1.0).clamp(0.9, 1.15).toDouble();

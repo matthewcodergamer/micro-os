@@ -16,6 +16,20 @@ class DesktopAudio {
   static bool _running = false;
   static double _volume = 1;
 
+  /// Linux windows that are open. They all share one sound output, so it
+  /// only stops with the last of them.
+  static int _users = 0;
+
+  static Future<void> attach(String socketPath) {
+    _users++;
+    return start(socketPath);
+  }
+
+  static Future<void> detach() async {
+    if (_users > 0) _users--;
+    if (_users == 0) await stop();
+  }
+
   static Future<void> start(String socketPath) async {
     if (kIsWeb || !Platform.isAndroid || socketPath.isEmpty) return;
     if (_running && _socketPath == socketPath) return;

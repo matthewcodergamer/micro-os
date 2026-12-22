@@ -92,7 +92,28 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   bool _revealed = false;
   Timer? _revealTimer;
   Timer? _revealTimeout;
-  bool _showDetails = false;
+
+  /// Follows the program that was launched until its window is painted.
+  Timer? _launchTimer;
+  final Stopwatch _launchClock = Stopwatch();
+  String? _launchPhase;
+  bool _programReady = false;
+
+  /// The program was open and has been closed since.
+  bool _programEnded = false;
+
+  /// The program is gone (never opened, or closed): frames of the empty
+  /// desktop behind it must not lift the message.
+  bool _programGone = false;
+  bool _audioAttached = false;
+
+  /// This window opened a program (Chrome, Blender...), not the bare desktop.
+  bool get _waitsForProgram => widget.app != null || widget.launchBrowser;
+
+  /// Chrome reports through its own launcher, also when it is opened as a
+  /// Linux app from Launchpad.
+  bool get _isBrowser =>
+      widget.launchBrowser || (widget.app?.command.contains('start-browser') ?? false);
 
   String get _appTitle =>
       widget.app?.title ?? (widget.launchBrowser ? 'Chrome' : 'Linux Desktop');
@@ -106,13 +127,101 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     });
   }
 
+  /// Watches the launch report the guest writes (see microos-app) and lifts
+  /// the launch screen when the program's window has really been painted.
+  void _followLaunch() {
+    _launchTimer?.cancel();
+    _programReady = false;
+    _programEnded = false;
+    _programGone = false;
+    _launchPhase = null;
+    _launchClock
+      ..reset()
+      ..start();
+    _launchTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      if (!mounted) return timer.cancel();
+      final state = widget.runtime.launchState(browser: _isBrowser);
+      final seconds = _launchClock.elapsed.inSeconds;
+      if (state == 'ready' || (state == 'exit 0' && !widget.launchBrowser)) {
+        // "exit 0" without a window: the program handed over to a copy of
+        // itself that is already open on this display.
+        timer.cancel();
+        _launchClock.stop();
+        _programReady = true;
+        _logUi('$_appTitle painted after ${_launchClock.elapsedMilliseconds} ms');
+        if (_sawFrame) _scheduleReveal(const Duration(milliseconds: 250));
+        if (state == 'ready') _watchForExit();
+        return;
+      }
+      if (state != null && state.startsWith('exit')) {
+        timer.cancel();
+        _launchClock.stop();
+        final code = int.tryParse(state.substring(4).trim()) ?? -1;
+        _logUi('$_appTitle ended with $code before its window was painted');
+        setState(() {
+          _failed = true;
+          _programGone = true;
+          _status = _exitReason(code);
+        });
+        return;
+      }
+      if (seconds >= 240) {
+        // Show whatever is there instead of waiting for ever.
+        timer.cancel();
+        _launchClock.stop();
+        _programReady = true;
+        if (_sawFrame) _scheduleReveal(Duration.zero);
+        return;
+      }
+      final phase = switch (state) {
+        'window' => 'Drawing the first page',
+        _ when !_connected => 'Starting the Linux display',
+        _ => seconds < 12 ? 'Starting $_appTitle' : 'Still starting $_appTitle',
+      };
+      final line = seconds < 4 ? phase : '$phase · ${seconds}s';
+      if (line != _launchPhase) setState(() => _launchPhase = line);
+    });
+  }
+
+  /// Chrome or Blender quit from inside Linux leaves an empty desktop behind;
+  /// offer to open it again instead.
+  void _watchForExit() {
+    _launchTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      if (!mounted) return timer.cancel();
+      final state = widget.runtime.launchState(browser: _isBrowser);
+      if (state == null || !state.startsWith('exit')) return;
+      timer.cancel();
+      final code = int.tryParse(state.substring(4).trim()) ?? 0;
+      setState(() {
+        _failed = true;
+        _programEnded = true;
+        _programGone = true;
+        _status = code == 137 || code == 9
+            ? 'Android closed it to free memory. Close other apps, then open it again.'
+            : 'It was closed.';
+      });
+    });
+  }
+
+  /// What an early exit means on a phone, in words that help.
+  String _exitReason(int code) {
+    if (code == 137 || code == 9) {
+      return 'Android stopped $_appTitle while it was starting. Close other apps to free '
+          'memory and try again. If it keeps happening on Android 12 or newer, turn on '
+          'Developer options → "Disable child process restrictions".';
+    }
+    if (code == 127) return '$_appTitle is missing from this Linux image. Reinstall Linux in Settings → Linux.';
+    return '$_appTitle closed before its window opened (code $code). '
+        'Settings → Linux → Runtime log has its last messages.';
+  }
+
   /// A connected socket is not proof that the user can see the desktop.
   /// Keep the launch screen up until the native view has received and drawn a
   /// real X11 frame. If that never happens, show a recoverable error instead
   /// of revealing a black window.
   void _armRevealTimeout() {
     _revealTimeout?.cancel();
-    _revealTimeout = Timer(const Duration(seconds: 15), () {
+    _revealTimeout = Timer(const Duration(seconds: 40), () {
       if (!mounted || _revealed || _sawFrame) return;
       _revealTimeout = null;
       setState(() {
@@ -196,11 +305,13 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         // application launches need time to map their real top-level window
         // after the display surface attaches; revealing after 300 ms exposes
         // exactly the black screen this gate is intended to prevent.
-        final waitForApp = widget.app != null || widget.launchBrowser;
-        _scheduleReveal(Duration(milliseconds: waitForApp ? 2200 : 300));
+        // [_followLaunch] lifts the launch screen for programs.
+        if (!_waitsForProgram || _programReady) {
+          _scheduleReveal(const Duration(milliseconds: 300));
+        }
       }
     }
-    if (_surfaceIssue != null || _failed) {
+    if (_surfaceIssue != null || (_failed && !_programGone)) {
       setState(() {
         _surfaceIssue = null;
         _failed = false;
@@ -285,7 +396,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     _revealTimeout?.cancel();
     _watchdog?.cancel();
     _settingsStore?.removeListener(_syncDesktopSettings);
-    unawaited(DesktopAudio.stop());
+    _launchTimer?.cancel();
+    if (_audioAttached) unawaited(DesktopAudio.detach());
     super.dispose();
   }
 
@@ -298,6 +410,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
     _revealTimer = null;
     _revealTimeout?.cancel();
     _revealTimeout = null;
+    _launchTimer?.cancel();
     try {
       if (!widget.runtime.isReady) {
         if (mounted) {
@@ -310,6 +423,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       }
 
       _logUi('boot start restart=${_attempts > 0}');
+      if (widget.launchBrowser) widget.runtime.clearLaunchState(browser: true);
+      if (_waitsForProgram) _followLaunch();
       setState(() {
         _failed = false;
         _displayReady = false;
@@ -351,16 +466,19 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
         return;
       }
 
+      // The Dock launched the program the first time; a retry starts it again.
+      final app = widget.app;
+      if (app != null && _attempts > 1) unawaited(widget.runtime.launchLinuxApp(app));
+
       if (widget.launchBrowser) {
         setState(() => _status = 'Launching the browser…');
         try {
+
           await widget.runtime.launchBrowser(
             url: widget.url ?? 'https://www.google.com',
             browser: _selectedBrowser,
             singleProcess: widget.singleProcess,
           );
-          // Give the browser a moment to map its window before attaching.
-          await Future<void>.delayed(const Duration(milliseconds: 900));
         } catch (error) {
           // A failed browser launch must never leave the desktop spinner stuck.
           if (mounted) {
@@ -371,7 +489,12 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
       }
 
       if (!mounted) return;
-      unawaited(DesktopAudio.start(widget.runtime.audioSocketPath));
+      if (_audioAttached) {
+        unawaited(DesktopAudio.start(widget.runtime.audioSocketPath));
+      } else {
+        _audioAttached = true;
+        unawaited(DesktopAudio.attach(widget.runtime.audioSocketPath));
+      }
       String? viewLog;
       try {
         viewLog = '${widget.runtime.base.path}/tmp/microos-x11-view.log';
@@ -902,7 +1025,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
               _failed ? icon : _Breathing(child: icon),
               const SizedBox(height: 18),
               Text(
-                _failed ? "$_appTitle couldn't open" : _appTitle,
+                _failed && !_programEnded ? "$_appTitle couldn't open" : _appTitle,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,
@@ -912,31 +1035,35 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (!_failed)
-                const CupertinoActivityIndicator(color: Colors.white70, radius: 9)
-              else ...[
+              if (!_failed) ...[
+                const CupertinoActivityIndicator(color: Colors.white70, radius: 9),
+                // Only when it takes a while: what is happening, and for how long.
+                const SizedBox(height: 14),
+                AnimatedOpacity(
+                  opacity: _launchClock.elapsedMilliseconds > 2500 && _launchPhase != null ? 1 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Text(
+                    _launchPhase ?? '',
+                    style: const TextStyle(color: MicroColors.subtle, fontSize: 12.5),
+                  ),
+                ),
+              ] else ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Text(
+                    _status,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: MicroColors.subtle, fontSize: 13, height: 1.4),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 FilledButton(
                   onPressed: () {
-                    setState(() => _showDetails = false);
                     _attempts = 1;
                     unawaited(_boot());
                   },
-                  child: const Text('Try again'),
+                  child: Text(_programEnded ? 'Open again' : 'Try again'),
                 ),
-                const SizedBox(height: 6),
-                TextButton(
-                  onPressed: () => setState(() => _showDetails = !_showDetails),
-                  child: Text(
-                    _showDetails ? 'Hide details' : 'Details',
-                    style: const TextStyle(color: MicroColors.subtle, fontSize: 12),
-                  ),
-                ),
-                if (_showDetails)
-                  Text(
-                    _status,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: MicroColors.subtle, fontSize: 11, height: 1.4),
-                  ),
               ],
             ],
           ),

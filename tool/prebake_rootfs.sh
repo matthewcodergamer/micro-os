@@ -385,7 +385,8 @@ PYBRIDGE
     mkdir -p /opt
     tar -xJf /tmp/firefox.tar.xz -C /opt
     ln -sf /opt/firefox/firefox /usr/local/bin/firefox
-    bash -n /usr/local/bin/start-browser.sh /usr/local/bin/start-firefox.sh /usr/local/bin/microos-browse /usr/local/bin/microos-browser-control
+    test -x /usr/local/bin/microos-app
+    bash -n /usr/local/bin/microos-app /usr/local/bin/start-browser.sh /usr/local/bin/start-firefox.sh /usr/local/bin/microos-browse /usr/local/bin/microos-browser-control
     test -x /usr/local/bin/start-firefox.sh
     # The shell launcher is a script; verify the actual ARM64 ELF binary.
     test -x /opt/firefox/firefox-bin

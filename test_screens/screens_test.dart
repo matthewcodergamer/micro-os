@@ -81,6 +81,24 @@ void main() {
     await tester.pump();
   }
 
+  /// Phone controls as Android reports them, for Control Center scenes.
+  void fakeSystemControls(WidgetTester tester) {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('microos/system'),
+      (call) async => call.method == 'state'
+          ? <String, Object?>{
+              'wifiEnabled': true,
+              'onWifi': true,
+              'bluetoothAvailable': true,
+              'bluetoothEnabled': true,
+              'volume': 0.6,
+              'brightness': 0.72,
+              'brightnessIsSystem': true,
+            }
+          : true,
+    );
+  }
+
   Future<void> finish(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -190,6 +208,7 @@ void main() {
   });
 
   scene('09-phone-control-center', (tester) async {
+    fakeSystemControls(tester);
     await boot(tester, phone);
     await tester.tap(find.byType(MobileStatusBar));
     await settle(tester);
@@ -308,6 +327,37 @@ void main() {
     await boot(tester, phone);
     await tester.tap(find.text('Trash').first);
     await settle(tester, frames: 12);
+  });
+
+  scene('28-phone-desktop-windows', (tester) async {
+    const device = DeviceProfile.phoneDesktop;
+    await boot(tester, device, experience: Experience.desktop);
+    await open(tester, AppId.notes, device);
+    await open(tester, AppId.files, device);
+    await open(tester, AppId.terminal, device);
+    final desktop = desktopOf(tester);
+    desktop.snap(desktop.windows[2].id, SnapZone.left, device.size);
+    desktop.snap(desktop.windows[1].id, SnapZone.topRight, device.size);
+    desktop.snap(desktop.windows[0].id, SnapZone.bottomRight, device.size);
+    await settle(tester, frames: 20);
+    await pointAt(tester, const Offset(700, 300));
+  });
+
+  scene('29-phone-desktop-control-center', (tester) async {
+    const device = DeviceProfile.phoneDesktop;
+    fakeSystemControls(tester);
+    await boot(tester, device, experience: Experience.desktop);
+    await open(tester, AppId.files, device);
+    await tester.tap(find.byTooltip('Control Center'));
+    await settle(tester);
+    await pointAt(tester, const Offset(620, 300));
+  });
+
+  scene('30-phone-landscape-control-center', (tester) async {
+    fakeSystemControls(tester);
+    await boot(tester, landscape);
+    await tester.tap(find.byType(MobileStatusBar));
+    await settle(tester);
   });
 
   scene('27-tablet-finder-list', (tester) async {
