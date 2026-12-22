@@ -231,6 +231,10 @@ function runAgent({ work, prompt, mode, model, variant, timeout, title, eventsFi
         const name = part.tool || "tool"
         stats.tools[name] = (stats.tools[name] || 0) + 1
         if (part.state?.status === "error") stats.toolErrors++
+        // What it did, so a failure can be explained afterwards.
+        const did = part.state?.input || {}
+        const target = did.filePath ?? did.path ?? did.command ?? did.pattern ?? did.name ?? JSON.stringify(did)
+        ;(stats.trace ??= []).push(`${name} ${clip(String(target).replace(/\s+/g, " "), 200)}`)
       } else if (ev.type === "text" && part.text) {
         stats.lastText = part.text
       } else if (ev.type === "error") {
@@ -485,6 +489,7 @@ function report(run, args) {
       say(`Hidden check said: ${clip(r.check, 700) || "(nothing)"}`)
       say(`Agent's last words: ${clip(r.lastText, 500) || "(nothing)"}`)
       say(`Tools: ${Object.entries(r.tools || {}).map(([k, v]) => `${k}×${v}`).join(", ") || "none"} · files changed: ${r.diff?.files ?? "?"}`)
+      for (const line of r.trace || []) say(`  > ${line}`)
       if (r.errors?.length) say(`Errors: ${r.errors.join(" | ")}`)
       say(`Workspace: ${path.join(r.slot || "", "repo")}`)
     }

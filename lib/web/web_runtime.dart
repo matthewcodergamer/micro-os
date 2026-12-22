@@ -8,10 +8,10 @@ import '../platform/pty.dart';
 import '../services/linux_runtime.dart';
 import 'web_shell.dart';
 
-/// The browser edition's runtime. There is no Ubuntu in a browser tab: files
-/// live in Misty's browser file system (see `web_fs.dart`) under [base], the
-/// Terminal runs [WebShellPty], and Linux-only apps report that they need the
-/// Android app instead of pretending to start.
+/// The browser edition's runtime. Files live in Misty's browser file system
+/// (see `web_fs.dart`) under [base]; the Terminal ([WebShellPty]) opens the
+/// tab's real Linux, which shares the home folder (`linux_share.dart`). Apps
+/// that need Misty's Ubuntu desktop say so instead of pretending to start.
 ///
 /// Pure Dart, so the VM unit tests can drive it.
 class WebRuntime extends LinuxRuntime {
@@ -55,8 +55,10 @@ class WebRuntime extends LinuxRuntime {
     if (!welcome.existsSync()) {
       welcome.writeAsStringSync(
         'Welcome to Misty OS in your browser.\n\n'
-        'Finder, Notes, Terminal, Calculator and Settings work here, and your files are saved in this browser.\n'
-        'Ubuntu, OpenCode, Claude Code, Chrome and the other Linux apps run in the Android app.\n',
+        'Finder, Notes, Calculator and Settings work here, and your files are saved in this browser.\n'
+        'The Terminal is a real 64-bit Linux (Alpine) running in this tab. Its ~/Misty folder is this one,\n'
+        'so files you make in Linux show up here, and the other way round.\n'
+        'Chrome and the Linux desktop run in the Android app.\n',
       );
     }
   }

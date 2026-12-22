@@ -20,7 +20,7 @@ concurrency:
 jobs:
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +70,27 @@ jobs:
           (cd /tmp && 7z x -y "$GITHUB_WORKSPACE/$L/alpine/alpine.iso" boot/vmlinuz-virt boot/initramfs-virt > /dev/null)
           cp /tmp/boot/vmlinuz-virt /tmp/boot/initramfs-virt $L/alpine/
           du -sh $L/* && du -sh build/web
+
+      - name: Save the ready-to-use Linux machines
+        # Boots Alpine here, installs its tools and saves the running machine,
+        # which the page resumes in seconds. Without them the page boots the
+        # ISO, so a mirror or proxy hiccup must not stop the build.
+        continue-on-error: true
+        run: |
+          L=build/web/linux
+          (cd third_party/v86_64 && npm install --no-save --silent --ignore-scripts @mercuryworkshop/wisp-js ws)
+          node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8000 --root "$(mktemp -d)" --wisp > /tmp/wisp.log 2>&1 &
+          WISP_PID=$!
+          sleep 2
+          for spec in "state 512" "state-agents 1024 --extra tool/browser-linux/opencode.sh"; do
+            set -- $spec
+            name=$1; mem=$2; shift 2
+            timeout 900 node tool/browser-linux/make_state.mjs --linux $L --out "$RUNNER_TEMP/$name" \
+              --wisp wisp://127.0.0.1:8000/wisp/ --mem "$mem" "$@" && cp -r "$RUNNER_TEMP/$name" $L/ || echo "::warning::$name was not saved"
+          done
+          kill $WISP_PID
+          tail -5 /tmp/wisp.log
+          du -sh $L/state* build/web
 
       - name: WebKit smoke test (iPhone 11 and desktop)
         id: smoke

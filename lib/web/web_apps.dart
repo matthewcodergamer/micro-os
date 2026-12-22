@@ -39,9 +39,9 @@ class LinuxOnlyApp extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'It needs Misty\'s Ubuntu, which a browser tab cannot run. '
-                  'Finder, Notes, Terminal, Calculator, Settings and Browser work here, '
-                  'and your files are saved in this browser.',
+                  'It needs Misty\'s Ubuntu desktop, which is too big for a browser tab. '
+                  'Here the Terminal is a real 64-bit Linux with git, Python and Node, '
+                  'and it shares your Finder files.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: MicroColors.subtle, fontSize: 13, height: 1.4),
                 ),

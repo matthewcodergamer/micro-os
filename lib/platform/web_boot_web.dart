@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../services/linux_runtime.dart';
+import '../web/linux_share.dart';
+import '../web/linux_vm.dart';
 import '../web/web_fs.dart';
 import '../web/web_runtime.dart';
 
@@ -26,6 +28,7 @@ Future<LinuxRuntime> createWebRuntime() async {
   IOOverrides.global = WebIOOverrides(fs);
   store.attach(fs);
   final runtime = WebRuntime()..seed();
+  LinuxVm.share((guest) => LinuxShare(fs: fs, root: runtime.hostPathForGuest('/root')!, guest: guest));
   return runtime;
 }
 
