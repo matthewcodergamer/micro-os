@@ -33,9 +33,13 @@ jobs:
           gcc -O2 -o tool/proot-test/android_filter tool/proot-test/android_filter.c -lseccomp
           # Android's dynamic linker and C library, which PRoot is built for.
           docker create --name bionic termux/termux-docker:aarch64
-          sudo docker cp bionic:/system /system
-          for d in /apex /linkerconfig; do sudo docker cp "bionic:$d" "$d" || echo "no $d in the image"; done
-          ls -la /system/bin/linker64 /system/lib64/libc.so || ls -laR /system | head -60
+          # In that image /system is a link into Termux's own prefix.
+          U=/data/data/com.termux/files/usr
+          sudo mkdir -p "$U/opt"
+          sudo docker cp "bionic:$U/opt/aosp" "$U/opt/aosp"
+          sudo ln -s "$U/opt/aosp" /system
+          sudo chmod -R a+rX /data "$U/opt/aosp"
+          ls -la /system/bin/linker64 /system/lib64/libc.so || ls -R /system/ | head -60
           readlink -f /system/bin/linker64
 
       - name: Linux image and PRoot from the released APK
