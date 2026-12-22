@@ -23,21 +23,21 @@
       "cmd": "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\nhttps://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories && apk update -q",
       "code": 0,
       "output": "",
-      "seconds": 8.8
+      "seconds": 9.6
     },
     {
       "name": "apk add tools",
       "cmd": "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates",
       "code": 0,
       "output": "",
-      "seconds": 12.2
+      "seconds": 13.4
     },
     {
       "name": "https works",
       "cmd": "curl -sS -o /dev/null -w '%{http_code}' https://opencode.ai/",
       "code": 0,
       "output": "200",
-      "seconds": 1
+      "seconds": 1.4
     },
     {
       "name": "grow root",
@@ -50,82 +50,32 @@
       "name": "install opencode",
       "cmd": "timeout -s KILL 900 sh -c 'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -2; ls -la ~/.opencode/bin'",
       "code": 0,
-      "output": "total 217828\ndrwxr-xr-x    2 root     root            60 Dec 13 07:07 .\ndrwxr-xr-x    3 root     root            60 Dec 13 07:06 ..\n-rwxr-xr-x    1 1001     1001     223053224 Nov 17 06:52 opencode",
-      "seconds": 59.7
+      "output": "total 263784\ndrwxr-xr-x    2 root     root            80 Dec 22 23:25 .\ndrwxr-xr-x    3 root     root            60 Dec 22 23:23 ..\n-rwxr-xr-x    1 root     root     270108072 Oct 26  1985 opencode\n-rwxr-xr-x    1 root     root            47 Dec 22 23:25 opencode2",
+      "seconds": 102.4
     },
     {
       "name": "opencode --version (default JIT)",
       "cmd": "time timeout -s KILL 600 sh -c '~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t1m 32.23s\nuser\t1m 24.64s\nsys\t0m 3.81s",
-      "seconds": 92.3
+      "output": "opencode v2.6.7\nreal\t0m 21.81s\nuser\t0m 19.28s\nsys\t0m 2.05s",
+      "seconds": 21.8
     },
     {
       "name": "opencode --version (baseline JIT only)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t0m 43.25s\nuser\t0m 40.04s\nsys\t0m 1.66s",
-      "seconds": 43.5
+      "output": "opencode v2.6.7\nreal\t0m 10.93s\nuser\t0m 9.39s\nsys\t0m 1.26s",
+      "seconds": 11.1
     },
     {
       "name": "opencode --version (no JIT)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t0m 26.49s\nuser\t0m 24.98s\nsys\t0m 0.86s",
-      "seconds": 26.7
-    },
-    {
-      "name": "install claude code",
-      "cmd": "timeout -s KILL 900 sh -c 'curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -3; ls -la ~/.local/bin'",
-      "code": 0,
-      "output": "â Installation complete!\n\ntotal 0\ndrwxr-xr-x    2 root     root            60 Dec 13 07:12 .\ndrwxr-xr-x    5 root     root           100 Dec 13 07:11 ..\nlrwxrwxrwx    1 root     root            42 Dec 13 07:12 claude -> /root/.local/share/claude/versions/2.1.346",
-      "seconds": 143.8
-    },
-    {
-      "name": "claude --version (default JIT)",
-      "cmd": "time timeout -s KILL 600 sh -c '~/.local/bin/claude --version'",
-      "code": 0,
-      "output": "2.1.346 (Claude Code)\nreal\t0m 0.40s\nuser\t0m 0.18s\nsys\t0m 0.20s",
-      "seconds": 0.6
-    },
-    {
-      "name": "claude --version (baseline JIT only)",
-      "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.local/bin/claude --version'",
-      "code": 0,
-      "output": "2.1.346 (Claude Code)\nreal\t0m 0.54s\nuser\t0m 0.20s\nsys\t0m 0.30s",
-      "seconds": 0.6
-    },
-    {
-      "name": "free space",
-      "cmd": "df -m / | tail -1; free -m | head -2",
-      "code": 0,
-      "output": "tmpfs                     1671       531      1140  32% /\n              total        used        free      shared  buff/cache   available\nMem:           1966          54        1335         531         577        1284",
-      "seconds": 0.2
-    },
-    {
-      "name": "opencode run (default JIT)",
-      "cmd": "cd /tmp && mkdir -p w && cd w && time timeout -s KILL 1200 sh -c '~/.opencode/bin/opencode run --model opencode/deepseek-v4.1-flash-free '\\''Reply with exactly: misty-ok'\\'' 2>&1 | tail -3'",
-      "code": 0,
-      "output": "> build Â· deepseek-v4.1-flash-free\n\u001b[0m\nmisty-ok\nreal\t6m 4.05s\nuser\t5m 34.84s\nsys\t0m 14.46s",
-      "seconds": 364.1
-    },
-    {
-      "name": "opencode run (baseline JIT only)",
-      "cmd": "cd /tmp/w && time timeout -s KILL 1200 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode run --model opencode/deepseek-v4.1-flash-free '\\''Reply with exactly: misty-ok'\\'' 2>&1 | tail -3'",
-      "code": 0,
-      "output": "> build Â· deepseek-v4.1-flash-free\n\u001b[0m\nmisty-ok\nreal\t4m 36.65s\nuser\t4m 18.95s\nsys\t0m 7.40s",
-      "seconds": 276.8
-    },
-    {
-      "name": "memory after",
-      "cmd": "free -m | head -2",
-      "code": 0,
-      "output": "total        used        free      shared  buff/cache   available\nMem:           1966          31        1336         553         599        1285",
-      "seconds": 0.2
+      "output": "opencode v2.6.7\nreal\t0m 6.38s\nuser\t0m 5.54s\nsys\t0m 0.70s",
+      "seconds": 6.5
     }
   ],
-  "started": "2026-12-13T07:04:59.447Z",
-  "loginPromptSeconds": 43.7,
-  "shellSeconds": 43.9,
-  "totalSeconds": 1075.4
+  "started": "2026-12-22T23:22:20.987Z",
+  "loginPromptSeconds": 45.3,
+  "shellSeconds": 45.5
 }
