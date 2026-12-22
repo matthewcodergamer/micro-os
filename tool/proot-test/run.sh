@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Opens Chromium exactly the way the Android app does (same PRoot binary, same
+# arguments, same Linux image, taken from a released APK) and times it.
+#   run.sh BASE_DIR MODE OUT_DIR [URL]
+# BASE_DIR holds proot/ and rootfs/. MODE is "trace-all" (PROOT_NO_SECCOMP=1,
+# every syscall stops twice) or "filtered". Each run gets its own fresh /tmp.
+# An ARM server CPU is several times faster than a phone's: compare the modes
+# with each other, not with a phone.
+set -uo pipefail
+BASE="$(realpath "$1")"; MODE="$2"; URL="${4:-https://www.google.com}"
+mkdir -p "$3"; OUT="$(realpath "$3")"
+FILTER="$(cd "$(dirname "$0")" && pwd)/android_filter"
+GUEST_TMP="$(mktemp -d "$BASE/tmp-$MODE.XXXXXX")"
+export DISPLAY=:0
+now() { date +%s%3N; }
+row() { printf '%s\t%s\t%s\n' "$MODE" "$1" "$2" | tee -a "$OUT/timings.tsv"; }
+
+SECCOMP=()
+[ "$MODE" = trace-all ] && SECCOMP=(PROOT_NO_SECCOMP=1)
+GUEST=(env -i PROOT_LOADER="$BASE/proot/loader" PROOT_TMP_DIR="$GUEST_TMP" "${SECCOMP[@]}"
+  LD_LIBRARY_PATH="$BASE/proot" HOME=/root TERM=xterm-256color LANG=en_US.UTF-8
+  PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin TMPDIR=/tmp
+  MICROOS_DESKTOP_GEOMETRY=1280x720
+  "$FILTER" "$BASE/proot/proot" --link2symlink -0 -r "$BASE/rootfs" -b /dev -b /proc -b /sys
+  -b "$GUEST_TMP:/tmp" -w /root)
+
+timed() { # name command...
+  local name="$1" t; shift; t=$(now)
+  if timeout 300 "${GUEST[@]}" "$@" >"$OUT/$MODE-$name.log" 2>&1
+  then row "$name" "$(( $(now) - t )) ms"
+  else row "$name" "FAILED ($?) after $(( $(now) - t )) ms"; tail -n 5 "$OUT/$MODE-$name.log"; fi
+}
+
+echo "== $MODE"
+timed true /bin/true
+timed bash-login /bin/bash -lc true
+timed python /usr/bin/python3 -c 'import json, urllib.request'
+timed git-200-files /bin/bash -lc 'd=$(mktemp -d) && cd $d && git init -q . && for i in $(seq 200); do echo $i > f$i; done && git add -A && git status --short | wc -l'
+timed opencode-version /bin/bash -lc 'opencode --version'
+timed claude-version /bin/bash -lc 'claude --version'
+
+t0=$(now)
+"${GUEST[@]}" /bin/bash -lc /root/.microos/start-desktop.sh >"$OUT/$MODE-desktop.log" 2>&1 &
+DESKTOP=$!
+for _ in $(seq 1 1200); do [ -S "$GUEST_TMP/microos-x11.sock" ] && break; sleep 0.1; done
+if [ -S "$GUEST_TMP/microos-x11.sock" ]; then row desktop-ready "$(( $(now) - t0 )) ms"; else row desktop-ready FAILED; fi
+
+t0=$(now)
+"${GUEST[@]}" /bin/bash -lc "/usr/local/bin/microos-browse '$URL'" >"$OUT/$MODE-chromium.log" 2>&1 &
+BROWSER=$!
+window=
+for _ in $(seq 1 1800); do
+  for w in $(xdotool search --onlyvisible --class chromium 2>/dev/null); do
+    WIDTH=0
+    eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null | grep -E '^WIDTH=[0-9]+$')"
+    if [ "$WIDTH" -ge 400 ]; then window=$w; break 2; fi
+  done
+  sleep 0.1
+done
+if [ -n "$window" ]; then row chromium-window "$(( $(now) - t0 )) ms"; else row chromium-window FAILED; fi
+import -window root "$OUT/$MODE-window.png" 2>/dev/null
+# The page itself: the title stops being a placeholder once it has loaded.
+title=
+for _ in $(seq 1 900); do
+  title="$(xdotool getwindowname "$window" 2>/dev/null)"
+  case "$title" in ''|*Untitled*|*'New Tab'*|Chromium|*www.*|*://*) sleep 0.1 ;; *) break ;; esac
+done
+row chromium-page "$(( $(now) - t0 )) ms [$title]"
+sleep 8
+import -window root "$OUT/$MODE-page.png" 2>/dev/null
+ps -u "$(id -u)" -o pid,ppid,rss,etimes,time,args --sort=-rss | cut -c1-220 >"$OUT/$MODE-processes.txt"
+row guest-processes "$(grep -cE 'proot|chromium|Xvfb|openbox|pulseaudio|microos|pcmanfm' "$OUT/$MODE-processes.txt")"
+mkdir -p "$OUT/$MODE-logs" && cp "$GUEST_TMP"/.microos/*.log "$OUT/$MODE-logs/" 2>/dev/null
+# End this run's own two PRoot sessions and everything they started.
+kill -9 "$BROWSER" "$DESKTOP" 2>/dev/null
+pkill -9 -f "$BASE/rootfs" 2>/dev/null
+pkill -9 -f user-data-dir=/home/microos-browser 2>/dev/null
+pkill -9 -x Xvfb 2>/dev/null
+sleep 3
+exit 0

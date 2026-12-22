@@ -1,0 +1,78 @@
+# Opens Chromium under the app's real PRoot, not Docker: the PRoot binary and
+# Linux image come out of the newest released APK and run on an ARM64 machine
+# with Android's C library (from Termux's image) and an approximation of
+# Android's app syscall filter. Results: ci/proot-chrome. Not a phone test.
+name: Chrome under PRoot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - tool/proot-test/**
+      - .github/workflows/proot-chrome.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proot-chrome-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chrome:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends imagemagick xdotool x11-utils libseccomp-dev zstd
+          gcc -O2 -o tool/proot-test/android_filter tool/proot-test/android_filter.c -lseccomp
+          # Android's dynamic linker and C library, which PRoot is built for.
+          docker create --name bionic termux/termux-docker:aarch64
+          sudo docker cp bionic:/system /system
+          ls -la /system/bin/linker64
+
+      - name: Linux image and PRoot from the released APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B="$RUNNER_TEMP/base"
+          mkdir -p "$B/rootfs"
+          gh release download --pattern '*.apk' -O "$RUNNER_TEMP/misty.apk"
+          unzip -q -o "$RUNNER_TEMP/misty.apk" 'assets/flutter_assets/assets/proot/*' 'assets/flutter_assets/assets/rootfs/*' -d "$RUNNER_TEMP/apk"
+          cp -r "$RUNNER_TEMP/apk/assets/flutter_assets/assets/proot" "$B/proot"
+          chmod 755 "$B"/proot/proot "$B"/proot/loader
+          cd "$RUNNER_TEMP/apk/assets/flutter_assets/assets/rootfs"
+          cat rootfs.parts
+          while read -r part _; do
+            zstd -dc "$part" | tar -x -C "$B/rootfs" --no-same-owner --exclude='./dev/*' --exclude='dev/*' || true
+          done < rootfs.parts
+          ln -sfn /nonexistent "$B/rootfs/etc/resolv.conf"
+          unlink "$B/rootfs/etc/resolv.conf"
+          echo 'nameserver 8.8.8.8' > "$B/rootfs/etc/resolv.conf"
+          du -sh "$B/rootfs"
+          df -h / | tail -1
+
+      - name: Today's flags (every syscall traced)
+        run: tool/proot-test/run.sh "$RUNNER_TEMP/base" trace-all out
+
+      - name: Seccomp-filtered PRoot
+        run: tool/proot-test/run.sh "$RUNNER_TEMP/base" filtered out
+
+      - name: Publish
+        if: always()
+        run: |
+          { echo '| mode | what | result |'; echo '|---|---|---|'; awk -F'\t' '{print "| "$1" | "$2" | "$3" |"}' out/timings.tsv; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cd out
+          echo "source_sha=$GITHUB_SHA" > SOURCE.txt
+          git init -q
+          git checkout -q -b ci/proot-chrome
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Chrome under PRoot for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:ci/proot-chrome
