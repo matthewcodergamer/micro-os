@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the ready-to-use Linux the browser edition resumes instead of
 // booting: Alpine x86_64, logged in, its tools installed, Misty's shared
-// folder mounted, saved as a compressed emulator state in parts.
+// folder mounted, saved as a gzipped emulator state in parts.
 //
 //   node make_state.mjs --linux build/web/linux --out build/web/linux/state \
 //     [--wisp wisp://127.0.0.1:8000/wisp/] [--mem 512] [--packages "git python3"]
@@ -71,12 +71,16 @@ console.log(out.slice(-700).split("\n").filter((l) => /Mem|tmpfs|rootfs/.test(l)
 for (const line of config.TERMINAL_SETUP) { vm.serial0_send(line + "\n"); await sh("true") }
 let control = ""
 vm.add_listener(`serial${config.CONTROL}-output-byte`, (b) => { control += String.fromCharCode(b) })
-vm.serial_send_bytes(config.CONTROL, new TextEncoder().encode('echo CONTROL_""UP\n'))
+// Asked again until it answers: the shell may still be opening the port.
+const ask = () => vm.serial_send_bytes(config.CONTROL, new TextEncoder().encode('\necho CONTROL_""UP\n'))
+await new Promise((r) => setTimeout(r, 1000))
+ask()
 vm.serial0_send(config.TAKE_TTYS0 + "\n")
 const readyFrom = out.length
 await wait(/misty.*[$#] ?(\x1b\[6n)?$/s, 30e3, readyFrom)
 for (let i = 0; !/CONTROL_UP/.test(control); i++) {
-  if (i > 100) throw new Error(`no answer on the control line: ${JSON.stringify(control)}`)
+  if (i % 30 === 29) ask()
+  if (i > 300) throw new Error(`no answer on the control line: ${JSON.stringify(control)}`)
   await new Promise((r) => setTimeout(r, 100))
 }
 await new Promise((r) => setTimeout(r, 1500))
@@ -85,10 +89,12 @@ await vm.stop()
 config.saveLongMode(vm)
 const state = Buffer.from(await vm.save_state())
 fs.mkdirSync(OUT, { recursive: true })
-const packed = zlib.zstdCompressSync(state, { params: { [zlib.constants.ZSTD_c_compressionLevel]: Number(arg("--level", 19)) } })
+// gzip, which the browser unpacks itself: the emulator's own zstd would
+// unpack inside its memory, which then stays that much larger for good.
+const packed = zlib.gzipSync(state, { level: Number(arg("--level", 9)) })
 const parts = []
 for (let i = 0; i < packed.length; i += PART) {
-  const name = `state.${String(parts.length).padStart(2, "0")}.zst`
+  const name = `state.${String(parts.length).padStart(2, "0")}.bin`
   fs.writeFileSync(path.join(OUT, name), packed.subarray(i, i + PART))
   parts.push(name)
 }

@@ -99,7 +99,7 @@ class WebShellPty implements Pty {
   static const Map<String, String> _agentScripts = <String, String>{
     'opencode': '${_bunTiers}command -v opencode >/dev/null || { echo "Installing OpenCode..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
-        'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path; }; '
+        'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1; }; '
         'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && opencode',
     'claude': '${_bunTiers}export USE_BUILTIN_RIPGREP=0; '
         'command -v claude >/dev/null || { echo "Installing Claude Code..."; '

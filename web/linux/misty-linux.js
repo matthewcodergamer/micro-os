@@ -86,7 +86,20 @@
       for (const key of await caches.keys()) if (key.startsWith(`misty-linux-${folder}-2`) && key !== name) await caches.delete(key)
       store = await caches.open(name)
     } catch (_) {}
-    const whole = new Uint8Array(manifest.bytes)
+    const whole = new Uint8Array(manifest.rawBytes)
+    const unpack = new DecompressionStream("gzip")
+    const unpacked = (async () => {
+      const reader = unpack.readable.getReader()
+      let filled = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return filled
+        whole.set(value, filled)
+        filled += value.length
+      }
+    })()
+    unpacked.catch(() => {}) // reported below, once the download is over
+    const packed = unpack.writable.getWriter()
     const size = `${Math.max(1, Math.round(manifest.bytes / 1e6))} MB`
     let at = 0
     for (const part of manifest.parts) {
@@ -101,12 +114,14 @@
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        whole.set(value, at)
+        await packed.write(value)
         at += value.length
         setStatus("loading", `${Math.floor(at * 100 / manifest.bytes)}% of ${size}`)
       }
     }
     if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
+    await packed.close()
+    if (await unpacked !== manifest.rawBytes) throw new Error("Linux download is damaged")
     return { memoryMb: manifest.memoryMb, buffer: whole.buffer }
   }
 
@@ -190,6 +205,15 @@
       await wait(new RegExp(`STEP_${n}_`))
     }
     machine.remove_listener("serial0-output-byte", listen)
+    // The control line answers once its shell has opened the port.
+    let answer = ""
+    const hear = (byte) => { answer = (answer + String.fromCharCode(byte)).slice(-200) }
+    machine.add_listener(`serial${control}-output-byte`, hear)
+    for (let i = 0; !/LINE_UP/.test(answer); i++) {
+      if (i % 20 === 10) command('\necho LINE_""UP')
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    machine.remove_listener(`serial${control}-output-byte`, hear)
   }
 
   // Set by Misty: fills the shared folder before the guest runs.
