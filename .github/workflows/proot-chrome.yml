@@ -34,7 +34,9 @@ jobs:
           # Android's dynamic linker and C library, which PRoot is built for.
           docker create --name bionic termux/termux-docker:aarch64
           sudo docker cp bionic:/system /system
-          ls -la /system/bin/linker64
+          for d in /apex /linkerconfig; do sudo docker cp "bionic:$d" "$d" || echo "no $d in the image"; done
+          ls -la /system/bin/linker64 /system/lib64/libc.so || ls -laR /system | head -60
+          readlink -f /system/bin/linker64
 
       - name: Linux image and PRoot from the released APK
         env:
@@ -64,7 +66,7 @@ jobs:
         run: tool/proot-test/run.sh "$RUNNER_TEMP/base" filtered out
 
       - name: Publish
-        if: always()
+        if: always() && hashFiles('out/timings.tsv') != ''
         run: |
           { echo '| mode | what | result |'; echo '|---|---|---|'; awk -F'\t' '{print "| "$1" | "$2" | "$3" |"}' out/timings.tsv; } | tee -a "$GITHUB_STEP_SUMMARY"
           cd out
