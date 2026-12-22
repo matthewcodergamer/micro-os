@@ -8,9 +8,9 @@
       "name": "cpu",
       "cmd": "uname -m; grep -o -w -E 'sse4_2|avx|avx2|bmi2' /proc/cpuinfo | sort -u | tr '\\n' ' '; free -m | head -2",
       "code": 0,
-      "output": "# x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:            960          42         864          10          54         816",
+      "output": "x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:            960          39         867          10          54         819",
       "seconds": 0.2,
-      "webkitRssMb": 813
+      "webkitRssMb": 795
     },
     {
       "name": "network up",
@@ -18,23 +18,23 @@
       "code": 0,
       "output": "udhcpc: started, v1.36.1\nudhcpc: broadcasting discover\nudhcpc: broadcasting select for 192.168.86.100, server 192.168.86.1\nudhcpc: lease of 192.168.86.100 obtained from 192.168.86.1, lease time 134217728\nnameserver 192.168.86.1",
       "seconds": 0.6,
-      "webkitRssMb": 794
+      "webkitRssMb": 789
     },
     {
       "name": "repositories",
       "cmd": "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\nhttps://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories && apk update -q",
       "code": 0,
       "output": "",
-      "seconds": 10,
-      "webkitRssMb": 896
+      "seconds": 8.4,
+      "webkitRssMb": 898
     },
     {
       "name": "apk add tools",
       "cmd": "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates",
       "code": 0,
       "output": "",
-      "seconds": 15.6,
-      "webkitRssMb": 947
+      "seconds": 13.4,
+      "webkitRssMb": 962
     },
     {
       "name": "https works",
@@ -50,99 +50,99 @@
       "code": 0,
       "output": "tmpfs                      816        31       784   4% /",
       "seconds": 0.2,
-      "webkitRssMb": 951
+      "webkitRssMb": 960
     },
     {
       "name": "install opencode",
       "cmd": "timeout -s KILL 900 sh -c 'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -2; ls -la ~/.opencode/bin'",
       "code": 0,
-      "output": "total 217828\ndrwxr-xr-x    2 root     root            60 Dec 13 07:08 .\ndrwxr-xr-x    3 root     root            60 Dec 13 07:07 ..\n-rwxr-xr-x    1 1001     1001     223053224 Nov 17 06:52 opencode",
-      "seconds": 87.7,
-      "webkitRssMb": 1299
+      "output": "total 263784\ndrwxr-xr-x    2 root     root            80 Dec 22 23:31 .\ndrwxr-xr-x    3 root     root            60 Dec 22 23:30 ..\n-rwxr-xr-x    1 root     root     270108072 Oct 26  1985 opencode\n-rwxr-xr-x    1 root     root            47 Dec 22 23:31 opencode2",
+      "seconds": 108.2,
+      "webkitRssMb": 1361
     },
     {
       "name": "opencode --version (default JIT)",
       "cmd": "time timeout -s KILL 600 sh -c '~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t0m 49.31s\nuser\t0m 42.04s\nsys\t0m 1.85s",
-      "seconds": 49.5,
-      "webkitRssMb": 1499
+      "output": "opencode v2.6.7\nreal\t0m 10.04s\nuser\t0m 7.99s\nsys\t0m 0.91s",
+      "seconds": 10.2,
+      "webkitRssMb": 1657
     },
     {
       "name": "opencode --version (baseline JIT only)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t0m 37.68s\nuser\t0m 32.19s\nsys\t0m 1.30s",
-      "seconds": 37.8,
-      "webkitRssMb": 1722
+      "output": "opencode v2.6.7\nreal\t0m 6.26s\nuser\t0m 4.92s\nsys\t0m 0.62s",
+      "seconds": 6.4,
+      "webkitRssMb": 1742
     },
     {
       "name": "opencode --version (no JIT)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "1.19.6\nreal\t0m 38.15s\nuser\t0m 33.19s\nsys\t0m 0.95s",
-      "seconds": 38.3,
-      "webkitRssMb": 1745
+      "output": "opencode v2.6.7\nreal\t0m 5.12s\nuser\t0m 4.09s\nsys\t0m 0.50s",
+      "seconds": 5.2,
+      "webkitRssMb": 1795
     },
     {
       "name": "install claude code",
       "cmd": "timeout -s KILL 900 sh -c 'curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -3; ls -la ~/.local/bin'",
       "code": 0,
-      "output": "Try running with --force to override checks\ntotal 0\ndrwxr-xr-x    2 root     root            40 Dec 13 07:13 .\ndrwxr-xr-x    5 root     root           100 Dec 13 07:13 ..",
-      "seconds": 308.3,
-      "webkitRssMb": 2210
+      "output": "Try running with --force to override checks\ntotal 0\ndrwxr-xr-x    2 root     root            40 Dec 22 23:33 .\ndrwxr-xr-x    5 root     root           100 Dec 22 23:33 ..",
+      "seconds": 224.1,
+      "webkitRssMb": 2208
     },
     {
       "name": "claude --version (default JIT)",
       "cmd": "time timeout -s KILL 600 sh -c '~/.local/bin/claude --version'",
       "code": 127,
-      "output": "sh: /root/.local/bin/claude: not found\nCommand exited with non-zero status 127\nreal\t0m 0.03s\nuser\t0m 0.00s\nsys\t0m 0.02s",
+      "output": "sh: /root/.local/bin/claude: not found\nCommand exited with non-zero status 127\nreal\t0m 0.02s\nuser\t0m 0.00s\nsys\t0m 0.01s",
       "seconds": 0.2,
-      "webkitRssMb": 2210
+      "webkitRssMb": 2199
     },
     {
       "name": "claude --version (baseline JIT only)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.local/bin/claude --version'",
       "code": 127,
-      "output": "env: can't execute '/root/.local/bin/claude': No such file or directory\nCommand exited with non-zero status 127\nreal\t0m 0.04s\nuser\t0m 0.00s\nsys\t0m 0.02s",
+      "output": "env: can't execute '/root/.local/bin/claude': No such file or directory\nCommand exited with non-zero status 127\nreal\t0m 0.03s\nuser\t0m 0.00s\nsys\t0m 0.03s",
       "seconds": 0.2,
-      "webkitRssMb": 2210
+      "webkitRssMb": 2205
     },
     {
       "name": "free space",
       "cmd": "df -m / | tail -1; free -m | head -2",
       "code": 0,
-      "output": "tmpfs                      816       244       572  30% /\n              total        used        free      shared  buff/cache   available\nMem:            960          32         682         244         246         613",
+      "output": "tmpfs                      816       298       518  36% /\n              total        used        free      shared  buff/cache   available\nMem:            960          32         628         298         300         560",
       "seconds": 0.2,
-      "webkitRssMb": 2219
+      "webkitRssMb": 2202
     },
     {
       "name": "opencode run (default JIT)",
       "cmd": "cd /tmp && mkdir -p w && cd w && time timeout -s KILL 1200 sh -c '~/.opencode/bin/opencode run --model opencode/deepseek-v4.1-flash-free '\\''Reply with exactly: misty-ok'\\'' 2>&1 | tail -3'",
       "code": 0,
-      "output": "> build Â· deepseek-v4.1-flash-free\n\u001b[0m\nmisty-ok\nreal\t3m 58.80s\nuser\t3m 24.17s\nsys\t0m 7.88s",
-      "seconds": 239,
-      "webkitRssMb": 2192
+      "output": "\u001b[91m\u001b[1mError: \u001b[0mStandalone server exited before reporting readiness\nreal\t0m 41.83s\nuser\t0m 34.88s\nsys\t0m 2.35s",
+      "seconds": 42.1,
+      "webkitRssMb": 2227
     },
     {
       "name": "opencode run (baseline JIT only)",
       "cmd": "cd /tmp/w && time timeout -s KILL 1200 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode run --model opencode/deepseek-v4.1-flash-free '\\''Reply with exactly: misty-ok'\\'' 2>&1 | tail -3'",
       "code": 0,
-      "output": "> build Â· deepseek-v4.1-flash-free\n\u001b[0m\nmisty-ok\nreal\t6m 56.81s\nuser\t6m 5.84s\nsys\t0m 6.10s",
-      "seconds": 417,
-      "webkitRssMb": 2191
+      "output": "\u001b[91m\u001b[1mError: \u001b[0mStandalone server exited before reporting readiness\nreal\t0m 29.83s\nuser\t0m 24.51s\nsys\t0m 1.95s",
+      "seconds": 30,
+      "webkitRssMb": 2385
     },
     {
       "name": "memory after",
       "cmd": "free -m | head -2",
       "code": 0,
-      "output": "total        used        free      shared  buff/cache   available\nMem:            960          30         661         266         268         592",
+      "output": "total        used        free      shared  buff/cache   available\nMem:            960          64         596         298         300         528",
       "seconds": 0.2,
-      "webkitRssMb": 2191
+      "webkitRssMb": 2379
     }
   ],
-  "started": "2026-12-13T07:05:48.227Z",
-  "loginPromptSeconds": 48.8,
-  "shellSeconds": 49,
-  "totalSeconds": 1255.7
+  "started": "2026-12-22T23:28:52.716Z",
+  "loginPromptSeconds": 43.1,
+  "shellSeconds": 43.3,
+  "totalSeconds": 495
 }
