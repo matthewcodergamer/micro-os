@@ -11,6 +11,11 @@ if [ "$2" != --now ] && [ -n "$(find "$stamp" -mmin -1200 2>/dev/null)" ]; then 
 bin="$(command -v opencode)" && bin="$(readlink -f "$bin")" || exit 0
 version() { "$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1; }
 have="$(version "$bin")"
+# How to start it: 2.x otherwise leaves a service running after its window is
+# closed, which keeps hundreds of megabytes on a phone.
+flags=~/.cache/misty-opencode-flags
+start_flags() { case "$1" in ''|0.*|1.*) : > "$flags" ;; *) echo --standalone > "$flags" ;; esac; }
+start_flags "$have"
 # "latest" of the package OpenCode itself publishes. A few seconds at most:
 # opening OpenCode must not wait for a slow network.
 latest="$(curl -fsSL -m 5 https://registry.npmjs.org/@opencode%2Fcli/latest 2>/dev/null | grep -oE '"version":"[0-9]+\.[0-9]+\.[0-9]+"' | head -n 1 | grep -oE '[0-9.]+')"
@@ -25,6 +30,7 @@ cp -f "$bin" "$old" || exit 0
 if curl -fsSL -m 20 https://opencode.ai/install -o ~/.cache/opencode-install.sh \
     && timeout 600 bash ~/.cache/opencode-install.sh --no-modify-path >/dev/null 2>&1 \
     && new="$(version "$bin")" && [ -n "$new" ] && [ "$new" != "$have" ]; then
+  start_flags "$new"
   # The plugin kit Smart Mode's plugin loads with, at the same version;
   # OpenCode would otherwise fetch it on its first start.
   case "$new" in 1.*) sdk=@opencode-ai/plugin ;; *) sdk=@opencode/plugin ;; esac
@@ -35,6 +41,7 @@ if curl -fsSL -m 20 https://opencode.ai/install -o ~/.cache/opencode-install.sh 
   printf 'OpenCode %s is ready.\n' "$new"
 else
   mv -f "$old" "$bin"
+  start_flags "$have"
   printf 'The update did not finish; OpenCode %s still works.\n' "$have"
 fi
 rm -f "$old" ~/.cache/opencode-install.sh

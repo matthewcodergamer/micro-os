@@ -87,6 +87,11 @@ class AiAgent {
 const String _pathSetup =
     r'export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"';
 
+/// Runs the agent ($2), after the newest version is in place. OpenCode's own
+/// start options come from misty-agent-update, which knows its version.
+const String _startAgent = r'''command -v misty-agent-update >/dev/null 2>&1 && misty-agent-update "$2"
+if [ "$2" = opencode ]; then opencode $(cat ~/.cache/misty-opencode-flags 2>/dev/null); else "$2"; fi''';
+
 /// $1 = folder, $2 = command. Opens straight into the agent, like an app:
 /// no banner, no tips, no "starting" line. When the agent quits, the tab
 /// quietly becomes a shell in the same folder.
@@ -97,8 +102,7 @@ if ! command -v "\$2" >/dev/null 2>&1; then
   printf '\\n\\033[1m%s is not installed yet.\\033[0m Open it again from Launchpad to install it.\\n\\n' "\$2"
   exec bash -l
 fi
-command -v misty-agent-update >/dev/null 2>&1 && misty-agent-update "\$2"
-"\$2"
+$_startAgent
 exec bash -l
 ''';
 
@@ -117,7 +121,7 @@ if misty_install; then
   hash -r
   if command -v "\$2" >/dev/null 2>&1; then
     printf '\\n\\033[1;32m%s is ready.\\033[0m Starting it…\\n\\n' "\$3"
-    "\$2"
+    $_startAgent
     exec bash -l
   fi
 fi
