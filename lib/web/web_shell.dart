@@ -78,7 +78,7 @@ class WebShellPty implements Pty {
   void resize(int rows, int cols) {
     if (cols > 0) _cols = cols;
     if (rows > 0) _rows = rows;
-    if (_inLinux) LinuxVm.resize(_linuxTerminal, _rows, _cols);
+    if (_linuxTerminal >= 0) LinuxVm.resize(_linuxTerminal, _rows, _cols);
   }
 
   // ------------------------------------------------------ real Linux (VM)
@@ -88,51 +88,43 @@ class WebShellPty implements Pty {
   bool _inLinux = false;
   final List<void Function()> _linuxOff = <void Function()>[];
 
-  int _linuxTerminal = 0;
+  /// The machine's Terminal this window shows, or -1 until Linux is ready.
+  int _linuxTerminal = -1;
 
   /// Coding agents that run in the browser's Linux, started there by its
   /// `misty-agent` command (`web/linux/machine.mjs`).
   static const Set<String> _agents = <String>{'opencode', 'claude'};
 
   /// Attaches this Terminal to the tab's real Linux, starting it if needed.
-  /// [agent] is one of [_agents]: it needs the larger machine and is
-  /// started there.
+  /// [agent] is one of [_agents]: each has a machine of its own, and on
+  /// OpenCode's it is already open.
   void _enterLinux({String? agent}) {
     if (!LinuxVm.available) {
       _println('${_red}Real Linux did not load in this browser.$_reset');
       return;
     }
     _inLinux = true;
-    final terminal = _linuxTerminal = LinuxVm.attach();
-    LinuxVm.resize(terminal, _rows, _cols);
-    _linuxOff.add(LinuxVm.onData(terminal, (text) {
-      if (!_out.isClosed) _out.add(Uint8List.fromList(text.codeUnits));
-    }));
-    _linuxOff.add(() => LinuxVm.detach(terminal));
-
-    if (LinuxVm.status == 'ready' && (agent == null || LinuxVm.kind == 'agents')) {
-      // Already running: show this Terminal's screen as it was left.
-      final screen = LinuxVm.screen(terminal);
-      if (screen.isNotEmpty) _out.add(Uint8List.fromList(screen.codeUnits));
-      if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
+    final kind = agent ?? 'base';
+    if (LinuxVm.status == 'ready' && LinuxVm.covers(kind)) {
+      _takeTerminal(agent);
       return;
     }
 
-    if (agent != null) {
-      _println('${_dim}Linux is emulated inside this tab, so the agent needs minutes for each answer '
+    if (agent == 'claude') {
+      _println('${_dim}Linux is emulated inside this tab, so Claude Code needs minutes for each answer '
           'and about 2 GB of memory. The Android app runs it at full speed.$_reset');
     }
     var waiting = true;
     _linuxOff.add(LinuxVm.onStatus((status, detail) {
       switch (status) {
         case 'loading' when detail != null && detail.isNotEmpty:
-          _emit('\r$_esc[K${_dim}Getting Linux ready: $detail$_reset');
+          _emit('\r$_esc[K${_dim}Getting ${agent == 'opencode' ? 'OpenCode' : 'Linux'} ready: $detail$_reset');
         case 'booting':
-          _emit('\r$_esc[K${_dim}Starting Linux...$_reset');
+          _emit('\r$_esc[K${_dim}Starting ${agent == 'opencode' ? 'OpenCode' : 'Linux'}...$_reset');
         case 'ready' when waiting:
           waiting = false;
+          _takeTerminal(agent);
           if (detail == 'offline') _println('\r\n${_red}Linux has no internet: the network proxy did not answer.$_reset');
-          if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
         case 'failed':
           _leaveLinux();
           _println('\r\n${_red}Linux could not start: ${detail ?? 'unknown error'}$_reset');
@@ -140,11 +132,27 @@ class WebShellPty implements Pty {
           _emit(_prompt);
       }
     }));
-    unawaited(LinuxVm.start(agents: agent != null).catchError((Object _) {}));
+    unawaited(LinuxVm.start(kind: kind).catchError((Object _) {}));
+  }
+
+  /// Shows one of the running machine's Terminals in this window: the one
+  /// [agent] is open in, or a free one it is started in.
+  void _takeTerminal(String? agent) {
+    final terminal = _linuxTerminal = LinuxVm.attach(program: agent);
+    _linuxOff.add(() => LinuxVm.detach(terminal));
+    final screen = LinuxVm.screen(terminal);
+    _emit('\r$_esc[K');
+    if (screen.isNotEmpty) _out.add(Uint8List.fromList(screen.codeUnits));
+    _linuxOff.add(LinuxVm.onData(terminal, (text) {
+      if (!_out.isClosed) _out.add(Uint8List.fromList(text.codeUnits));
+    }));
+    LinuxVm.resize(terminal, _rows, _cols);
+    if (agent != null && LinuxVm.program(terminal) != agent) LinuxVm.run(terminal, 'misty-agent $agent');
   }
 
   void _leaveLinux() {
     _inLinux = false;
+    _linuxTerminal = -1;
     for (final off in _linuxOff) {
       off();
     }
@@ -181,8 +189,8 @@ class WebShellPty implements Pty {
     final agentAt = arguments.indexOf('misty-agent');
     if (agentAt >= 0 && arguments.length > agentAt + 2) {
       final command = arguments[agentAt + 2];
-      if (_agents.contains(command) && LinuxVm.available && LinuxVm.smallMemory) {
-        _println('$_bold$command in a browser needs 2 to 3 GB of memory.$_reset');
+      if (command == 'claude' && LinuxVm.available && LinuxVm.smallMemory) {
+        _println('${_bold}Claude Code in a browser needs 2 to 3 GB of memory.$_reset');
         _println('A phone usually closes the tab before that, so it may reload. Your files are saved.');
         _println('The Android app runs it properly.');
         _println();
@@ -216,7 +224,7 @@ class WebShellPty implements Pty {
   void write(Uint8List data) {
     if (_inLinux) {
       // Raw bytes, one char each: the serial line carries UTF-8 untouched.
-      LinuxVm.send(_linuxTerminal, String.fromCharCodes(data));
+      if (_linuxTerminal >= 0) LinuxVm.send(_linuxTerminal, String.fromCharCodes(data));
       return;
     }
     var text = _pendingEscape + utf8.decode(data, allowMalformed: true);

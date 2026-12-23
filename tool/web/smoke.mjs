@@ -144,7 +144,7 @@ async function run(name, context, { phone }) {
     await page.waitForTimeout(1800)
   })
   // The Terminal opens the tab's real x86-64 Linux: resumed from the saved
-  // machine, or booted from the ISO when this build has none.
+  // machine, or booted from its disk when this build has none.
   const linux = { ok: null }
   const linuxReady = async (what) => {
     const begun = Date.now()
@@ -162,14 +162,22 @@ async function run(name, context, { phone }) {
     await page.waitForFunction((re) => new RegExp(re).test(window.mistyLinux.screen(0)), expected, { timeout, polling: 250 })
   }
   await step("open Terminal and run commands in real Linux", async () => {
-    if (phone) {
-      // The phone Dock has no labels: Files, Browser, Terminal, Claude.
-      await touchTap(page, size.width * 0.61, size.height * 0.925)
-    } else {
-      // Dock: Finder, Launchpad, Browser, Terminal, ...
-      await page.mouse.click(size.width * 0.456, size.height * 0.946)
+    // Clicked again if it landed while the desktop was still fading in: the
+    // Terminal starts Linux as soon as it opens.
+    linux.dockClicks = 0
+    for (let opened = false; !opened && linux.dockClicks < 4;) {
+      linux.dockClicks++
+      if (phone) {
+        // The phone Dock has no labels: Files, Browser, Terminal, Claude.
+        await touchTap(page, size.width * 0.61, size.height * 0.925)
+      } else {
+        // Dock: Finder, Launchpad, Browser, Terminal, ...
+        await page.mouse.click(size.width * 0.456, size.height * 0.946)
+      }
+      opened = await page.waitForFunction(() => window.mistyLinux && window.mistyLinux.status !== "off", null, { timeout: 8000, polling: 100 })
+        .then(() => true, () => false)
     }
-    await page.waitForTimeout(1800)
+    if (linux.dockClicks > 1) console.log(`${name}: the Dock needed ${linux.dockClicks} clicks`)
     await linuxReady("firstStartSeconds")
     // Tap into the terminal so the browser focuses Flutter's text input.
     if (phone) await touchTap(page, size.width / 2, size.height * 0.35)
@@ -285,28 +293,43 @@ async function run(name, context, { phone }) {
   })
   if (linux.ok !== true) linux.ok = false
 
-  // OpenCode's own screen on the larger machine: measured, not a gate (a real
-  // iPhone has less memory for a tab than this runner).
+  // OpenCode, already open on its own saved machine: how long until its
+  // screen is there, what it costs, and one real answer (one request to a
+  // free model per run). The answer is measured, not a gate: it depends on
+  // the model's servers and their free usage limit.
   const agent = { ok: false }
   if (phone) {
-    await page.goto(url + "?open=opencode", { waitUntil: "load" })
+    await page.goto(url + "?open=calculator", { waitUntil: "load" })
     await firstFrame(page)
-    // A phone is warned first, and asked to type it.
     await page.waitForTimeout(2500)
-    await shot("opencode-warning")
-    await touchTap(page, size.width / 2, size.height * 0.45)
-    await page.waitForTimeout(800)
-    await page.keyboard.type("opencode", { delay: 20 })
-    await page.keyboard.press("Enter")
+    agent.rssBeforeMb = webkitRssMb()
     const begun = Date.now()
-    agent.ok = await page.waitForFunction(() => /Ask anything|ctrl\+p|OpenCode Zen/i.test(window.mistyLinux?.screen(0) || ""), null, { timeout: 6 * 60e3, polling: 500 })
+    await page.evaluate(() => { location.hash = "open=opencode" })
+    const on = (re, timeout) => page.waitForFunction((re) => new RegExp(re, "i").test(window.mistyLinux?.screen(1) || ""), re, { timeout, polling: 250 })
       .then(() => true, () => false)
-    agent.seconds = Math.round((Date.now() - begun) / 1000)
+    agent.ok = await on("Ask anything", 4 * 60e3)
+    agent.seconds = Math.round((Date.now() - begun) / 100) / 10
+    agent.kind = await page.evaluate(() => window.mistyLinux?.kind)
+    agent.resumed = await page.evaluate(() => window.mistyLinux?.resumed)
+    await page.waitForTimeout(3000)
     agent.rssMb = webkitRssMb()
-    agent.tail = await page.evaluate(() => (window.mistyLinux?.screen(0) || "").slice(-600)).catch((e) => String(e))
-    await page.waitForTimeout(2000)
     await shot("opencode-screen").catch(() => {})
-    steps.push({ step: "OpenCode opens in the browser's Linux (measured)", ok: agent.ok, ...agent })
+    if (agent.ok) {
+      await touchTap(page, size.width / 2, size.height * 0.3)
+      await page.waitForTimeout(800)
+      await page.keyboard.type("What is 1234 + 4321? Reply with only the number.", { delay: 60 })
+      await page.waitForTimeout(3000)
+      await shot("opencode-typed").catch(() => {})
+      const asked = Date.now()
+      await page.keyboard.press("Enter")
+      agent.answered = await on("5555", 8 * 60e3)
+      agent.answerSeconds = Math.round((Date.now() - asked) / 1000)
+      agent.rssAnsweredMb = webkitRssMb()
+      await page.waitForTimeout(1500)
+      await shot("opencode-answer").catch(() => {})
+    }
+    agent.tail = await page.evaluate(() => (window.mistyLinux?.screen(1) || "").slice(-600)).catch((e) => String(e))
+    steps.push({ step: "OpenCode opens in the browser's Linux", ok: agent.ok, ...agent })
   }
 
   report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived, apps: appResults,
@@ -343,13 +366,14 @@ for (const [name, options, mode] of [
 }
 fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
 console.log(JSON.stringify(report, null, 2))
-const healthy = (r) => r.firstFrame && r.apps.every((a) => a.ok) && r.soak.ok && r.linux.ok
+const healthy = (r) => r.firstFrame && r.apps.every((a) => a.ok) && r.soak.ok && r.linux.ok && (r.name !== "iphone11" || r.agent.ok)
 for (const r of report.runs) {
   console.log(`${r.name}: first frame ${r.firstFrameMs} ms, apps ${r.apps.filter((a) => a.ok).length}/${r.apps.length}, ` +
     `soak memory ${r.soak.startMb} -> ${r.soak.rounds.join(" -> ")} MB` +
     `, Linux ${r.linux.ok ? "" : "FAILED "}${r.linux.resumed ? "resumed" : "booted"} in ${r.linux.firstStartSeconds}/${r.linux.startSeconds} s ` +
     `(${r.linux.rssBeforeMb} -> ${r.linux.rssRunningMb} MB), command ${r.linux.commandSeconds} s, internet ${r.linux.internet}` +
-    (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.rssMb} MB)` : "") +
+    (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.rssBeforeMb} -> ${r.agent.rssMb} MB)` +
+      `, ${r.agent.answered ? `answered in ${r.agent.answerSeconds} s (${r.agent.rssAnsweredMb} MB)` : "no answer"}` : "") +
     `, ${healthy(r) ? "OK" : "FAILED"}`)
 }
 process.exit(report.runs.every(healthy) ? 0 : 1)

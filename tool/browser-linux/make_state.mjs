@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// Builds the ready-to-use Linux the browser edition resumes instead of
-// booting: Alpine x86_64, logged in, its tools installed, Misty's shared
-// folder mounted, saved as a gzipped emulator state in parts.
+// Saves a ready-to-use Linux, which the browser edition resumes instead of
+// booting: Alpine x86_64 from Misty's software disk, its Terminals open and,
+// with --agent opencode, OpenCode already running in the second one. (Its
+// start is minutes of work for the emulator, and most of the memory a tab
+// needs is code compiled for it; a resumed tab skips both.)
 //
-//   node make_state.mjs --linux build/web/linux --out build/web/linux/state \
-//     [--wisp wisp://127.0.0.1:8000/wisp/] [--mem 512] [--packages "git python3"]
-//     [--extra install-opencode.sh]
+//   node make_state.mjs --linux build/web/linux --disk disk.sqfs \
+//     --out build/web/linux/state [--wisp wisp://127.0.0.1:8000/wisp/] \
+//     [--mem 512] [--agent opencode]
 //
-// --linux holds v86/ and alpine/. Without --wisp nothing can be installed.
+// --linux holds v86/, boot/ and disk/.
 import fs from "node:fs"
 import path from "node:path"
 import zlib from "node:zlib"
@@ -19,71 +21,77 @@ const LINUX = path.resolve(arg("--linux", "build/web/linux"))
 const OUT = path.resolve(arg("--out", path.join(LINUX, "state")))
 const WISP = arg("--wisp", "")
 const MEM = Number(arg("--mem", 512))
-const PACKAGES = arg("--packages", "bash curl git nano less python3 nodejs ripgrep ca-certificates")
-// Larger programs for the agents' machine, as "name=install command" files.
-const EXTRAS = (arg("--extra", "") || "").split(",").filter(Boolean)
-  .map((file) => [path.basename(file), fs.readFileSync(file, "utf8").trim()])
+const AGENT = arg("--agent", "")
 const PART = 40 * 1024 * 1024 // GitHub Pages refuses files over 100 MB
 
 const { V86 } = await import(pathToFileURL(path.join(LINUX, "v86/libv86.mjs")))
 const config = await import(pathToFileURL(path.join(LINUX, "machine.mjs")))
+const disk = fs.openSync(arg("--disk", "disk.sqfs"), "r")
+const diskBytes = fs.fstatSync(disk).size
 const t0 = Date.now()
 const secs = () => ((Date.now() - t0) / 1000).toFixed(1)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const vm = new V86({ ...config.machine({ base: LINUX + "/", memoryMb: MEM, wisp: WISP }), ...config.bootDisk(LINUX + "/"), autostart: true })
-let out = ""
-vm.add_listener("serial0-output-byte", (b) => { out += String.fromCharCode(b) })
-const wait = async (re, ms, from = 0) => {
-  const end = Date.now() + ms
-  while (!re.test(out.slice(from))) {
-    if (Date.now() > end) throw new Error(`no ${re} after ${ms / 1000}s; last output:\n${out.slice(-800)}`)
-    await new Promise((r) => setTimeout(r, 100))
+const vm = new V86({
+  ...config.machine({ base: LINUX + "/", memoryMb: MEM, wisp: WISP, diskBytes }),
+  ...config.bootKernel(LINUX + "/"),
+  autostart: false,
+})
+await new Promise((r) => vm.add_listener("emulator-ready", r))
+config.streamDisk(vm, async (i) => {
+  const piece = new Uint8Array(Math.min(config.CHUNK, diskBytes - i * config.CHUNK))
+  fs.readSync(disk, piece, 0, piece.length, i * config.CHUNK)
+  return piece
+})
+const out = ["", "", ""]
+out.forEach((_, port) => vm.add_listener(`serial${port}-output-byte`, (b) => { out[port] += String.fromCharCode(b) }))
+const wait = async (port, re, ms, from = 0) => {
+  for (const end = Date.now() + ms; !re.test(out[port].slice(from)); await sleep(100)) {
+    if (Date.now() > end) throw new Error(`no ${re} after ${ms / 1000}s; last output:\n${out[port].slice(-1500)}`)
   }
 }
+const send = (port, text) => vm.serial_send_bytes(port, new TextEncoder().encode(text + "\n"))
 let n = 0
-const sh = async (cmd, ms = 60e3) => {
-  const from = out.length
-  const tag = `DONE${++n}`
-  vm.serial0_send(`${cmd}; echo ${tag.slice(0, 4)}""${tag.slice(4)}:$?\n`)
-  await wait(new RegExp(`${tag}:\\d+`), ms, from)
-  const code = Number(out.slice(from).match(new RegExp(`${tag}:(\\d+)`))[1])
-  console.log(`[${secs()}s] ${code === 0 ? "ok  " : "FAIL"} ${cmd.slice(0, 110)}`)
-  if (code !== 0) throw new Error(`exit ${code}:\n${out.slice(from).slice(-1500)}`)
+/** Runs [command] on the control line and returns what it printed. */
+const sh = async (command, ms = 60e3) => {
+  const from = out[config.CONTROL].length
+  send(config.CONTROL, `${command}; echo END_""${++n}_`)
+  await wait(config.CONTROL, new RegExp(`END_${n}_`), ms, from)
+  return out[config.CONTROL].slice(from).replace(/END_\d+_\s*$/, "").trim()
 }
 
-await wait(/login: $/, 300e3)
+vm.run()
+await wait(config.CONTROL, /CONTROL_UP/, 400e3)
+await wait(0, /misty.*% ?$/s, 60e3)
 console.log(`[${secs()}s] booted`)
-vm.serial0_send("root\n")
-await wait(/~# /, 60e3)
-await sh("stty -echo; export PS1='# '")
-await sh("mount -o remount,size=92% /")
-await sh(config.SHARE)
 if (WISP) {
-  await sh("ip link set eth0 up && udhcpc -i eth0 -q -n -t 10 >/dev/null 2>&1", 120e3)
-  await sh(config.REPOSITORIES)
-  await sh(`apk add -q --no-cache ${PACKAGES}`, 900e3)
-  await sh("rm -rf /var/cache/apk/* /usr/lib/python3*/test /usr/lib/python3*/ensurepip")
-  for (const [what, install] of EXTRAS) { console.log(what); await sh(install, 900e3) }
+  const answer = await sh(config.online(config.randomSeed()), 120e3)
+  if (!/MISTY_NET_OK/.test(answer)) throw new Error("the guest has no internet: " + answer)
+  console.log(`[${secs()}s] online`)
 }
-await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; df -m /")
-console.log(out.slice(-700).split("\n").filter((l) => /Mem|tmpfs|rootfs/.test(l)).join("\n"))
-// Heredocs cannot be followed by "; echo", so they get a line of their own.
-for (const line of config.TERMINAL_SETUP) { vm.serial0_send(line + "\n"); await sh("true") }
-let control = ""
-vm.add_listener(`serial${config.CONTROL}-output-byte`, (b) => { control += String.fromCharCode(b) })
-// Asked again until it answers: the shell may still be opening the port.
-const ask = () => vm.serial_send_bytes(config.CONTROL, new TextEncoder().encode('\necho CONTROL_""UP\n'))
-await new Promise((r) => setTimeout(r, 1000))
-ask()
-vm.serial0_send(config.TAKE_TTYS0 + "\n")
-const readyFrom = out.length
-await wait(/misty.*[%$#] ?(\x1b\[6n)?$/s, 30e3, readyFrom)
-for (let i = 0; !/CONTROL_UP/.test(control); i++) {
-  if (i % 30 === 29) ask()
-  if (i > 300) throw new Error(`no answer on the control line: ${JSON.stringify(control)}`)
-  await new Promise((r) => setTimeout(r, 100))
+let prologue = ""
+if (AGENT) {
+  // A size no window has, so the first real one makes it draw everything.
+  await sh(`stty -F /dev/ttyS${config.AGENT_TERMINAL} rows 31 cols 77`)
+  const from = out[config.AGENT_TERMINAL].length
+  send(config.AGENT_TERMINAL, `misty-agent ${AGENT}`)
+  await wait(config.AGENT_TERMINAL, /Ask anything/, 1500e3, from)
+  console.log(`[${secs()}s] ${AGENT} is open`)
+  // Settled: its model list and first-run files are in, and it is idle.
+  for (let quiet = 0, seen = 0, i = 0; quiet < 20 && i < 240; i++) {
+    await sleep(1000)
+    const size = out[config.AGENT_TERMINAL].length
+    quiet = size === seen ? quiet + 1 : 0
+    seen = size
+  }
+  console.log(`[${secs()}s] ${AGENT} is idle`)
+  // The modes it switched its terminal to (alternate screen, mouse...), for
+  // the Terminal window that is attached to it later.
+  prologue = (out[config.AGENT_TERMINAL].slice(from).match(/\x1b\[(\?[\d;]+[hl]|[<>=][\d;]*[um])/g) || [])
+    .filter((mode) => !/\?2026/.test(mode)).join("")
 }
-await new Promise((r) => setTimeout(r, 1500))
+console.log(await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
+await sleep(1500)
 
 await vm.stop()
 config.saveLongMode(vm)
@@ -98,7 +106,7 @@ for (let i = 0; i < packed.length; i += PART) {
   fs.writeFileSync(path.join(OUT, name), packed.subarray(i, i + PART))
   parts.push(name)
 }
-const manifest = { memoryMb: MEM, bytes: packed.length, rawBytes: state.length, parts, packages: WISP ? PACKAGES : "", built: new Date().toISOString() }
+const manifest = { memoryMb: MEM, bytes: packed.length, rawBytes: state.length, parts, agent: AGENT, prologue, built: new Date().toISOString() }
 fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 1))
 console.log(`[${secs()}s] state ${(state.length / 1e6).toFixed(0)} MB -> ${(packed.length / 1e6).toFixed(0)} MB in ${parts.length} part(s)`)
 process.exit(0)

@@ -1,14 +1,22 @@
 // The virtual PC of Misty's browser Linux. The page and the CI job that saves
-// its ready-to-use state must describe exactly the same machine: a state only
-// resumes on the hardware it was saved on.
+// its ready-to-use states must describe exactly the same machine: a state
+// only resumes on the hardware (and disk) it was saved on.
+//
+// Its software lives on a read-only disk (tool/browser-linux/rootfs.sh) that
+// is fetched in pieces as the guest reads it, with a RAM layer on top for
+// changes. Programs therefore take memory only while they are in use.
 
-export function machine({ base, memoryMb, wisp }) {
+/** The disk's pieces: its file names, in order, are in disk/disk.json. */
+export const CHUNK = 512 * 1024
+
+export function machine({ base, memoryMb, wisp, diskBytes }) {
   return {
     wasm_path: base + "v86/v86.wasm",
     bios: { url: base + "v86/seabios.bin" },
     vga_bios: { url: base + "v86/vgabios.bin" },
-    // The live ISO stays in the drive: kernel modules load from it on demand.
-    cdrom: { url: base + "alpine/alpine.iso", async: true },
+    // The emulator itself only reads the first sector (disk/first-0-512.bin);
+    // everything after that goes through streamDisk.
+    hda: { url: base + "disk/first.bin", async: true, use_parts: true, fixed_chunk_size: 512, size: diskBytes },
     memory_size: memoryMb * 1024 * 1024,
     vga_memory_size: 2 * 1024 * 1024,
     net_device: { type: "virtio", relay_url: wisp || "wisp://127.0.0.1:1/" },
@@ -25,89 +33,61 @@ export function machine({ base, memoryMb, wisp }) {
 }
 
 /** What a cold boot needs on top; a resumed machine already has its kernel. */
-export function bootDisk(base) {
+export function bootKernel(base) {
   return {
-    bzimage: { url: base + "alpine/vmlinuz-virt" },
-    initrd: { url: base + "alpine/initramfs-virt" },
+    bzimage: { url: base + "boot/vmlinuz-virt" },
+    initrd: { url: base + "boot/initramfs-virt" },
     // init_on_free: freed memory reads as zeros, which keeps a saved state
     // small and a resumed tab light.
-    cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=ttyS0 quiet init_on_free=1",
+    cmdline: "root=/dev/sda rootfstype=squashfs overlaytmpfs=yes modules=overlay,squashfs,sd-mod " +
+      "console=ttyS0 quiet init_on_free=1 mitigations=off",
   }
 }
 
 /** Terminals the machine has, and the serial port Misty itself uses. */
 export const TERMINALS = 2
 export const CONTROL = 2
-
-export const SHARE = "modprobe -a 9p 9pnet_virtio; mkdir -p /root/Misty; " +
-  "mount -t 9p -o trans=virtio,version=9p2000.L,cache=none,msize=131072 host9p /root/Misty; " +
-  "for d in Desktop Documents Downloads Pictures Music Notes; do [ -e /root/$d ] || ln -s Misty/$d /root/$d; done"
-
-export const REPOSITORIES = "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\n" +
-  "https://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories"
+/** The Terminal OpenCode is already open in, on the machine saved with it. */
+export const AGENT_TERMINAL = 1
 
 /**
- * Commands for the first login shell (on ttyS0) that turn it into the
- * Terminals and the control line. Short lines: a console takes 4095 bytes.
+ * Serves the guest's disk from [read], which gives one CHUNK of it (the last
+ * may be shorter) as a Uint8Array or a promise of one.
  */
-export const TERMINAL_SETUP = [
-  // Alpine's own log-in prompts on the other two ports.
-  "sed -i '/ttyS[12]/d' /etc/inittab; kill -HUP 1; sleep 1; pkill -f 'getty.*ttyS[12]'",
-  "hostname misty; echo misty > /etc/hostname",
-  `cat > /root/.profile <<'END'
-export TERM=xterm-256color LANG=C.UTF-8 PAGER=less EDITOR=nano
-export PATH="$HOME/.opencode/bin:$HOME/.local/bin:/usr/local/bin:$PATH"
-PS1='\\u@misty \\W % '
-alias ls='ls --color=auto' ll='ls -la'
-END
-cp /root/.profile /root/.bashrc`,
-  // A login shell on a serial port, started again whenever it ends.
-  `mkdir -p /usr/local/bin; cat > /usr/local/bin/misty-tty <<'END'
-#!/bin/sh
-cd /root/Misty 2>/dev/null || cd /root
-stty sane 2>/dev/null
-while :; do
-printf '\\033[2J\\033[H'
-if [ -x /bin/bash ]; then bash -l; else sh -l; fi
-done
-END
-chmod +x /usr/local/bin/misty-tty`,
-  // Starts OpenCode or Claude Code, installing it first when needed. It works
-  // in ~/Misty/Projects, so what it builds shows up in Finder. Both are Bun
-  // programs: Bun's top JIT tiers emit x86 code that the emulator must
-  // translate again, and one real answer took 4m37s without them, 6m04s with.
-  // Alpine 3.19's musl has no statx, which OpenCode's screen needs.
-  `cat > /usr/local/bin/misty-agent <<'END'
-#!/bin/sh
-export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 USE_BUILTIN_RIPGREP=0
-if ! command -v "$1" >/dev/null; then
-echo "Installing $1..."
-apk add -q bash curl libgcc libstdc++ ripgrep git
-case "$1" in
-opencode) apk add -q -u -X https://dl-cdn.alpinelinux.org/alpine/v3.22/main 'musl>=1.2.5'
-curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1 ;;
-claude) curl -fsSL https://claude.ai/install.sh | bash ;;
-esac
-fi
-mkdir -p ~/Misty/Projects; cd ~/Misty/Projects
-clear
-if [ "$1" = opencode ] && opencode --help 2>&1 | grep -q -- --standalone; then exec opencode --standalone; fi
-exec "$1"
-END
-chmod +x /usr/local/bin/misty-agent`,
-  "setsid -c misty-tty < /dev/ttyS1 > /dev/ttyS1 2>&1 &",
-  `stty -F /dev/ttyS${CONTROL} -echo; setsid sh < /dev/ttyS${CONTROL} > /dev/ttyS${CONTROL} 2>&1 &`,
-]
-export const TAKE_TTYS0 = "stty echo; exec misty-tty"
+export function streamDisk(vm, read) {
+  const disk = vm.v86.cpu.devices.ide.primary.master.buffer
+  disk.get = async (offset, length, done) => {
+    const first = Math.floor(offset / CHUNK)
+    const last = Math.floor((offset + length - 1) / CHUNK)
+    if (first === last) {
+      const chunk = await read(first)
+      done(chunk.subarray(offset - first * CHUNK, offset - first * CHUNK + length))
+      return
+    }
+    const data = new Uint8Array(length)
+    await Promise.all(Array.from({ length: last - first + 1 }, async (_, i) => {
+      const at = (first + i) * CHUNK
+      const from = Math.max(offset, at)
+      const chunk = await read(first + i)
+      data.set(chunk.subarray(from - at, Math.min(offset + length - at, chunk.length)), from - offset)
+    }))
+    done(data)
+  }
+}
 
 /**
- * Sets the clock, turns on loopback (nothing on 127.0.0.1 works without it,
- * OpenCode's own server included) and gets the machine online; prints
- * MISTY_NET_OK or _FAILED.
+ * Sets the clock, mixes in fresh randomness ([seed], hexadecimal: a saved
+ * machine is a public file, and so is the random state inside it) and gets
+ * the machine online; prints MISTY_NET_OK or _FAILED.
  */
-export const online = () =>
-  `date -s @${Math.floor(Date.now() / 1000)} >/dev/null; ip link set lo up; ip link set eth0 down; ip link set eth0 up; ` +
+export const online = (seed) =>
+  `date -s @${Math.floor(Date.now() / 1000)} >/dev/null; echo ${seed} | misty-reseed; ` +
+  "ip link set lo up; ip link set eth0 down; ip link set eth0 up; " +
   'if udhcpc -i eth0 -q -n -t 8 >/dev/null 2>&1; then echo MISTY_NET_""OK; else echo MISTY_NET_""FAILED; fi'
+
+export function randomSeed() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(64)), (b) => b.toString(16).padStart(2, "0")).join("")
+}
 
 /**
  * Makes saved states work for a 64-bit guest. The emulator's own state format

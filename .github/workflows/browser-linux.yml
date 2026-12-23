@@ -12,11 +12,6 @@ on:
       memory:
         description: Guest RAM in MB
         default: "2048"
-  push:
-    branches: ["claude/**"]
-    paths:
-      - tool/browser-linux/**
-      - .github/workflows/browser-linux.yml
 
 permissions:
   contents: write

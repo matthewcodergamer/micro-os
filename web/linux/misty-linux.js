@@ -1,9 +1,11 @@
 // Misty OS browser edition: one real x86-64 Linux machine per tab.
 //
 // v86_64 (a PC emulator with an x86-64-to-WebAssembly JIT) runs Alpine Linux
-// x86_64. Normally the machine resumes from a saved state (state/, built by
-// tool/browser-linux/make_state.mjs): already booted, logged in, with git,
-// Python and Node installed. Without one it boots the official ISO.
+// x86_64. Its software (git, Python, Node, OpenCode) is on a disk that is
+// fetched in pieces as it is read (disk/, tool/browser-linux/rootfs.sh), and
+// normally the machine resumes from a saved state (state/, state-opencode/,
+// built by tool/browser-linux/make_state.mjs): already booted, with OpenCode
+// already open in the second one. Without a state it boots from the disk.
 //
 // Its first two serial ports are Terminals; the third is Misty's own line
 // to the guest (network, clock, window sizes). Internet comes through a Wisp
@@ -11,15 +13,19 @@
 // ~/Misty in the guest is Misty's home folder.
 //
 // window.mistyLinux:
-//   start({ kind, wisp })      kind "base" or "agents" (more memory, OpenCode
-//                              installed); starts once. Asking for "agents"
-//                              while "base" runs moves to the larger machine.
-//   attach() -> terminal       a free Terminal, or the first when all are taken
+//   start({ kind, wisp })      kind "base", "opencode" (OpenCode is open in
+//                              its second Terminal) or "claude" (more memory);
+//                              starts once. Asking for a later one in that
+//                              list moves to that machine.
+//   covers(kind)               the machine that runs is enough for [kind]
+//   attach(program) -> terminal   the one [program] is open in, else a free
+//                              one, else the first
+//   program(terminal)          the full-screen program open there, or ""
 //   detach(terminal)
 //   onData(terminal, fn) -> unsubscribe    output, one char per byte
 //   send(terminal, text) / resize(terminal, rows, cols) / run(terminal, command)
 //   screen(terminal)           what it printed so far
-//   smallMemory                a phone or tablet: ask before starting "agents"
+//   smallMemory                a phone or tablet: ask before starting "claude"
 //   status, kind, resumed      "off" | "loading" | "booting" | "ready" | "failed"
 //   onStatus(fn) -> unsubscribe   fn(status, detail); loading's detail is "42% of 61 MB"
 //   shareWrite / shareRemove / sharePoll   the shared folder (see below)
@@ -32,7 +38,7 @@
   let kindNow = ""
   let resumed = false
   let control = 2
-  const terminals = [0, 1].map(() => ({ listeners: new Set(), backlog: "", pending: "", timer: null, users: 0, rows: 0, cols: 0 }))
+  const terminals = [0, 1].map(() => ({ listeners: new Set(), backlog: "", pending: "", timer: null, users: 0, rows: 0, cols: 0, program: "", modes: "" }))
 
   const setStatus = (s, detail) => {
     status = s
@@ -44,6 +50,7 @@
   const emit = (t, text) => {
     // Everything printed so far, so a Terminal opened later sees the screen.
     t.backlog = (t.backlog + text).slice(-64 * 1024)
+    if (text.includes("\x1b[?1049l")) t.program = "" // it left the full screen
     for (const fn of t.listeners) { try { fn(text) } catch (_) {} }
   }
   const applySize = (port) => {
@@ -81,11 +88,11 @@
    * [url]'s bytes. On a phone's connection a request can stall for ever, so
    * one that stops sending for 20 seconds is dropped and asked again.
    */
-  async function download(url, onProgress = () => {}) {
+  async function download(url, onProgress = () => {}, options = {}) {
     for (let attempt = 1; ; attempt++) {
       const stop = new AbortController()
       try {
-        const answer = await within(20000, fetch(url, { signal: stop.signal }), "The download")
+        const answer = await within(20000, fetch(url, { ...options, signal: stop.signal }), "The download")
         if (!answer.ok) throw new Error(`Linux download failed (${answer.status})`)
         const chunks = []
         let total = 0
@@ -157,12 +164,76 @@
     if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
     await packed.close()
     if (await unpacked !== manifest.rawBytes) throw new Error("Linux download is damaged")
-    return { memoryMb: manifest.memoryMb, buffer: whole.buffer }
+    return { memoryMb: manifest.memoryMb, agent: manifest.agent, prologue: manifest.prologue, buffer: whole.buffer }
+  }
+
+  // ---------------------------------------------------------- software disk
+  //
+  // Pieces come from the browser's cache, or are downloaded when the guest
+  // first reads them. Only a few stay unpacked in memory: the guest keeps
+  // what it uses in its own.
+
+  const UNPACKED = 16 // pieces of 512 KB
+  const DISK_CACHE = "misty-linux-disk"
+
+  async function softwareDisk() {
+    const { bytes, files } = JSON.parse(new TextDecoder().decode(await download(base + "disk/disk.json", undefined, { cache: "no-cache" })))
+    let store = null
+    try { store = await caches.open(DISK_CACHE) } catch (_) {}
+    const recent = new Map() // piece -> promise of its bytes, oldest first
+    let ahead = -1
+
+    async function load(i) {
+      const url = base + "disk/" + files[i]
+      const kept = store && await within(10000, store.match(url), "The cache").catch(() => null)
+      let packed = kept && await kept.blob().catch(() => null)
+      if (!packed || !packed.size) {
+        // The guest waits for its disk however long that takes: a phone that
+        // was offline for a minute goes on where it was.
+        for (let attempt = 1; ; attempt++) {
+          try { packed = new Blob([await download(url)]); break } catch (e) {
+            if (/\(404\)/.test(e.message)) { setStatus("failed", "Misty was updated. Reload this page."); throw e }
+            await new Promise((r) => setTimeout(r, Math.min(attempt, 10) * 1000))
+          }
+        }
+        if (store) store.put(url, new Response(packed)).catch(() => {})
+      }
+      return new Uint8Array(await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
+    }
+    function piece(i) {
+      let found = recent.get(i)
+      if (found) recent.delete(i)
+      else (found = load(i)).catch(() => recent.delete(i))
+      recent.set(i, found)
+      if (recent.size > UNPACKED) recent.delete(recent.keys().next().value)
+      return found
+    }
+    function read(i) {
+      const found = piece(i)
+      // Programs are read front to back: fetch the next pieces meanwhile.
+      if (i === ahead + 1) for (const next of [i + 1, i + 2, i + 3]) if (next < files.length && !recent.has(next)) piece(next)
+      ahead = i
+      return found
+    }
+    /** Drops pieces of older builds from the browser's cache. */
+    async function tidy() {
+      if (!store) return
+      for (const key of await caches.keys()) if (key.startsWith("misty-linux-state-agents-")) await caches.delete(key)
+      const current = new Set(files.map((file) => base + "disk/" + file))
+      for (const request of await store.keys()) if (!current.has(request.url)) await store.delete(request)
+    }
+    return { bytes, read, tidy }
   }
 
   // --------------------------------------------------------------- starting
 
-  const MEMORY = { base: 512, agents: 1024 }
+  const MACHINES = {
+    base: { memoryMb: 512, state: "state" },
+    opencode: { memoryMb: 512, state: "state-opencode" },
+    claude: { memoryMb: 1024, state: "state-claude" },
+  }
+  const RANK = Object.keys(MACHINES)
+  const covers = (kind) => RANK.indexOf(kindNow) >= RANK.indexOf(kind || "base")
 
   async function boot({ kind = "base", wisp = "wisps://wisp.mercurywork.shop/v86/" } = {}) {
     guard(true)
@@ -171,88 +242,67 @@
       const old = vm
       vm = null
       await old.destroy()
-      for (const t of terminals) { t.backlog = t.pending = ""; emit(t, "\x1b[2J\x1b[H") }
+      for (const t of terminals) { t.backlog = t.pending = t.program = ""; emit(t, "\x1bc") }
     }
     known.clear()
     kindNow = kind
     setStatus("loading", "")
-    const [wasm, bios, vgaBios, { V86 }, parts, saved] = await Promise.all([
+    const [wasm, bios, vgaBios, { V86 }, parts, disk, saved] = await Promise.all([
       download(base + "v86/v86.wasm"), download(base + "v86/seabios.bin"), download(base + "v86/vgabios.bin"),
-      import(base + "v86/libv86.mjs"), import(base + "machine.mjs"),
-      savedState(kind === "agents" ? "state-agents" : "state").catch((e) => { console.warn("Misty Linux:", e); return null }),
+      import(base + "v86/libv86.mjs"), import(base + "machine.mjs"), softwareDisk(),
+      savedState(MACHINES[kind].state).catch((e) => { console.warn("Misty Linux:", e); return null }),
     ])
     control = parts.CONTROL
     setStatus("booting")
     resumed = !!saved
     const next = new V86({
-      ...parts.machine({ base, memoryMb: saved ? saved.memoryMb : MEMORY[kind], wisp }),
+      ...parts.machine({ base, memoryMb: saved ? saved.memoryMb : MACHINES[kind].memoryMb, wisp, diskBytes: disk.bytes }),
       wasm_path: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })),
       bios: { buffer: bios.buffer },
       vga_bios: { buffer: vgaBios.buffer },
-      ...(saved ? {} : parts.bootDisk(base)),
-      autostart: !saved,
+      ...(saved ? {} : parts.bootKernel(base)),
+      autostart: false,
       disable_jit: oldSafari(),
     })
-    // Terminal output, in batches. A cold boot's own log-in is not shown.
+    // Terminal output, in batches. The kernel's own messages are not shown.
     let shown = resumed
     terminals.forEach((t, port) => next.add_listener(`serial${port}-output-byte`, (byte) => {
-      if (port === 0 && !shown) return
+      if (!shown) return
       t.pending += String.fromCharCode(byte)
       if (!t.timer) t.timer = setTimeout(() => { t.timer = null; const text = t.pending; t.pending = ""; emit(t, text) }, 16)
     }))
     let answer = ""
-    const online = new Promise((resolve) => next.add_listener(`serial${control}-output-byte`, (byte) => {
-      answer = (answer + String.fromCharCode(byte)).slice(-200)
-      const m = answer.match(/MISTY_NET_(OK|FAILED)/)
-      if (m) resolve(m[1] === "OK")
-    }))
+    let heard = () => {}
+    next.add_listener(`serial${control}-output-byte`, (byte) => { answer = (answer + String.fromCharCode(byte)).slice(-200); heard() })
+    const hear = (re) => new Promise((resolve) => { heard = () => { const m = answer.match(re); if (m) resolve(m) }; heard() })
     await within(saved ? 60000 : 300000, new Promise((resolve) => next.add_listener("emulator-ready", resolve)), "Starting the emulator")
     vm = next
+    parts.streamDisk(vm, disk.read)
     if (saved) {
       parts.saveLongMode(vm)
       await vm.restore_state(saved.buffer)
       saved.buffer = null
-      if (beforeRun) await beforeRun()
-      vm.run()
-    } else {
-      if (beforeRun) await beforeRun()
-      await coldBoot(next, parts)
-      shown = true
-      vm.serial0_send(parts.TAKE_TTYS0 + "\n")
+      if (saved.agent) {
+        const t = terminals[parts.AGENT_TERMINAL]
+        t.program = saved.agent
+        t.modes = saved.prologue
+        emit(t, t.modes)
+      }
     }
-    command(parts.online())
-    const connected = await within(90000, online, "The network").catch(() => false)
-    terminals.forEach((_, port) => { applySize(port); if (saved) sendBytes(port, "\x0c") }) // Ctrl-L: draw the prompt
+    if (beforeRun) await beforeRun()
+    vm.run()
+    if (!saved) {
+      await within(600000, hear(/CONTROL_UP/), "Starting Linux")
+      shown = true
+    }
+    command(parts.online(parts.randomSeed()))
+    const connected = await within(90000, hear(/MISTY_NET_(OK|FAILED)/), "The network").then((m) => m[1] === "OK", () => false)
+    // A program redraws when its window's size arrives; a shell on Ctrl-L.
+    terminals.forEach((t, port) => { applySize(port); if (!t.program) sendBytes(port, "\x0c") })
     await new Promise((r) => setTimeout(r, 400))
     setStatus("ready", connected ? "online" : "offline")
     setTimeout(() => { if (vm === next) guard(false) }, 15000)
-  }
-
-  /** Boots the ISO, logs in and sets it up like a saved machine (minus its packages). */
-  async function coldBoot(machine, parts) {
-    let seen = ""
-    const listen = (byte) => { seen = (seen + String.fromCharCode(byte)).slice(-2000) }
-    machine.add_listener("serial0-output-byte", listen)
-    const wait = async (re) => { while (!re.test(seen)) await new Promise((r) => setTimeout(r, 100)) }
-    await wait(/login: $/)
-    machine.serial0_send("root\n")
-    await wait(/~# /)
-    let n = 0
-    for (const line of ["mount -o remount,size=85% / 2>/dev/null", parts.SHARE, parts.REPOSITORIES, ...parts.TERMINAL_SETUP]) {
-      n++
-      machine.serial0_send(`${line}\necho STEP_""${n}_\n`)
-      await wait(new RegExp(`STEP_${n}_`))
-    }
-    machine.remove_listener("serial0-output-byte", listen)
-    // The control line answers once its shell has opened the port.
-    let answer = ""
-    const hear = (byte) => { answer = (answer + String.fromCharCode(byte)).slice(-200) }
-    machine.add_listener(`serial${control}-output-byte`, hear)
-    for (let i = 0; !/LINE_UP/.test(answer); i++) {
-      if (i % 20 === 10) command('\necho LINE_""UP')
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    machine.remove_listener(`serial${control}-output-byte`, hear)
+    setTimeout(() => disk.tidy().catch(() => {}), 60000)
   }
 
   // Set by Misty: fills the shared folder before the guest runs.
@@ -353,11 +403,11 @@
     get kind() { return kindNow },
     get resumed() { return resumed },
     get crashedBefore() { return crashedBefore },
-    // Phones and iPads close a tab long before the agents' 2 to 3 GB.
+    // Phones and iPads close a tab before Claude Code's machine has its 2 GB.
     get smallMemory() { return /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) },
     set beforeRun(fn) { beforeRun = fn },
     start(options = {}) {
-      if (starting && !(options.kind === "agents" && kindNow === "base")) return starting
+      if (starting && covers(options.kind)) return starting
       const previous = starting || Promise.resolve()
       kindNow = options.kind || "base"
       crashedBefore = false
@@ -369,10 +419,22 @@
       })
       return starting
     },
-    attach() {
-      const free = terminals.findIndex((t) => t.users === 0)
-      const port = free < 0 ? 0 : free
-      terminals[port].users++
+    covers: (kind) => status !== "off" && status !== "failed" && covers(kind),
+    program(port) { return terminals[port].program },
+    attach(program) {
+      const open = program ? terminals.findIndex((t) => t.program === program) : -1
+      const free = terminals.findIndex((t) => t.users === 0 && !t.program)
+      const port = open >= 0 ? open : free < 0 ? 0 : free
+      const t = terminals[port]
+      if (open >= 0) {
+        // A new window needs the whole picture again: the program draws it
+        // when its size changes, so the size is one row off until the window
+        // tells its own.
+        t.backlog = t.modes
+        if (t.rows) command(`stty -F /dev/ttyS${port} rows ${t.rows - 1} cols ${t.cols}`)
+        t.rows = 0
+      }
+      t.users++
       return port
     },
     detach(port) { terminals[port].users = Math.max(0, terminals[port].users - 1) },

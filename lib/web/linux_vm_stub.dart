@@ -8,8 +8,10 @@ abstract final class LinuxVm {
   static String get status => 'off';
   static String get kind => '';
   static bool get resumed => false;
-  static Future<void> start({bool agents = false}) async => throw UnsupportedError('No browser');
-  static int attach() => 0;
+  static Future<void> start({String kind = 'base'}) async => throw UnsupportedError('No browser');
+  static bool covers(String kind) => false;
+  static int attach({String? program}) => 0;
+  static String program(int terminal) => '';
   static void detach(int terminal) {}
   static String screen(int terminal) => '';
   static void Function() onData(int terminal, void Function(String text) fn) => () {};
