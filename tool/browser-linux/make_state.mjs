@@ -38,6 +38,7 @@ const vm = new V86({
   autostart: false,
 })
 await new Promise((r) => vm.add_listener("emulator-ready", r))
+config.tune(vm)
 config.streamDisk(vm, async (i) => {
   const piece = new Uint8Array(Math.min(config.CHUNK, diskBytes - i * config.CHUNK))
   fs.readSync(disk, piece, 0, piece.length, i * config.CHUNK)
@@ -77,14 +78,21 @@ if (AGENT) {
   send(config.AGENT_TERMINAL, `misty-agent ${AGENT}`)
   await wait(config.AGENT_TERMINAL, /Ask anything/, 1500e3, from)
   console.log(`[${secs()}s] ${AGENT} is open`)
-  // Settled: its model list and first-run files are in, and it is idle.
-  for (let quiet = 0, seen = 0, i = 0; quiet < 20 && i < 240; i++) {
-    await sleep(1000)
-    const size = out[config.AGENT_TERMINAL].length
-    quiet = size === seen ? quiet + 1 : 0
-    seen = size
+  // Its model list and first-run files come in now. Whatever it still has to
+  // do when the machine is saved, every phone does again: wait until it is
+  // idle, and say what it is busy with if that never happens.
+  let last = null
+  for (let i = 0, quiet = 0; quiet < 3 && i < 40; i++) {
+    const [, ...now] = (await sh("sleep 10; head -1 /proc/stat")).match(/cpu +(\d+) (\d+) (\d+) (\d+)/).map(Number)
+    if (last) {
+      const spent = now.map((ticks, k) => ticks - last[k])
+      const busy = 1 - spent[3] / spent.reduce((a, b) => a + b)
+      quiet = busy < 0.25 ? quiet + 1 : 0
+      if (i % 5 === 1 || quiet) console.log(`[${secs()}s] processor ${Math.round(busy * 100)}% busy`)
+    }
+    last = now
   }
-  console.log(`[${secs()}s] ${AGENT} is idle`)
+  console.log(await sh("top -b -d 5 -n 2 | grep opencode | tail -2"))
   // The modes it switched its terminal to (alternate screen, mouse...), for
   // the Terminal window that is attached to it later.
   // Only the DEC modes: a terminal that lacks the newer keyboard ones can take

@@ -76,6 +76,20 @@ export function streamDisk(vm, read) {
 }
 
 /**
+ * How eagerly the emulator compiles the guest's code to WebAssembly. Its own
+ * settings suit long computations; short commands and big programs such as
+ * OpenCode spend more time compiling than running. Compiling only what runs
+ * five times as much, in smaller units, made Python, Node and git start up
+ * to three times faster here and took a third less memory. Call it once the
+ * emulator is ready.
+ */
+export function tune(vm) {
+  const { cpu } = vm.v86
+  cpu.set_jit_config(5, 1000 * 1000) // JIT_HOTNESS_THRESHOLD, was 200 000
+  cpu.set_jit_config(3, 50) // MAX_EXTRA_BASIC_BLOCKS, was 250
+}
+
+/**
  * Sets the clock, mixes in fresh randomness ([seed], hexadecimal: a saved
  * machine is a public file, and so is the random state inside it) and gets
  * the machine online; prints MISTY_NET_OK or _FAILED.

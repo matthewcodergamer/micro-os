@@ -292,6 +292,7 @@
     const hear = (re) => new Promise((resolve) => { heard = () => { const m = answer.match(re); if (m) resolve(m) }; heard() })
     await within(saved ? 60000 : 300000, new Promise((resolve) => next.add_listener("emulator-ready", resolve)), "Starting the emulator")
     vm = next
+    parts.tune(vm)
     parts.streamDisk(vm, disk.read)
     if (saved) {
       await saved.memory(await parts.resumeMachine(vm, saved.devices))

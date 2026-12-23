@@ -315,6 +315,18 @@ async function run(name, context, { phone }) {
     await page.waitForTimeout(3000)
     agent.rssMb = webkitRssMb()
     await shot("opencode-screen").catch(() => {})
+    // The processor time OpenCode takes while nobody uses it, right after it
+    // resumed and a minute later: a phone's battery pays for it.
+    const idle = async (seconds) => {
+      await page.evaluate((s) => { window.mistyLinux.run(0, `clear; top -b -d ${s} -n 2 | grep '[o]pencode' | tail -2; echo TOP""_END`) }, seconds)
+      await page.waitForFunction(() => /TOP_END/.test(window.mistyLinux.screen(0).split("\x1b[2J").pop()), null, { timeout: 90e3, polling: 500 }).catch(() => {})
+      const lines = await page.evaluate(() => window.mistyLinux.screen(0).split("\x1b[2J").pop())
+      return [...lines.matchAll(/(\d+)% (\S*opencode \S+)/g)].map((m) => `${m[2]} ${m[1]}%`).join(", ")
+    }
+    agent.cpuAtFirst = await idle(10).catch((e) => String(e))
+    await page.waitForTimeout(45000)
+    agent.cpuLater = await idle(10).catch((e) => String(e))
+    agent.rssIdleMb = webkitRssMb()
     if (agent.ok) {
       await touchTap(page, size.width / 2, size.height * 0.3)
       await page.waitForTimeout(800)
@@ -374,7 +386,7 @@ for (const r of report.runs) {
     `, Linux ${r.linux.ok ? "" : "FAILED "}${r.linux.resumed ? "resumed" : "booted"} in ${r.linux.firstStartSeconds}/${r.linux.startSeconds} s ` +
     `(${r.linux.rssBeforeMb} -> ${r.linux.rssRunningMb} MB), command ${r.linux.commandSeconds} s, internet ${r.linux.internet}` +
     (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.rssBeforeMb} -> ${r.agent.rssMb} MB)` +
-      `, ${r.agent.answered ? `answered in ${r.agent.answerSeconds} s (${r.agent.rssAnsweredMb} MB)` : "no answer"}` : "") +
+      `, ${r.agent.answered ? `answered in ${r.agent.answerSeconds} s (${r.agent.rssAnsweredMb} MB)` : "no answer"}, idle processor ${r.agent.cpuAtFirst} then ${r.agent.cpuLater}` : "") +
     `, ${healthy(r) ? "OK" : "FAILED"}`)
 }
 process.exit(report.runs.every(healthy) ? 0 : 1)
