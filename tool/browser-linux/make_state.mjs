@@ -78,10 +78,15 @@ let prologue = ""
 if (AGENT) {
   // A size no window has, so the first real one makes it draw everything.
   await sh(`stty -F /dev/ttyS${config.AGENT_TERMINAL} rows 31 cols 77`)
+  // OpenCode's animations redraw the whole screen twenty times a second while
+  // a model answers; emulated, that is most of the processor.
+  await sh(`f=/root/.config/opencode/cli.json; [ -e $f ] || { mkdir -p /root/.config/opencode; echo '{"animations": false}' > $f; }`)
   const from = out[config.AGENT_TERMINAL].length
   send(config.AGENT_TERMINAL, `misty-agent ${AGENT}`)
   await wait(config.AGENT_TERMINAL, /Ask anything/, 1500e3, from)
   console.log(`[${secs()}s] ${AGENT} is open`)
+  // What is on the screen goes before what the server does behind it.
+  console.log(await sh(`renice -n -10 -p $(pgrep -o -f 'opencode --standalone'); renice -n 5 -p $(pgrep -o -f 'opencode serve'); ps -o pid,nice,args | grep opencode`))
   // Its model list and first-run files come in now. Whatever it still has to
   // do when the machine is saved, every phone does again: wait until it is
   // idle, and say what it is busy with if that never happens.

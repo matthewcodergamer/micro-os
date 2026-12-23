@@ -20,7 +20,9 @@ import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
 import '../../services/reference_images.dart';
 import '../../services/settings_store.dart';
+import '../../web/linux_vm.dart';
 import '../drag_payload.dart';
+import 'agent_composer.dart';
 import 'terminal_images.dart';
 import 'terminal_touch.dart';
 
@@ -68,6 +70,7 @@ class TerminalTabsApp extends StatefulWidget {
     this.hideSingleTab = false,
     this.keysOnlyWithKeyboard = false,
     this.openCodeCanvas = false,
+    this.composer,
   });
 
   final LinuxRuntime runtime;
@@ -95,6 +98,10 @@ class TerminalTabsApp extends StatefulWidget {
   /// keyboard is up, so the window is plain Terminal.app otherwise. Right-
   /// click still offers New Tab, Copy and Paste.
   final bool keysOnlyWithKeyboard;
+
+  /// The agent's name, to write to it in the phone's own text field under the
+  /// Terminal (see [AgentComposer]) and not letter by letter in the Terminal.
+  final String? composer;
 
   /// OpenCode's own window: the canvas around the TUI takes the OpenCode
   /// theme's background (and reports it to OpenCode), so the app fills the
@@ -208,6 +215,8 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         _answerColorQuery(tab, code, args);
       }
     };
+    // Taps and keys belong to the message field then.
+    if (widget.composer != null) tab.focusNode.canRequestFocus = false;
     tab.focusNode.addListener(() {
       if (tab.focusNode.hasFocus) _show.focusedTerminalId = tab.id;
     });
@@ -659,6 +668,33 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     _activeTab?.terminal.keyInput(key, ctrl: ctrl);
   }
 
+  final FocusNode _composerFocus = FocusNode(debugLabel: 'Message to the agent');
+
+  /// Waits for the browser's Linux machine, if it is still on its way.
+  Future<void> _linuxReady() async {
+    if (LinuxVm.status == 'ready') return;
+    final done = Completer<void>();
+    final off = LinuxVm.onStatus((status, _) {
+      if ((status == 'ready' || status == 'failed') && !done.isCompleted) done.complete();
+    });
+    await done.future;
+    off();
+    // This window takes its Terminal in the same moment.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+  }
+
+  void _sendMessage(String message) {
+    final terminal = _activeTab?.terminal;
+    if (terminal == null) return;
+    if (message.contains('\n')) {
+      terminal.paste(message);
+    } else if (message.isNotEmpty) {
+      terminal.textInput(message);
+    }
+    // A paste arrives as one event; Return must not overtake it.
+    Timer(Duration(milliseconds: message.isEmpty ? 0 : 120), () => terminal.keyInput(TerminalKey.enter));
+  }
+
   void _sendText(String text) {
     _activeTab?.terminal.textInput(text);
   }
@@ -752,6 +788,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     _showSub?.cancel();
     _show.detach();
     _selectionMenuTimer?.cancel();
+    _composerFocus.dispose();
     for (final t in _tabs) {
       t.dispose();
     }
@@ -862,7 +899,10 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               ),
                               // Only the first tab autofocuses. Every hidden
                               // tab must not compete for the phone keyboard.
-                              autofocus: i == 0,
+                              autofocus: i == 0 && widget.composer == null,
+                              // With a message field, a tap goes there.
+                              hardwareKeyboardOnly: widget.composer != null,
+                              onTapUp: widget.composer == null ? null : (_, _) => _composerFocus.requestFocus(),
                             ),
                             ),
                             ),
@@ -896,6 +936,13 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
               onKey: (key, ctrl) => _sendKey(key, ctrl: ctrl),
               onText: _sendText,
             ),
+            if (widget.composer case final String agent)
+              AgentComposer(
+                agent: agent,
+                focusNode: _composerFocus,
+                ready: LinuxVm.status == 'ready' ? null : _linuxReady,
+                onSend: _sendMessage,
+              ),
           ],
         );
       },

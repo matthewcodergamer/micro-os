@@ -52,9 +52,12 @@
   // OpenCode's server does small jobs all the time. A computer does not notice
   // them, but emulated they keep most of the processor busy, and a phone's
   // battery pays for it. The one on the saved machine is paused while its
-  // screen stands still and nobody types, and goes on at the first sign of
-  // either. (While it works for the user its screen always moves.)
+  // screen stands still, nobody types and nothing arrives from the network,
+  // and goes on at the first sign of any of them. After Return it gets longer:
+  // OpenCode's animations are off here (each redraws the whole screen, twenty
+  // times a second), so a model that is thinking shows nothing at all.
   let active = Date.now()
+  let patience = 25000
   let resting = false
   function wake() {
     active = Date.now()
@@ -63,8 +66,9 @@
     command("pkill -CONT -o -f 'opencode serve'")
   }
   setInterval(() => {
-    if (resting || status !== "ready" || Date.now() - active < 25000 || !terminals.some((t) => t.program === "opencode")) return
+    if (resting || status !== "ready" || Date.now() - active < patience || !terminals.some((t) => t.program === "opencode")) return
     resting = true
+    patience = 25000
     command("pkill -STOP -o -f 'opencode serve'")
   }, 5000)
 
@@ -355,6 +359,8 @@
     vm = next
     parts.tune(vm)
     relink = parts.mendNetwork(vm, wisp)
+    // What a server sends back; bare acknowledgements do not count.
+    vm.add_listener("net0-receive", (packet) => { if (packet?.length > 120 && !resting) active = Date.now() })
     parts.streamDisk(vm, disk.read)
     if (saved) {
       await saved.memory(await parts.resumeMachine(vm, saved.devices))
@@ -551,6 +557,7 @@
     onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn) },
     send(port, text) {
       if (terminals[port].program) wake()
+      if (text.includes("\r")) patience = 240000
       sendBytes(port, text)
     },
     resize(port, rows, cols) {

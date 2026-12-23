@@ -318,7 +318,8 @@ class _NotesAppState extends State<NotesApp> {
     final error = _error;
     return LayoutBuilder(
       builder: (context, constraints) {
-        _phone = constraints.maxWidth < 560 && constraints.maxHeight >= 360;
+        // By the screen's height: the keyboard makes the window shorter.
+        _phone = constraints.maxWidth < 560 && MediaQuery.sizeOf(context).height >= 460;
         final Widget body;
         if (error != null) {
           body = Column(

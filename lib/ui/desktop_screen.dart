@@ -1001,6 +1001,9 @@ class _DesktopScreenState extends State<DesktopScreen>
           // (Esc, Tab, arrows) come up with the keyboard.
           keysOnlyWithKeyboard: !mobile || window.app.isAgent,
           openCodeCanvas: window.app == AppId.opencode,
+          // In a phone's browser the agent runs in an emulated computer: far
+          // too slow to type in letter by letter.
+          composer: kIsWeb && mobile ? agent?.name : null,
           tabTitle: agent?.command ?? '-bash',
           // A coding agent's window is that app ("Claude Code"), not a
           // Terminal session title ("root — claude — 46×20").

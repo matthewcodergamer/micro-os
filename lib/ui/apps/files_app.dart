@@ -1090,7 +1090,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       onKeyEvent: _onKey,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          _touch = (chrome?.mobile ?? false) && constraints.maxWidth < 600 && constraints.maxHeight >= 420;
+          // By the screen's height: the keyboard makes the window shorter, and
+          // another layout would take the search field, and so the keyboard, away.
+          _touch = (chrome?.mobile ?? false) && constraints.maxWidth < 600 && MediaQuery.sizeOf(context).height >= 520;
           return ColoredBox(
             color: _touch ? Colors.black : _content,
             child: constraints.maxWidth >= 600
