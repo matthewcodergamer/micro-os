@@ -1,0 +1,30 @@
+==> Installing screenshot tools in this throwaway container (not shipped)
+==> OpenCode
+==> screenshot 01-opencode
+==> Claude Code
+==> screenshot 02-claude-code
+==> Chromium with the GitHub extension
+==> screenshot 03-chrome-github
+==> screenshot 04-github-extension
+==> YouTube
+==> screenshot 05-youtube
+==> screenshot 06-youtube-later
+==> Blender
+==> screenshot 07-blender
+total 1720
+drwxr-xr-x 2 1001 1001   4096 Dec 23 18:24 .
+drwxr-xr-x 1 root root   4096 Dec 23 18:22 ..
+-rw-r--r-- 1 root root  24519 Dec 23 18:23 01-opencode.png
+-rw-r--r-- 1 root root  65213 Dec 23 18:23 02-claude-code.png
+-rw-r--r-- 1 root root 150652 Dec 23 18:23 03-chrome-github.png
+-rw-r--r-- 1 root root 156330 Dec 23 18:23 04-github-extension.png
+-rw-r--r-- 1 root root 394177 Dec 23 18:24 05-youtube.png
+-rw-r--r-- 1 root root 394177 Dec 23 18:24 06-youtube-later.png
+-rw-r--r-- 1 root root 512448 Dec 23 18:24 07-blender.png
+-rw-r--r-- 1 root root  12731 Dec 23 18:22 apt.log
+-rw-r--r-- 1 root root      0 Dec 23 18:24 blender.log
+-rw-r--r-- 1 root root   6469 Dec 23 18:24 chromium.log
+-rw-r--r-- 1 root root     85 Dec 23 18:22 openbox.log
+-rw-r--r-- 1 root root    374 Dec 23 18:24 smoke.log
+-rw-r--r-- 1 root root    234 Dec 23 18:22 versions.txt
+-rw-r--r-- 1 root root   2348 Dec 23 18:22 xvfb.log
