@@ -391,7 +391,9 @@
       await within(600000, hear(/CONTROL_UP/), "Starting Linux")
       shown = true
     }
-    command(parts.online(parts.randomSeed()))
+    // In the background: it can take a minute and a half without a network,
+    // and the control shell has to pass on window sizes meanwhile.
+    command(`(${parts.online(parts.randomSeed())}) &`)
     const network = within(90000, hear(/MISTY_NET_(OK|FAILED)/), "The network").then((m) => m[1] === "OK", () => false)
     if (drawn) {
       await drawn

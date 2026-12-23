@@ -299,6 +299,8 @@ function classify(text, imageCount) {
 const EFFORT = {
   complex: ["max", "xhigh", "high"],
   work: ["high", "medium"],
+  // After a reply that was cut off (see CUT_NOTE).
+  short: ["low", "minimal", "none", "medium"],
 }
 const WORK = /\b(fix|add|build|make|create|write|implement|change|update|refactor|rename|test|debug|why|error|bug|fail|broken|crash|optimi[sz]e|design|plan|review|compare)\w*\b/
 
@@ -380,6 +382,21 @@ function selfCheckPrompt(asks, complex = true) {
 
 /** Whether a request in which files changed gets the self-check. */
 const wantsSelfCheck = (request) => request && !request.checked && request.edited && (request.complex || request.asks >= 2 || request.repair)
+
+/**
+ * A model that thinks a lot can spend its whole reply on it: the reply is cut
+ * off, nothing is written, and asked to go on it starts thinking again. From
+ * then on, for this request, it thinks as little as it can and is told to
+ * write first.
+ */
+const CUT_OFF = /hit the output token limit/
+const CUT_NOTE = `<misty-cut-off>
+Your last reply was cut off before you did anything: thinking used it all up. Do not plan again and do not weigh alternatives.
+1. Write the file now, with a tool call, as the most direct version you can: the plain cases first, a TODO for each hard one.
+2. Run it on the examples in the request.
+3. Then add one hard case at a time, each as a small edit followed by a run.
+Keep your thinking under ten lines before each tool call.
+</misty-cut-off>`
 
 /** Image files a screenshot tool reported, resolved against [directory]. */
 function screenshotFiles(text, directory) {
@@ -467,6 +484,7 @@ async function server(input) {
         if (block) output.system.push(block)
         const note = routes.get(call.sessionID)
         if (note) output.system.push(note)
+        if (requests.get(call.sessionID)?.cut) output.system.push(CUT_NOTE)
       } catch {
         // Memory is a bonus; never block a request.
       }
@@ -506,6 +524,8 @@ async function server(input) {
         if (event?.type === "message.updated" && props.info?.id) {
           roles.set(props.info.id, props.info.role)
           sessionOf.set(props.info.id, props.info.sessionID)
+          const request = props.info.finish === "length" && requests.get(props.info.sessionID)
+          if (request) Object.assign(request, { cut: true, effort: "short" })
         } else if (event?.type === "message.part.updated" && props.part?.type === "text" && props.part.messageID) {
           texts.set(props.part.messageID, props.part.text ?? "")
           if (props.part.sessionID) sessionOf.set(props.part.messageID, props.part.sessionID)
@@ -609,12 +629,19 @@ export default {
       try {
         if (event?.kind && event.kind !== "primary") return
         // "default" is how 2.x says that no level was picked.
-        if (!event?.model || (event.model.variant && event.model.variant !== "default")) return
-        const effort = requests.get(event.sessionID)?.effort
+        // The event that says a reply was cut off is a few milliseconds behind.
+        await new Promise((done) => setTimeout(done, 30))
+        const request = requests.get(event?.sessionID)
+        const picked = event?.model?.variant
+        if (!event?.model || (picked && picked !== "default" && picked !== request?.level)) return
+        const effort = request?.effort
         if (!effort) return
         const variants = await variantsOf(event.model)
         const name = EFFORT[effort].find((n) => variants[n])
-        if (name) event.model = { ...event.model, variant: name }
+        if (name) {
+          request.level = name
+          event.model = { ...event.model, variant: name }
+        }
       } catch {
         // The model's default level still works.
       }
@@ -626,6 +653,13 @@ export default {
         if (block) event.system.push({ type: "text", text: block })
         const note = routes.get(event.sessionID)
         if (note) event.system.push({ type: "text", text: note })
+        const request = requests.get(event.sessionID)
+        // OpenCode asks to go on within milliseconds, before its event about
+        // the cut arrives here; its request is the sure sign.
+        if (request && !request.cut && CUT_OFF.test(JSON.stringify((event.messages ?? []).at(-1) ?? ""))) {
+          Object.assign(request, { cut: true, effort: "short" })
+        }
+        if (request?.cut) event.system.push({ type: "text", text: CUT_NOTE })
       } catch {
         // Memory is a bonus; never block a request.
       }
@@ -666,7 +700,8 @@ export default {
       try {
         const request = requests.get(sessionID)
         if (!wantsSelfCheck(request)) return
-        request.checked = true
+        // Checking deserves a normal level again, also after a cut-off reply.
+        Object.assign(request, { checked: true, cut: false, effort: request.complex ? "complex" : "work" })
         await ctx.session.synthetic({ sessionID, text: selfCheckPrompt(request.asks, request.complex) })
       } catch {
         // Without the self-check the session simply ends as before.
@@ -686,6 +721,9 @@ export default {
             texts.set(data.part.messageID, data.part.text ?? "")
             if (data.part.sessionID) sessionOf.set(data.part.messageID, data.part.sessionID)
             else if (data.sessionID) sessionOf.set(data.part.messageID, data.sessionID)
+          } else if (event?.type === "session.step.ended" && data.finish === "length") {
+            const request = requests.get(data.sessionID)
+            if (request) Object.assign(request, { cut: true, effort: "short" })
           } else if (event?.type === "session.text.ended" && data.sessionID && data.text?.trim()) {
             // OpenCode 2.6: finished replies, then the end of the whole run.
             replies.set(data.sessionID, data.text)

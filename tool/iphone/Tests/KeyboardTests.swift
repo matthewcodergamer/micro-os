@@ -32,6 +32,14 @@ final class KeyboardTests: XCTestCase {
         safari.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
     }
 
+    /// Safari's own first-run tips lie over the page.
+    private func dismissTips() {
+        for name in ["Close", "Not Now", "Continue"] {
+            let button = safari.buttons[name]
+            if button.exists && button.isHittable { button.tap(); Thread.sleep(forTimeInterval: 1) }
+        }
+    }
+
     private var keyboard: Bool {
         // The first keyboard ever shown comes with a tip about swiping.
         let tip = safari.buttons["Continue"]
@@ -41,6 +49,7 @@ final class KeyboardTests: XCTestCase {
     }
 
     private func check(_ name: String, tapAt: (CGFloat, CGFloat), type text: String) {
+        dismissTips()
         shot("\(name)-1-open")
         let before = keyboard
         tap(tapAt.0, tapAt.1)
@@ -58,31 +67,37 @@ final class KeyboardTests: XCTestCase {
                 let key = letter == "\n" ? safari.keyboards.buttons["Return"] : safari.keyboards.keys[letter == " " ? "space" : String(letter)]
                 if key.exists { key.tap() } else { note("\(name): no key for \(letter == "\n" ? "return" : String(letter))") }
             }
-            Thread.sleep(forTimeInterval: 2)
+            Thread.sleep(forTimeInterval: 4)
             shot("\(name)-3-typed")
         }
         XCTAssertTrue(first, "\(name): one tap did not open the keyboard")
     }
 
     func test1Terminal() {
-        open("terminal", wait: 25)
+        open("terminal", wait: 45)
         check("terminal", tapAt: (0.5, 0.45), type: "ls\n")
     }
 
     func test2NewNote() {
         open("notes", wait: 18)
-        check("new-note", tapAt: (0.86, 0.86), type: "milk")
+        check("new-note", tapAt: (0.87, 0.82), type: "milk")
     }
 
     func test3Finder() {
         open("files", wait: 18)
-        check("finder-search", tapAt: (0.5, 0.29), type: "note")
+        check("finder-search", tapAt: (0.5, 0.24), type: "note")
     }
 
     func test4OpenCode() {
         open("opencode", wait: 90)
         check("opencode", tapAt: (0.5, 0.55), type: "hi there")
-        Thread.sleep(forTimeInterval: 6)
+        Thread.sleep(forTimeInterval: 15)
         shot("opencode-4-later")
+        // Send it, as a person would, and see the answer.
+        safari.keyboards.buttons["Return"].tap()
+        for i in 1...6 {
+            Thread.sleep(forTimeInterval: 25)
+            shot("opencode-5-answer-\(i * 25)s")
+        }
     }
 }

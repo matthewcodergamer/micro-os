@@ -6,6 +6,14 @@ site=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd); here=$(cd "$(dirna
 
 root=$(mktemp -d)
 ln -s "$site" "$root/micro-os"
+# Notes what happens inside the page; its requests end up in server.log.
+cp "$here/probe.js" "$root/probe.js"
+python3 - "$site/index.html" <<'PY'
+import sys
+page = open(sys.argv[1]).read()
+if "/probe.js" not in page:
+    open(sys.argv[1], "w").write(page.replace("<body>", '<body><script src="/probe.js"></script>', 1))
+PY
 cat > "$root/seed.html" <<'HTML'
 <meta name="viewport" content="width=device-width"><script>
 localStorage.setItem("flutter.shell.experience_chosen", "true")
@@ -35,4 +43,10 @@ xcodegen generate --quiet
 TEST_RUNNER_OUT="$out" xcodebuild test -project MistySafari.xcodeproj -scheme MistySafariTests \
   -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/derived" 2>&1 | grep -E "Test Case|error:|failed|passed|BUILD|TEST" || true
 echo "== report"; cat "$out/report.txt"
+python3 - "$out/server.log" > "$out/probe.txt" <<'PY'
+import re, sys, urllib.parse
+for line in open(sys.argv[1], errors="replace"):
+    m = re.search(r'"GET /log\?(\S*) ', line)
+    if m: print("\n".join(urllib.parse.unquote(m[1]).split("|")))
+PY
 ! grep -q "after one tap false" "$out/report.txt"

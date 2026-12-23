@@ -192,6 +192,35 @@ await test("OpenCode 1.x: thinking level follows the request, never over the use
   assert.equal(await level("e7", LONG, { model: { variants: { high: { reasoningEffort: "high" } } } }), "high")
 })
 
+await test("a reply lost to thinking makes the model write first and think less, for that request only", async () => {
+  const model = { providerID: "p", id: "thinker" }
+  const level = async (variant) => {
+    const event = { sessionID: "cut", kind: "primary", model: { ...model, variant } }
+    await hooks.session["experimental.model.resolve"](event)
+    return event.model.variant
+  }
+  const system = async (last) => {
+    const out = { sessionID: "cut", system: [], messages: [{ role: "user", content: last }] }
+    await hooks.session.context(out)
+    return out.system.map((part) => part.text).join("\n")
+  }
+  synthetic.length = 0
+  await noteFor("cut", LONG)
+  assert.equal(await level("default"), "max")
+  assert.doesNotMatch(await system(LONG), /misty-cut-off/)
+  assert.match(await system("Your last response hit the output token limit (stop reason: length)."), /Write the file now/)
+  assert.equal(await level("max"), "low")
+  // The check at the end thinks properly again.
+  await hooks.tool["execute.after"]({ tool: "write", sessionID: "cut", status: "completed", result: {} })
+  await hooks.session["experimental.idle"]({ sessionID: "cut", background: [] })
+  assert.equal(synthetic.length, 1)
+  assert.equal(await level("low"), "max")
+  assert.doesNotMatch(await system("[Misty self-check]"), /misty-cut-off/)
+  // A level the user picked is never touched.
+  await noteFor("cut", LONG)
+  assert.equal(await level("high"), "high")
+})
+
 await test("OpenCode 1.x: default.server() gives the same routing and the self-check", async () => {
   assert.equal(typeof plugin.server, "function", "1.19 needs default.server()")
   const prompts = []
@@ -297,6 +326,10 @@ process.stdin.on("end", () => {
     config: process.env.OPENCODE_CONFIG || null }) + "\\n")
   const ev = (type, part) => console.log(JSON.stringify({ type, sessionID: "ses_fake", part: { sessionID: "ses_fake", ...part } }))
   ev("step_start", { type: "step-start" })
+  if (process.env.FAKE_LIMIT) {
+    console.log(JSON.stringify({ type: "error", sessionID: "ses_fake", error: { type: "provider.free-limit", message: "Free usage limit reached.", status: 429 } }))
+    return
+  }
   if (/page 2/.test(prompt) && !process.env.FAKE_BREAK) {
     fs.copyFileSync(${JSON.stringify(solution)}, path.join(dir, "src", "paginate.js"))
     ev("tool_use", { type: "tool", tool: "edit", state: { status: "completed" } })
@@ -353,6 +386,18 @@ await test("a later run that breaks a passing task is reported as a regression",
   const report = evalCli(["report", "--failures"])
   assert.match(report.stdout, /### debug-pagination \(smart\)/)
   assert.match(report.stdout, /Hidden check said/)
+})
+
+await test("a run the provider refuses is not a wrong answer: it stops and can be resumed", async () => {
+  const r = evalCli(["run", "--task", "debug-pagination,debug-shared-tags", "--mode", "smart"], { FAKE_LIMIT: "1" })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /usage limit was reached: the rest is not counted/)
+  assert.equal(lastRun().results.length, 0)
+  assert.equal(lastRun().finished, null)
+  const again = evalCli(["run", "--resume"])
+  assert.equal(again.status, 0, again.stdout + again.stderr)
+  assert.match(again.stdout, /smart\s+1\/2/)
+  assert.ok(lastRun().finished)
 })
 
 await test("hidden checks are not readable as plain text in the shipped suite", async () => {

@@ -353,7 +353,8 @@ async function cmdRun(args) {
   console.log(`Misty Eval Lab · ${run.tasks.length} tasks × ${run.modes.join("+")}${run.repeat > 1 ? ` × ${run.repeat}` : ""}` +
     ` · model: ${run.model || "your default"} · results: ${path.join(RUNS, run.id + ".json")}`)
 
-  for (const taskId of run.tasks) {
+  delete run.limited
+  runs: for (const taskId of run.tasks) {
     const task = all.find((t) => t.id === taskId)
     if (!task) { console.log(`skip ${taskId}: task no longer exists`); continue }
     for (const mode of run.modes) {
@@ -381,6 +382,14 @@ async function cmdRun(args) {
             eventsFile: path.join(slot, "events.jsonl") })
           if (agent.stalled) console.log(`stalled: no answer from the model in ${STALL_SECONDS}s`)
         } while (agent.stalled && attempts < 2)
+        // The provider's own limit says nothing about the answer, and every
+        // run after it would meet it too: stop, and let --resume finish.
+        if (limited(agent)) {
+          console.log("not run: the provider's usage limit is reached")
+          run.limited = true
+          saveRun(run)
+          break runs
+        }
         agent.attempts = attempts
         const diff = diffStats(work, startSha)
         // The checks only appear once the agent has finished.
@@ -397,13 +406,18 @@ async function cmdRun(args) {
       }
     }
   }
-  run.finished = new Date().toISOString()
+  if (!run.limited) run.finished = new Date().toISOString()
   saveRun(run)
   console.log("")
   report(run, {})
 }
 
 // ---------------------------------------------------------------- reports
+/** The provider refused to go on (free limit, quota), so nothing was tested. */
+function limited(result) {
+  return (result.errors || []).some((e) => /free-limit|usage limit|insufficient_quota|"status":429/i.test(e))
+}
+
 function summarize(results) {
   const s = { total: results.length, passed: 0, seconds: 0, tokens: 0, cost: 0, tools: 0, timeouts: 0, stalls: 0 }
   for (const r of results) {
@@ -430,6 +444,9 @@ function previousRun(run) {
 function report(run, args) {
   const lines = []
   const say = (s = "") => lines.push(s)
+  // Runs saved before this was told apart counted these as wrong answers.
+  const refused = run.results.filter(limited).length
+  if (refused) run = { ...run, results: run.results.filter((r) => !limited(r)) }
   say(`Run ${run.id} · model ${run.model || "default"}${run.variant ? " · effort " + run.variant : ""}` +
     `${run.opencode ? " · OpenCode " + run.opencode : ""}${run.finished ? "" : " · UNFINISHED (resume: misty-eval run --resume)"}`)
   say("")
@@ -449,6 +466,7 @@ function report(run, args) {
   }
   const stalls = Object.values(byMode).reduce((a, m) => a + m.stalls, 0)
   if (stalls) say(`${stalls} run${stalls > 1 ? "s" : ""} got no answer from the model even after a retry (provider stall, not a wrong answer).`)
+  if (refused || run.limited) say(`The provider's usage limit was reached: ${refused ? refused + " runs were refused and are" : "the rest is"} not counted.`)
   say("")
   say(`${pad("task", 28)}${pad("category", 14)}${run.modes.map((m) => pad(m, 8)).join("")}`)
   for (const taskId of run.tasks) {

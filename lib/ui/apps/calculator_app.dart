@@ -272,7 +272,8 @@ class _CalculatorAppState extends State<CalculatorApp> {
                           // As on the iPhone: a swipe over the number takes
                           // its last digit back.
                           onHorizontalDragEnd: (_) => _press('⌫'),
-                          child: Padding(
+                          child: Container(
+                            width: double.infinity,
                             padding: EdgeInsets.fromLTRB(4, 0, keyWidth * 0.12, 0),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,

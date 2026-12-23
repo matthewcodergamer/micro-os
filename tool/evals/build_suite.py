@@ -51,11 +51,20 @@ def build():
     return json.dumps({"version": 1, "tasks": tasks}, indent=1, sort_keys=False) + "\n"
 
 
+def unpacked(text):
+    """The suite with its hidden checks unpacked. Two versions of zlib pack the
+    same files into different bytes, so only the contents can be compared."""
+    suite = json.loads(text)
+    for task in suite["tasks"]:
+        task["hidden"] = json.loads(gzip.decompress(base64.b64decode(task["hidden"])))
+    return suite
+
+
 def main():
     text = build()
     if "--check" in sys.argv:
         current = open(OUT).read() if os.path.exists(OUT) else ""
-        if current != text:
+        if not current or unpacked(current) != unpacked(text):
             sys.exit("suite.json is out of date: run tool/evals/make_tasks.py && tool/evals/build_suite.py")
         print("suite.json is up to date")
         return
