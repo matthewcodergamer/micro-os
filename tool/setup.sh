@@ -466,13 +466,25 @@ if [ "${MICROOS_HARDWARE_GPU_ONLY:-0}" = "1" ]; then
   CHROMIUM_EXTRA_ARGS+=(--disable-software-rasterizer)
 fi
 CHROMIUM_EXTRA_ARGS+=(--enable-features="$CHROMIUM_FEATURES")
+CHROMIUM_OFF=Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion
 # Phones with 4 GB of RAM or less (Android itself keeps about half): two
 # renderer processes instead of three. Tabs then share a renderer sooner,
 # which saves a few hundred MB without changing how pages look.
 CHROMIUM_RENDERERS=3
-MEM_KB="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+CHROMIUM_HEAP=512
+MEM_KB="${MICROOS_MEM_KB:-$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)}"
 if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 4400000 ]; then
   CHROMIUM_RENDERERS=2
+fi
+# With 3 GB or less Android starts closing apps while Chrome is opening. Use
+# what Chrome for Android uses on such phones: its low-end mode (smaller image
+# and tile caches), pages of different sites in one process, and no spare
+# process waiting for the next tab.
+if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 3200000 ]; then
+  CHROMIUM_RENDERERS=1
+  CHROMIUM_HEAP=384
+  CHROMIUM_OFF="$CHROMIUM_OFF,SpareRendererForSitePerProcess"
+  CHROMIUM_EXTRA_ARGS+=(--enable-low-end-device-mode --disable-site-isolation-trials)
 fi
 # Chromium's own single-instance handshake is unreliable here: its
 # SingletonSocket lived under Android's cache directory, which the system may
@@ -579,14 +591,14 @@ runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER
   --disable-gpu-sandbox \
   --process-per-site \
   --disable-background-networking \
-  --disable-features=Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion \
+  --disable-features="$CHROMIUM_OFF" \
   --disable-background-timer-throttling \
   --disable-renderer-backgrounding \
   --disable-backgrounding-occluded-windows \
   --autoplay-policy=no-user-gesture-required \
   --enable-quic \
   --renderer-process-limit="$CHROMIUM_RENDERERS" \
-  --js-flags="--max-old-space-size=512" \
+  --js-flags="--max-old-space-size=$CHROMIUM_HEAP" \
   --disable-dev-shm-usage --no-first-run \
   --disable-crash-reporter \
   --disable-session-crashed-bubble --hide-crash-restore-bubble \
