@@ -1,0 +1,11 @@
+Misty Eval Lab · 12 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T23-59-46-693.json
+[1/24] hard-bug-report            smart … not run: the provider's usage limit is reached
+
+Run 2026-12-23T23-59-46-693 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7 · UNFINISHED (resume: misty-eval run --resume)
+
+mode       passed   rate     time   tokens     cost  tools
+smart         0/0      -       0s        0   $0.000      0
+plain         0/0      -       0s        0   $0.000      0
+The provider's usage limit was reached: the rest is not counted.
+
+task                        category      smart   plain   

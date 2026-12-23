@@ -1,0 +1,29 @@
+{
+  "id": "2026-12-23T23-59-46-693",
+  "started": "2026-12-23T23:59:46.693Z",
+  "finished": null,
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "variant": null,
+  "modes": [
+    "smart",
+    "plain"
+  ],
+  "repeat": 1,
+  "opencode": "opencode v2.6.7",
+  "tasks": [
+    "hard-bug-report",
+    "hard-cache",
+    "hard-cron",
+    "hard-jobs",
+    "hard-json-patch",
+    "hard-log-query",
+    "hard-migrate",
+    "hard-recurring",
+    "hard-risk",
+    "hard-shop-bugs",
+    "hard-split",
+    "hard-template"
+  ],
+  "results": [],
+  "limited": true
+}

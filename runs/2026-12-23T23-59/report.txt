@@ -1,0 +1,8 @@
+Run 2026-12-23T23-59-46-693 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7 · UNFINISHED (resume: misty-eval run --resume)
+
+mode       passed   rate     time   tokens     cost  tools
+smart         0/0      -       0s        0   $0.000      0
+plain         0/0      -       0s        0   $0.000      0
+The provider's usage limit was reached: the rest is not counted.
+
+task                        category      smart   plain   
