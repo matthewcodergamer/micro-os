@@ -24,7 +24,7 @@ const Color _hairline = Color(0x24FFFFFF);
 class NoteFile {
   NoteFile(this.file, this.modified);
 
-  final File file;
+  File file;
   DateTime modified;
 
   /// Cached first line and second line, so the list never re-reads every
@@ -168,13 +168,29 @@ class _NotesAppState extends State<NotesApp> {
     if (note == null) return;
     _saveNow();
     final blank = RegExp(r'^[#\s]*$');
-    if (!blank.hasMatch(_editor.text)) return;
+    if (!blank.hasMatch(_editor.text)) return _nameAfterTitle(note);
     try {
       // Only a file that really is empty goes, never one that did not open.
       if (!blank.hasMatch(note.file.readAsStringSync())) return;
       note.file.deleteSync();
       _notes.remove(note);
       _current = null;
+    } catch (_) {}
+  }
+
+  /// A new note starts as "note-1798….md"; its title makes a better name in
+  /// Finder and the Terminal. A file someone named themselves keeps its name.
+  void _nameAfterTitle(NoteFile note) {
+    if (!RegExp(r'^note-\d+\.md$').hasMatch(note.id)) return;
+    var name = note.title.replaceAll(RegExp(r'[^\p{L}\p{N} ._-]+', unicode: true), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.length > 60) name = name.substring(0, 60).trim();
+    if (name.isEmpty || name.startsWith('.') || name == 'New Note') return;
+    try {
+      var target = File(p.join(note.file.parent.path, '$name.md'));
+      for (var i = 2; target.existsSync(); i++) {
+        target = File(p.join(note.file.parent.path, '$name $i.md'));
+      }
+      note.file = note.file.renameSync(target.path);
     } catch (_) {}
   }
 
@@ -638,7 +654,7 @@ class _NotesAppState extends State<NotesApp> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
           child: Text(
             '${monthLong(time)} ${time.day}, ${time.year} at ${lockTime(time)} ${meridiem(time)}',
             style: const TextStyle(color: Color(0x66EBEBF5), fontSize: 12.5),

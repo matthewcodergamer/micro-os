@@ -1912,6 +1912,25 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             Expanded(child: _page == _Page.folder ? _folderSurface(list) : list),
           ],
         ),
+        // Files fade out under the bar instead of being cut by it.
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 110,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0xD9000000)],
+                  stops: [0, 0.75],
+                ),
+              ),
+            ),
+          ),
+        ),
         Positioned(left: 0, right: 0, bottom: 12, child: Center(child: _touchTabs())),
       ],
     );
@@ -1944,8 +1963,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               ],
             ),
       trailing: [
-        if (_inTrash)
-          _PillButton(label: 'Empty', destructive: true, onTap: _loading || _entries.isEmpty ? null : _emptyTrash),
+        if (_inTrash && !_loading && _entries.isNotEmpty)
+          _PillButton(label: 'Empty', destructive: true, onTap: _emptyTrash),
         if (_selecting) ...[
           if (_selected.isNotEmpty)
             BarPill(
@@ -2119,7 +2138,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   /// The floating bar at the bottom of the phone's Finder.
   Widget _touchTabs() {
-    final home = _page == _Page.folder && (_path == '/root' || _path.startsWith('/root/'));
+    final home = _page == _Page.folder && !_inTrash && (_path == '/root' || _path.startsWith('/root/'));
     void show(_Page page) {
       _searchController.clear();
       setState(() {

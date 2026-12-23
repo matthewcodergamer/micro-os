@@ -76,7 +76,6 @@ class _CalendarSheetState extends State<_CalendarSheet> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final panelWidth = width < 460 ? width - 32 : 420.0;
-    final seconds = _now.second.toString().padLeft(2, '0');
     return SafeArea(
       child: Center(
         child: SizedBox(
@@ -100,10 +99,10 @@ class _CalendarSheetState extends State<_CalendarSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${meridiem(_now)} · :$seconds · ${longDate(_now)}',
+                  longDate(_now),
                   style: const TextStyle(
                     color: Color(0xE6FFFFFF),
-                    fontSize: 14,
+                    fontSize: 17,
                     fontWeight: FontWeight.w500,
                     shadows: [Shadow(color: Color(0x66000000), blurRadius: 8)],
                   ),

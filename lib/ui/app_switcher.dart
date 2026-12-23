@@ -42,7 +42,7 @@ class _AppSwitcherOverlayState extends State<AppSwitcherOverlay> with SingleTick
     _order = [for (final window in widget.desktop.ordered.reversed) window.id];
     // The last app rests at the right and the one before it is in the
     // middle, one tap away.
-    if (_order.length > 1) _settle(1);
+    if (_order.length > 1) _glide(1, 0);
   }
 
   @override
@@ -51,9 +51,10 @@ class _AppSwitcherOverlayState extends State<AppSwitcherOverlay> with SingleTick
     super.dispose();
   }
 
-  void _settle(double velocity, [int? count]) {
-    final last = (count ?? _order.length) - 1;
-    final target = (_at.value + velocity * 0.32).round().clamp(0, math.max(0, last)).toDouble();
+  void _settle(double velocity) =>
+      _glide((_at.value + velocity * 0.32).round().clamp(0, math.max(0, _order.length - 1)).toDouble(), velocity);
+
+  void _glide(double target, double velocity) {
     _at.animateWith(
       SpringSimulation(const SpringDescription(mass: 1, stiffness: 190, damping: 25), _at.value, target, velocity),
     );
@@ -99,9 +100,11 @@ class _AppSwitcherOverlayState extends State<AppSwitcherOverlay> with SingleTick
                   );
                 }
                 final screen = constraints.biggest;
-                // Shaped like the screen the apps fill.
-                final height = math.min(screen.height * 0.7, screen.height - 150);
-                final width = math.min(screen.width * 0.7, height * screen.width / screen.height);
+                // Shaped like the windows they show.
+                final front = windows.first.rect;
+                final shape = front.isEmpty ? screen.width / screen.height : front.width / front.height;
+                final height = math.min(screen.width * 0.7 / shape, math.min(screen.height * 0.72, screen.height - 140));
+                final width = height * shape;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onDismiss,
@@ -228,7 +231,7 @@ class _SwitcherCard extends StatelessWidget {
                       ? Center(child: MacAppIcon(app: window.app, size: 84))
                       : RawImage(
                           image: image,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.fitWidth,
                           alignment: Alignment.topCenter,
                           filterQuality: FilterQuality.medium,
                         ),

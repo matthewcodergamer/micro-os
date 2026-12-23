@@ -57,6 +57,11 @@ for k in range(250):
     given = make(rng, rng.randrange(2, 60), "ab"[: rng.randrange(1, 3)], rng.choice([900, 5000, 100000, 300000]), ["0.00", "1.10", "5.50", "5.51", "27.50", "199.99", "333.33", "1000"])
     got, want = flags(given), slow(given)
     assert got == want, f"differs on {given}: {got}, not {want}"
+# A small taste first, so a slow answer fails in seconds, not minutes.
+small = make(rng, 6000, ["x"], 86400 * 3, ["1.10", "5.50", "27.51", "0.01"])
+t = time.time()
+flags(small)
+assert time.time() - t < 2, f"6000 payments on 1 card took {time.time() - t:.0f} s; 200000 would take far too long"
 for cards in (["x"], [f"c{i}" for i in range(5000)]):
     big = make(rng, 200000, cards, 86400 * 3, ["1.10", "5.50", "27.51", "0.01"])
     t = time.time()

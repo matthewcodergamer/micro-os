@@ -95,14 +95,21 @@ ThemeData buildMicroTheme() {
     fontFamily: 'Inter',
     splashFactory: NoSplash.splashFactory,
     visualDensity: VisualDensity.compact,
+    // Material spaces its letters out; Apple's text is set tight.
     textTheme: const TextTheme(
-      bodyMedium: TextStyle(color: MicroColors.text, fontSize: 14),
-      bodySmall: TextStyle(color: MicroColors.subtle, fontSize: 12),
+      bodyLarge: TextStyle(letterSpacing: -0.2),
+      bodyMedium: TextStyle(color: MicroColors.text, fontSize: 14, letterSpacing: -0.1),
+      bodySmall: TextStyle(color: MicroColors.subtle, fontSize: 12, letterSpacing: 0),
+      labelLarge: TextStyle(letterSpacing: -0.1),
+      labelMedium: TextStyle(letterSpacing: 0),
+      labelSmall: TextStyle(letterSpacing: 0),
       titleMedium: TextStyle(
         color: MicroColors.text,
         fontSize: 15,
         fontWeight: FontWeight.w600,
+        letterSpacing: -0.2,
       ),
+      titleSmall: TextStyle(letterSpacing: -0.1),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: const Color(0xFB2B2B30),

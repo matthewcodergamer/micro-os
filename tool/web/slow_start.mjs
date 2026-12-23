@@ -5,7 +5,8 @@
 //
 // Files are gzipped and sent at a fixed speed shared by all requests, so the
 // times compare one build with another. It is not an iPhone.
-import { webkit, devices } from "playwright"
+import * as playwright from "playwright"
+const { devices } = playwright
 import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
@@ -50,7 +51,7 @@ function serve({ mbps, cutAfter }) {
   })))
 }
 
-const browser = await webkit.launch()
+const browser = await playwright[process.env.BROWSER ?? "webkit"].launch()
 const report = {}
 const look = (page) => page.evaluate(() => {
   const note = document.getElementById("misty-note")

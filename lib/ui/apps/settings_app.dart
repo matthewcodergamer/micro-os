@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoSwitch;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -221,7 +221,6 @@ class _SettingsAppState extends State<SettingsApp> {
                           if (chrome != null)
                             PhoneBar(
                               chrome: chrome,
-                              title: _pageTitle(_page),
                               leading: BarPill(
                                 children: [
                                   BarButton(
@@ -3080,13 +3079,10 @@ class _SwitchRow extends StatelessWidget {
       leadingIcon: icon,
       leadingColor: iconColor,
       onTap: () => onChanged(!value),
-      trailing: Transform.scale(
-        scale: 0.92,
-        child: Switch(
-          value: value,
-          onChanged: onChanged,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
+      trailing: CupertinoSwitch(
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: Sequoia.green,
       ),
     );
   }
@@ -4219,39 +4215,23 @@ class _SidebarItem extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 34,
+            duration: const Duration(milliseconds: 120),
+            height: 32,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: selected
-                  ? accent.withValues(alpha: 0.22)
-                  : Colors.transparent,
+              color: selected ? const Color(0xFF0A5BCB) : const Color(0x000A5BCB),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: selected
-                    ? accent.withValues(alpha: 0.28)
-                    : Colors.transparent,
-                width: 0.7,
-              ),
             ),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  size: 15,
-                  color: selected ? accent : Sequoia.labelTertiary,
-                ),
+                _IconBadge(icon: icon, color: accent, size: 21, radius: 5.5),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: selected ? Sequoia.label : Sequoia.labelSecondary,
-                      fontSize: 12.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    ),
+                    style: const TextStyle(color: Sequoia.label, fontSize: 13),
                   ),
                 ),
               ],

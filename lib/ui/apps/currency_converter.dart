@@ -142,6 +142,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
               textAlign: TextAlign.right,
               style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w400),
               decoration: const InputDecoration(
+                filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
