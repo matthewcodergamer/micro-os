@@ -26,7 +26,7 @@ mkdir -p /tmp/opencode
 curl -fsSL "$(jq -r .dist.tarball /tmp/opencode.json)" -o /tmp/opencode.tgz
 echo "$(jq -r .dist.shasum /tmp/opencode.json)  /tmp/opencode.tgz" | sha1sum -c -
 tar -xzf /tmp/opencode.tgz -C /tmp/opencode
-install -m 755 "$(find /tmp/opencode -type f -name 'opencode*' -size +20M | head -1)" /rootfs/usr/bin/opencode
+install -m 755 "$(find /tmp/opencode -type f -name 'opencode*' -size +20000k | head -1)" /rootfs/usr/bin/opencode
 
 # The kernel modules this machine uses, from the same ISO as its kernel.
 unsquashfs -q -n -d /tmp/modloop /boot-files/modloop-virt
