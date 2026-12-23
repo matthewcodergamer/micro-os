@@ -47,8 +47,8 @@ cp -r /src/rootfs/. /rootfs/
 chmod 755 /rootfs/usr/local/bin/* /rootfs/usr/local/sbin/*
 cp /rootfs/root/.profile /rootfs/root/.bashrc
 : > /rootfs/etc/motd
-mkdir -p /rootfs/tmp/opencode
-HOME=/tmp chroot /rootfs /usr/bin/opencode --version > /out/opencode-version.txt
+# (OpenCode itself needs /proc, so the saved machine is what tests it.)
+jq -r .version /tmp/opencode.json > /out/opencode-version.txt
 chroot /rootfs /usr/bin/python3 -c 'print("python works")'
 chroot /rootfs /usr/bin/node -p '"node works"'
 chroot /rootfs /usr/bin/git --version
