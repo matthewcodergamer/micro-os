@@ -1,0 +1,5 @@
+# Misty OS in the browser: two Terminals and Misty's own line to the guest.
+::sysinit:/usr/local/sbin/misty-boot
+ttyS0::respawn:/usr/local/bin/misty-tty
+ttyS1::respawn:/usr/local/bin/misty-tty
+ttyS2::respawn:/usr/local/sbin/misty-control

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Misty's own line: runs what the page sends (network, clock, window sizes).
+export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+stty -echo
+echo CONTROL_UP
+exec sh

@@ -1,0 +1,7 @@
+#!/bin/sh
+# A login shell on a serial port, started again whenever it ends.
+export HOME=/root USER=root LOGNAME=root SHELL=/bin/bash
+cd /root/Misty 2>/dev/null || cd /root
+stty sane 2>/dev/null
+printf '\033[2J\033[H'
+exec bash -l

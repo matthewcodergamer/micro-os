@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts OpenCode or Claude Code in ~/Misty/Projects, so what it builds shows
+# up in Finder. Claude Code is installed on first use. Both are Bun programs:
+# Bun's top JIT tiers emit x86 code the emulator must translate again, and
+# one real answer took 4m37s without them, 6m04s with.
+export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 USE_BUILTIN_RIPGREP=0
+if ! command -v "$1" >/dev/null; then
+  echo "Installing $1..."
+  [ "$1" = claude ] && curl -fsSL https://claude.ai/install.sh | bash
+fi
+mkdir -p ~/Misty/Projects; cd ~/Misty/Projects
+clear
+if [ "$1" = opencode ]; then exec opencode --standalone; fi
+exec "$1"

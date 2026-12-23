@@ -1,0 +1,23 @@
+#!/bin/sh
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+grep -q ' /proc ' /proc/mounts 2>/dev/null || mount -t proc proc /proc
+grep -q ' /sys ' /proc/mounts || mount -t sysfs sys /sys
+grep -q ' /dev ' /proc/mounts || mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts 2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mount -t tmpfs -o mode=755 tmpfs /run
+hostname misty
+modprobe -a 9p 9pnet_virtio virtio_net af_packet 2>/dev/null
+ip link set lo up
+ip link set eth0 up 2>/dev/null
+# The folder shared with Finder.
+mkdir -p /root/Misty
+mount -t 9p -o trans=virtio,version=9p2000.L,cache=none,msize=131072 host9p /root/Misty
+for d in Desktop Documents Downloads Pictures Music Notes; do ln -sfn "Misty/$d" "/root/$d"; done
+# Rarely used memory is compressed instead of running out.
+if modprobe zram 2>/dev/null && [ -b /dev/zram0 ]; then
+  echo $(($(awk '/MemTotal/ {print $2}' /proc/meminfo) * 512)) > /sys/block/zram0/disksize 2>/dev/null &&
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon /dev/zram0
+fi
