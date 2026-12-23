@@ -830,7 +830,15 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               scrollController: tab.scrollController,
                               viewKey: tab.viewKey,
                               onScrollStart: () => _selectionMenuTimer?.cancel(),
-                              child: TerminalView(
+                              // xterm pads itself by the system insets; the
+                              // window already sits below the status bar.
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeTop: true,
+                                removeBottom: true,
+                                removeLeft: true,
+                                removeRight: true,
+                                child: TerminalView(
                               tab.terminal,
                               key: tab.viewKey,
                               controller: tab.controller,
@@ -854,6 +862,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               // Only the first tab autofocuses. Every hidden
                               // tab must not compete for the phone keyboard.
                               autofocus: i == 0,
+                            ),
                             ),
                             ),
                           );

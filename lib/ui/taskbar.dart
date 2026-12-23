@@ -153,7 +153,7 @@ class _TaskbarState extends State<Taskbar> {
           builder: (context, candidates, rejected) => Row(
             children: [
               // Balances the tray so the apps sit in the middle of the screen.
-              if (roomy) const SizedBox(width: 172) else const SizedBox(width: 4),
+              if (roomy) const SizedBox(width: 214) else const SizedBox(width: 4),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -191,7 +191,7 @@ class _TaskbarState extends State<Taskbar> {
                 ),
               ),
               SizedBox(
-                width: roomy ? 172 : null,
+                width: roomy ? 214 : null,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.end,

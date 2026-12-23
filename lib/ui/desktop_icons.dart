@@ -214,6 +214,11 @@ class _DesktopIconsState extends State<DesktopIcons> {
       if (cell == null || cell.column >= _columns || cell.row >= _rows || !taken.add(cell)) continue;
       placed[item.id] = cell;
     }
+    // The Trash waits in the bottom corner, as on a Mac.
+    if (!placed.containsKey(_trash.id)) {
+      final corner = (column: 0, row: _rows - 1);
+      if (taken.add(corner)) placed[_trash.id] = corner;
+    }
     var next = 0;
     for (final item in items) {
       if (placed.containsKey(item.id)) continue;

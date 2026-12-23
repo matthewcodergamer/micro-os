@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show debugDisableShadows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/app_scope.dart';
@@ -108,10 +109,16 @@ void main() {
 
   void scene(String name, Future<void> Function(WidgetTester tester) body) {
     testWidgets(name, (tester) async {
-      await recordingErrors(name, () async {
-        await body(tester);
-        await capture(tester, name);
-      });
+      // Tests draw shadows as solid black by default.
+      debugDisableShadows = false;
+      try {
+        await recordingErrors(name, () async {
+          await body(tester);
+          await capture(tester, name);
+        });
+      } finally {
+        debugDisableShadows = true;
+      }
       await finish(tester);
     });
   }

@@ -1367,6 +1367,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   Widget _sidebarButton() => _ToolButton(
         icon: Icons.view_sidebar_outlined,
+        // Material draws the bar on the right; Finder's is on the left.
+        flip: true,
         tooltip: 'Show Sidebar',
         iconSize: 19,
         onTap: () => setState(() => _sidebarOpen = true),
@@ -1884,6 +1886,7 @@ class _ToolButton extends StatelessWidget {
     required this.onTap,
     this.color = const Color(0xFFDCDCE0),
     this.iconSize = 19,
+    this.flip = false,
   });
 
   final IconData icon;
@@ -1891,6 +1894,7 @@ class _ToolButton extends StatelessWidget {
   final VoidCallback? onTap;
   final Color color;
   final double iconSize;
+  final bool flip;
 
   @override
   Widget build(BuildContext context) {
@@ -1902,7 +1906,10 @@ class _ToolButton extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: Icon(icon, size: iconSize, color: onTap == null ? color.withValues(alpha: 0.3) : color),
+          child: Transform.flip(
+            flipX: flip,
+            child: Icon(icon, size: iconSize, color: onTap == null ? color.withValues(alpha: 0.3) : color),
+          ),
         ),
       ),
     );

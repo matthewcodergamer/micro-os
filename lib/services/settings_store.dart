@@ -134,6 +134,10 @@ class SettingsStore extends ChangeNotifier {
         terminalProfile = kDefaultTerminalProfile;
         await prefs.setString(_kTerminalProfile, terminalProfile);
       }
+      if (openCodeTheme == 'light') {
+        openCodeTheme = kDefaultOpenCodeTheme;
+        await prefs.setString(_kOpenCodeTheme, openCodeTheme);
+      }
       await prefs.setInt(_kTerminalLook, 2);
     }
     userName = prefs.getString(_kUserName) ?? 'Misty OS User';
