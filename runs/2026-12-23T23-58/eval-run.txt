@@ -1,0 +1,63 @@
+Misty Eval Lab · 33 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T22-49-04-172.json
+[1/66] algo-merge-intervals       smart … PASS    10.6s    10k tok  4 tools
+[2/66] algo-merge-intervals       plain … PASS     8.9s   5.2k tok  3 tools
+[3/66] bug-in-another-file        smart … PASS    19.2s   7.7k tok  7 tools
+[4/66] bug-in-another-file        plain … PASS    10.1s   6.0k tok  4 tools
+[5/66] debug-async-save           smart … PASS      47s    14k tok  11 tools
+[6/66] debug-async-save           plain … PASS     7.9s   4.9k tok  4 tools
+[7/66] debug-cache-stampede       smart … PASS    17.9s    15k tok  5 tools
+[8/66] debug-cache-stampede       plain … PASS    12.6s   6.3k tok  5 tools
+[9/66] debug-from-stacktrace      smart … PASS    15.3s    18k tok  5 tools
+[10/66] debug-from-stacktrace      plain … FAIL     9.2s   5.7k tok  4 tools
+[11/66] debug-pagination           smart … PASS    18.3s    13k tok  6 tools
+[12/66] debug-pagination           plain … PASS     7.7s   5.1k tok  4 tools
+[13/66] debug-shared-tags          smart … PASS    19.5s    13k tok  7 tools
+[14/66] debug-shared-tags          plain … PASS    11.1s   5.6k tok  4 tools
+[15/66] feature-cli-json           smart … PASS     8.4s   5.7k tok  3 tools
+[16/66] feature-cli-json           plain … PASS     5.7s   5.3k tok  3 tools
+[17/66] feature-undo-stack         smart … PASS    37.7s    17k tok  8 tools
+[18/66] feature-undo-stack         plain … PASS    37.4s   9.8k tok  9 tools
+[19/66] hard-cron                  smart … PASS      63s    24k tok  7 tools
+[20/66] hard-cron                  plain … PASS   135.7s    53k tok  20 tools
+[21/66] hard-glob                  smart … PASS   688.3s    53k tok  11 tools
+[22/66] hard-glob                  plain … FAIL   741.4s   6.4k tok  3 tools  error: {"type":"output-limit","message":"Response still truncated after two output token limit continuations"}
+[23/66] hard-jobs                  smart … PASS    84.4s    38k tok  7 tools
+[24/66] hard-jobs                  plain … PASS   103.9s   9.8k tok  5 tools
+[25/66] hard-json-patch            smart … PASS    57.7s    18k tok  7 tools
+[26/66] hard-json-patch            plain … PASS    46.6s    22k tok  6 tools
+[27/66] hard-merge                 smart … PASS     240s    22k tok  7 tools
+[28/66] hard-merge                 plain … PASS   104.9s    33k tok  8 tools
+[29/66] hard-risk                  smart … PASS   103.7s    25k tok  5 tools
+[30/66] hard-risk                  plain … PASS    87.8s    22k tok  7 tools
+[31/66] hard-semver                smart … PASS   283.7s    30k tok  13 tools
+[32/66] hard-semver                plain … PASS    98.7s    39k tok  15 tools
+[33/66] hard-sheet                 smart … FAIL   452.8s    60k tok  10 tools
+[34/66] hard-sheet                 plain … not run: the provider's usage limit is reached
+
+Run 2026-12-23T22-49-04-172 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7 · UNFINISHED (resume: misty-eval run --resume)
+
+mode       passed   rate     time   tokens     cost  tools
+smart       16/17    94%    2168s     382k   $0.000    123
+plain       14/16    88%    1430s     239k   $0.000    104
+
+Smart Mode vs plain: +7 points, 160% of the tokens
+The provider's usage limit was reached: the rest is not counted.
+
+task                        category      smart   plain   
+algo-merge-intervals        algorithms    pass    pass    
+bug-in-another-file         debugging     pass    pass    
+debug-async-save            debugging     pass    pass    
+debug-cache-stampede        debugging     pass    pass    
+debug-from-stacktrace       debugging     pass    FAIL    
+debug-pagination            debugging     pass    pass    
+debug-shared-tags           debugging     pass    pass    
+feature-cli-json            feature       pass    pass    
+feature-undo-stack          feature       pass    pass    
+hard-cron                   hard          pass    pass    
+hard-glob                   hard          pass    FAIL    
+hard-jobs                   hard          pass    pass    
+hard-json-patch             hard          pass    pass    
+hard-merge                  hard          pass    pass    
+hard-risk                   hard          pass    pass    
+hard-semver                 hard          pass    pass    
+hard-sheet                  hard          FAIL    -       
