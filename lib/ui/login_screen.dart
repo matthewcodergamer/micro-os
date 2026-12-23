@@ -7,22 +7,42 @@ import 'package:flutter/services.dart';
 
 import '../core/format.dart';
 import '../services/settings_store.dart';
+import '../services/system_controls.dart';
 import 'glass.dart';
+import 'lock_clock.dart';
+
+/// One of the two round buttons at the bottom of a phone's lock screen.
+class LockShortcut {
+  const LockShortcut({required this.icon, required this.label, required this.onTap, this.unlocks = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  /// Opens something inside Misty, so the password comes first.
+  final bool unlocks;
+}
 
 /// Full-screen lock / login surface shown when DesktopState.locked is true.
 ///
-/// Behaviour follows macOS: the account is shown first, then a tap or an upward
-/// swipe slides the profile up and fades the password field into view. A wrong
-/// password shakes the panel instead of silently doing nothing.
+/// The Desktop experience follows macOS: the account and the password field.
+/// The Mobile one ([mobile]) follows the iPhone: a tall glass clock, two round
+/// buttons and a swipe up. A wrong password shakes the field.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.settings,
     required this.onUnlock,
+    this.mobile = false,
+    this.shortcuts,
   });
 
   final SettingsStore settings;
   final VoidCallback onUnlock;
+  final bool mobile;
+
+  /// Left and right button; the flashlight and the camera when not given.
+  final List<LockShortcut>? shortcuts;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -48,6 +68,25 @@ class _LoginScreenState extends State<LoginScreen>
   late final Animation<Offset> _slide;
 
   bool get _needsPassword => widget.settings.hasPassword;
+
+  final SystemControls _controls = SystemControls();
+  bool _torch = false;
+
+  /// What to do once the password was right.
+  VoidCallback? _afterUnlock;
+
+  Future<void> _toggleTorch() async {
+    final on = !_torch;
+    HapticFeedback.mediumImpact();
+    if (await _controls.setTorch(on) && mounted) setState(() => _torch = on);
+  }
+
+  void _unlock() {
+    if (_torch) unawaited(_controls.setTorch(false));
+    widget.onUnlock();
+    _afterUnlock?.call();
+    _afterUnlock = null;
+  }
 
   @override
   void initState() {
@@ -82,6 +121,7 @@ class _LoginScreenState extends State<LoginScreen>
     _entrance.dispose();
     _shake.dispose();
     _swipe.dispose();
+    _controls.dispose();
     _passwordFocus.dispose();
     _password.dispose();
     super.dispose();
@@ -108,12 +148,12 @@ class _LoginScreenState extends State<LoginScreen>
     final stored = widget.settings.loginPassword;
     if (stored == null || stored.isEmpty) {
       HapticFeedback.selectionClick();
-      widget.onUnlock();
+      _unlock();
       return;
     }
     if (_password.text == stored) {
       HapticFeedback.selectionClick();
-      widget.onUnlock();
+      _unlock();
       return;
     }
     setState(() => _error = 'Incorrect password. Try again.');
@@ -384,6 +424,114 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  /// The macOS "wrong password" shake: the field swings left and right, dying
+  /// out.
+  Widget _shaking(Widget child) => AnimatedBuilder(
+    animation: _shake,
+    builder: (context, child) {
+      final t = _shake.value;
+      return Transform.translate(offset: Offset(math.sin(t * math.pi * 8) * (1 - t) * 14, 0), child: child);
+    },
+    child: child,
+  );
+
+  Widget _roundButton(LockShortcut shortcut, {bool lit = false}) {
+    return Tooltip(
+      message: shortcut.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!shortcut.unlocks) return shortcut.onTap();
+          _afterUnlock = shortcut.onTap;
+          _swipeUp();
+        },
+        child: SizedBox.square(
+          dimension: 52,
+          child: ClipOval(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Glass(
+                  borderRadius: BorderRadius.circular(26),
+                  tint: lit ? const Color(0xF2FFFFFF) : const Color(0x8C000000),
+                ),
+                Icon(shortcut.icon, size: 24, color: lit ? Colors.black : Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The bottom of an iPhone's lock screen: a round button in each corner and
+  /// the bar that is swiped up.
+  Widget _mobileFooter(bool short) {
+    final buttons = widget.shortcuts ??
+        [
+          LockShortcut(
+            icon: _torch ? Icons.flashlight_on_rounded : Icons.flashlight_off_rounded,
+            label: 'Flashlight',
+            onTap: () => unawaited(_toggleTorch()),
+          ),
+          LockShortcut(icon: Icons.photo_camera_rounded, label: 'Camera', onTap: () => unawaited(_controls.openCamera())),
+        ];
+    return Column(
+      children: [
+        if (_needsPassword) ...[
+          _shaking(_passwordPanel()),
+          SizedBox(height: short ? 8 : 26),
+        ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const SizedBox(width: 14),
+            _roundButton(buttons.first, lit: widget.shortcuts == null && _torch),
+            Expanded(
+              child: _needsPassword
+                  ? const SizedBox.shrink()
+                  : GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _tryUnlock,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Swipe up to unlock',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                shadows: const [Shadow(color: Color(0x80000000), blurRadius: 8)],
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            _errorText(),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+            _roundButton(buttons.last),
+            const SizedBox(width: 14),
+          ],
+        ),
+        SizedBox(height: short ? 8 : 18),
+        Container(
+          width: 139,
+          height: 5,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
   Widget _continuePanel() {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -433,11 +581,11 @@ class _LoginScreenState extends State<LoginScreen>
     final screen = MediaQuery.sizeOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final short = screen.height < 560;
-    // The big lock-screen clock, iPhone style: as large as the screen allows.
-    final clockSize = math.min(
-      short ? 78.0 : 116.0,
-      math.min(screen.width * 0.28, screen.height * 0.15),
-    );
+    // As tall as the screen allows. While the keyboard is open the password
+    // field needs the room, and the Desktop experience keeps it calmer.
+    final clockHeight = widget.mobile && !short && keyboard == 0
+        ? screen.height * (_needsPassword ? 0.27 : 0.34)
+        : math.min(screen.height * 0.22, short ? 92.0 : 168.0);
     final avatarSize = short ? 52.0 : 64.0;
 
     return Material(
@@ -523,9 +671,17 @@ class _LoginScreenState extends State<LoginScreen>
                                         decoration: TextDecoration.none,
                                       ),
                                     ),
-                                    _GlassClock(text: lockTime(now), size: clockSize),
+                                    SizedBox(height: short ? 6 : 14),
+                                    LockClock(
+                                      text: lockTime(now),
+                                      height: clockHeight,
+                                      maxWidth: math.min(screen.width * 0.88, 460),
+                                    ),
                                   ],
                                 ),
+                                if (widget.mobile)
+                                  _mobileFooter(short)
+                                else
                                 Column(
                                   children: [
                                     _avatar(avatarSize),
@@ -541,17 +697,7 @@ class _LoginScreenState extends State<LoginScreen>
                                       ),
                                     ),
                                     const SizedBox(height: 12),
-                                    // The macOS "wrong password" shake: the
-                                    // field swings left and right, dying out.
-                                    AnimatedBuilder(
-                                      animation: _shake,
-                                      builder: (context, child) {
-                                        final t = _shake.value;
-                                        final offset = math.sin(t * math.pi * 8) * (1 - t) * 14;
-                                        return Transform.translate(offset: Offset(offset, 0), child: child);
-                                      },
-                                      child: _needsPassword ? _passwordPanel() : _continuePanel(),
-                                    ),
+                                    _shaking(_needsPassword ? _passwordPanel() : _continuePanel()),
                                     if (!_needsPassword) ...[
                                       SizedBox(height: short ? 10 : 18),
                                       Text(
@@ -582,51 +728,6 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The lock-screen clock: big numerals with a frosted, glassy fill.
-class _GlassClock extends StatelessWidget {
-  const _GlassClock({required this.text, required this.size});
-
-  final String text;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: size,
-      fontWeight: FontWeight.w600,
-      height: 1.05,
-      letterSpacing: -size * 0.035,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      decoration: TextDecoration.none,
-    );
-    return Stack(
-      children: [
-        Text(
-          text,
-          style: style.copyWith(
-            color: Colors.black.withValues(alpha: 0.08),
-            shadows: [
-              Shadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: size * 0.28, offset: Offset(0, size * 0.05)),
-            ],
-          ),
-        ),
-        Text(
-          text,
-          style: style.copyWith(
-            foreground: Paint()
-              ..shader = const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFAFFFFFF), Color(0xC7E6F0FF), Color(0xE6FFFFFF)],
-                stops: [0.0, 0.58, 1.0],
-              ).createShader(Rect.fromLTWH(0, 0, size * 3, size * 1.1)),
-          ),
-        ),
-      ],
     );
   }
 }

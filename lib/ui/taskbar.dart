@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,7 +8,7 @@ import '../app_scope.dart';
 import '../core/format.dart';
 import '../core/linux_apps.dart';
 import '../models/window_state.dart';
-import '../services/linux_runtime.dart';
+import '../services/recent_files.dart';
 import '../state/desktop_state.dart';
 import 'app_actions.dart';
 import 'calendar_sheet.dart';
@@ -383,31 +382,12 @@ class StartMenu extends StatefulWidget {
 class _StartMenuState extends State<StartMenu> {
   final TextEditingController _search = TextEditingController();
   bool _all = false;
-  List<({String name, String folder, DateTime modified})>? _recent;
+  List<RecentFile>? _recent;
 
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  /// The files changed last in the usual folders.
-  List<({String name, String folder, DateTime modified})> _findRecent(LinuxRuntime runtime) {
-    final files = <({String name, String folder, DateTime modified})>[];
-    for (final folder in const <String>['/root', '/root/Desktop', '/root/Documents', '/root/Downloads', '/root/Notes', '/root/Pictures']) {
-      try {
-        final host = runtime.hostPathForGuest(folder);
-        if (host == null || !Directory(host).existsSync()) continue;
-        for (final entity in Directory(host).listSync(followLinks: false).take(400)) {
-          if (entity is! File) continue;
-          final name = entity.path.substring(entity.path.lastIndexOf('/') + 1);
-          if (name.startsWith('.')) continue;
-          files.add((name: name, folder: folder, modified: entity.statSync().modified));
-        }
-      } catch (_) {}
-    }
-    files.sort((a, b) => b.modified.compareTo(a.modified));
-    return files.take(6).toList();
   }
 
   static String _ago(DateTime time) {
@@ -426,7 +406,7 @@ class _StartMenuState extends State<StartMenu> {
     final width = math.min(580.0, screen.width - 24);
     final height = math.min(600.0, screen.height - widget.bottom - widget.top - 20);
     final query = _search.text.trim().toLowerCase();
-    final recent = _recent ??= _findRecent(scope.runtime);
+    final recent = _recent ??= findRecentFiles(scope.runtime);
     final columns = width >= 520 ? 6 : 4;
 
     final linux = <LinuxApp>[

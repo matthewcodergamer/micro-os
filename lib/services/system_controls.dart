@@ -100,6 +100,21 @@ class SystemControls extends ChangeNotifier {
     return ok;
   }
 
+  /// Switches the phone's flashlight; false when it has none.
+  Future<bool> setTorch(bool on) => _try('torch', <String, Object>{'on': on});
+
+  /// Opens the phone's own camera app.
+  Future<bool> openCamera() => _try('openCamera');
+
+  Future<bool> _try(String method, [Map<String, Object>? arguments]) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>(method, arguments) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> setVolume(double value) async {
     volume = value.clamp(0.0, 1.0);
     notifyListeners();

@@ -377,19 +377,28 @@ void main() {
     await pointAt(tester, const Offset(900, 560));
   });
 
-  scene('31-phone-finder-sidebar', (tester) async {
+  scene('31-phone-finder-browse', (tester) async {
     await boot(tester, phone);
     await open(tester, AppId.files, phone);
-    await tester.tap(find.byTooltip('Show Sidebar'));
+    await tester.tap(find.text('Browse'));
     await settle(tester, frames: 6);
   });
 
   scene('32-phone-finder-menu', (tester) async {
     await boot(tester, phone);
     await open(tester, AppId.files, phone);
-    await tester.tap(find.byTooltip('as List'));
+    await tester.tap(find.byTooltip('More'));
+    await settle(tester, frames: 4);
+    await tester.tap(find.text('as List'));
     await settle(tester, frames: 4);
     await tester.longPress(find.text('notes.txt'));
+    await settle(tester, frames: 6);
+  });
+
+  scene('38-phone-finder-recents', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.files, phone);
+    await tester.tap(find.text('Recents'));
     await settle(tester, frames: 6);
   });
 

@@ -843,6 +843,25 @@ class _DesktopScreenState extends State<DesktopScreen>
                               key: const ValueKey('login'),
                               settings: settings,
                               onUnlock: desktop.unlock,
+                              mobile: desktop.mobileMode,
+                              // A browser cannot reach the flash, and the
+                              // camera is one swipe away on the phone itself.
+                              shortcuts: kIsWeb
+                                  ? [
+                                      LockShortcut(
+                                        icon: Icons.terminal_rounded,
+                                        label: 'Terminal',
+                                        unlocks: true,
+                                        onTap: () => _openApp(AppId.terminal),
+                                      ),
+                                      LockShortcut(
+                                        icon: Icons.edit_note_rounded,
+                                        label: 'Notes',
+                                        unlocks: true,
+                                        onTap: () => _openApp(AppId.notes),
+                                      ),
+                                    ]
+                                  : null,
                             )
                           : const SizedBox.expand(key: ValueKey('desktop-ready')),
                 ),

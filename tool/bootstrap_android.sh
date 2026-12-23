@@ -259,6 +259,25 @@ class MainActivity : FlutterActivity() {
                             window.attributes = params
                             result.success(true)
                         }
+                        // The lock screen's two buttons. Neither needs a
+                        // permission: the flash is switched through the camera
+                        // service, and the camera is Android's own app.
+                        "torch" -> {
+                            val cameras = getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+                            val lamp = cameras.cameraIdList.firstOrNull { id ->
+                                cameras.getCameraCharacteristics(id)
+                                    .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                            }
+                            if (lamp != null) cameras.setTorchMode(lamp, call.argument<Boolean>("on") == true)
+                            result.success(lamp != null)
+                        }
+                        "openCamera" -> {
+                            startActivity(
+                                Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                            result.success(true)
+                        }
                         "openPanel" -> {
                             val action = when (call.argument<String>("panel")) {
                                 "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS

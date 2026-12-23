@@ -16,6 +16,7 @@ import '../../services/file_ops.dart';
 import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
+import '../../services/recent_files.dart';
 import '../drag_payload.dart';
 import '../glass.dart';
 import '../mac_icons.dart';
@@ -47,8 +48,9 @@ class _Place {
 ///
 /// macOS Finder: a translucent sidebar that runs up under the traffic lights,
 /// a single toolbar, an icon or list view, and a path bar. In a narrow window
-/// or on a phone in portrait it is the same Finder with the sidebar folded
-/// away behind a button.
+/// it is the same Finder with the sidebar folded away behind a button. On a
+/// phone it follows the iPhone's Files app: a large title, a search field, a
+/// three-column grid, and Recents, Home and Browse at the bottom.
 class FilesApp extends StatefulWidget {
   const FilesApp({
     super.key,
@@ -91,6 +93,9 @@ class _FilesAppState extends State<FilesApp> {
   final FocusNode _focus = FocusNode(debugLabel: 'Finder');
   String? _lastTapped;
   DateTime _lastTap = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// What the phone's Finder shows; everywhere else it is always the folder.
+  _Page _page = _Page.folder;
   final List<String> _back = <String>[];
   final List<String> _forward = <String>[];
 
@@ -109,7 +114,7 @@ class _FilesAppState extends State<FilesApp> {
     _Place('Trash', FileOps.trashFiles, Icons.delete_outline_rounded, 'trash'),
   ];
 
-  bool get _inTrash => _path == FileOps.trashFiles;
+  bool get _inTrash => _page == _Page.folder && _path == FileOps.trashFiles;
 
   @override
   void initState() {
@@ -194,8 +199,8 @@ class _FilesAppState extends State<FilesApp> {
   // ------------------------------------------------------------ navigation
 
   void _navigate(String path) {
-    if (path == _path) return;
-    _back.add(_path);
+    if (path == _path && _page == _Page.folder) return;
+    if (path != _path && _page == _Page.folder) _back.add(_path);
     _forward.clear();
     _show(path);
   }
@@ -216,6 +221,7 @@ class _FilesAppState extends State<FilesApp> {
     _searchController.clear();
     setState(() {
       _path = path;
+      _page = _Page.folder;
       _search = '';
       _selected.clear();
       _selecting = false;
@@ -292,6 +298,26 @@ class _FilesAppState extends State<FilesApp> {
           _error = 'Linux is still being set up. Your files appear here as soon as it is ready.';
         });
       }
+      return;
+    }
+
+    if (_page == _Page.recents) {
+      final recent = findRecentFiles(widget.runtime, limit: 60);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _entries = <_FileEntry>[
+          for (final file in recent)
+            _FileEntry(
+              name: file.name,
+              isDirectory: false,
+              isLink: false,
+              size: file.size,
+              modified: file.modified,
+              folder: file.folder,
+            ),
+        ];
+        _loading = false;
+      });
       return;
     }
 
@@ -470,8 +496,10 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         lower.endsWith('.bmp');
   }
 
-  String _entryPath(_FileEntry entry) =>
-      _path == '/' ? '/${entry.name}' : '$_path/${entry.name}';
+  String _entryPath(_FileEntry entry) {
+    final folder = entry.folder ?? _path;
+    return folder == '/' ? '/${entry.name}' : '$folder/${entry.name}';
+  }
 
   String? _hostPath(_FileEntry entry) {
     try {
@@ -738,7 +766,8 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           _notify('Enter a valid name.');
           return;
         }
-        final destination = _path == '/' ? '/${name.trim()}' : '$_path/${name.trim()}';
+        final folder = entry.folder ?? _path;
+        final destination = folder == '/' ? '/${name.trim()}' : '$folder/${name.trim()}';
         try {
           await _runGuest(
             r'if [ -e "$2" ] || [ -L "$2" ]; then echo "A file with that name already exists." >&2; exit 1; fi; mv -- "$1" "$2"',
@@ -826,7 +855,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       ('Kind', _kindLabel(entry)),
       if (!entry.isDirectory) ('Size', _formatSize(entry.size)),
       ('Modified', _dateLabel(entry.modified)),
-      ('Where', _inTrash ? 'Trash' : _path),
+      ('Where', _inTrash ? 'Trash' : entry.folder ?? _path),
       if (info?.path != null) ('Original', info!.path!),
       if (info?.deleted != null) ('Deleted', _dateLabel(info!.deleted)),
     ];
@@ -920,7 +949,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     final group = _selected.contains(entry.name) && _selected.length > 1;
     final names = group ? _selected.toList() : <String>[entry.name];
     final drag = FileDrag(
-      <String>[for (final name in names) _path == '/' ? '/$name' : '$_path/$name'],
+      group
+          ? <String>[for (final name in names) _path == '/' ? '/$name' : '$_path/$name']
+          : <String>[_entryPath(entry)],
       label: group ? '${names.length} items' : entry.name,
       isDirectory: entry.isDirectory,
     );
@@ -1003,6 +1034,11 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         if (widget.onOpenTerminal != null) const MacMenuItem('Open Terminal Here', 'terminal'),
       ],
       MacMenuItem(_selecting ? 'Done Selecting' : 'Select Items', 'select'),
+      if (_touch) ...[
+        const MacMenuItem.divider(),
+        MacMenuItem('as Icons', 'icons', checked: !_listView),
+        MacMenuItem('as List', 'list', checked: _listView),
+      ],
       const MacMenuItem.divider(),
       for (final sort in _Sort.values) MacMenuItem('Sort by ${sort.label}', sort, checked: _sortBy == sort),
       const MacMenuItem.divider(),
@@ -1030,6 +1066,10 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           _selecting = !_selecting;
           _selected.clear();
         });
+      case 'icons':
+        setState(() => _listView = false);
+      case 'list':
+        setState(() => _listView = true);
       case 'hidden':
         setState(() => _showHidden = !_showHidden);
     }
@@ -1046,15 +1086,23 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       focusNode: _focus,
       onKeyEvent: _onKey,
       child: LayoutBuilder(
-        builder: (context, constraints) => ColoredBox(
-          color: _content,
-          child: constraints.maxWidth >= 600
-              ? _wideLayout(chrome)
-              : _narrowLayout(chrome, constraints.maxWidth, short: constraints.maxHeight < 330),
-        ),
+        builder: (context, constraints) {
+          _touch = (chrome?.mobile ?? false) && constraints.maxWidth < 600 && constraints.maxHeight >= 420;
+          return ColoredBox(
+            color: _touch ? Colors.black : _content,
+            child: constraints.maxWidth >= 600
+                ? _wideLayout(chrome)
+                : _touch
+                ? _touchLayout(chrome!, constraints.maxWidth)
+                : _narrowLayout(chrome, constraints.maxWidth, short: constraints.maxHeight < 330),
+          );
+        },
       ),
     );
   }
+
+  /// The phone's Finder is on screen (see [_touchLayout]).
+  bool _touch = false;
 
   Widget _handled(WindowChrome? chrome, Widget child) => chrome == null ? child : chrome.handle(child);
 
@@ -1476,7 +1524,10 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   // --------------------------------------------------------------- content
 
-  Widget _contentArea({required bool wide, required double width}) {
+  Widget _contentArea({required bool wide, required double width}) =>
+      _folderSurface(_files(wide: wide, width: width));
+
+  Widget _folderSurface(Widget child) {
     // Clicking the empty space clears the selection; a right-click (or a
     // held finger) there is the folder's own menu. Dropping files there moves
     // them into this folder.
@@ -1499,13 +1550,22 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           decoration: BoxDecoration(
             border: candidates.isEmpty ? null : Border.all(color: _accent, width: 2),
           ),
-          child: _files(wide: wide, width: width),
+          child: child,
         ),
       ),
     );
   }
 
   Widget _files({required bool wide, required double width}) {
+    final instead = _insteadOfFiles(wide: wide);
+    if (instead != null) return instead;
+    final entries = _visibleEntries;
+    if (_listView) return wide ? _columnsList(entries) : _phoneList(entries);
+    return _grid(entries, wide: wide, width: width);
+  }
+
+  /// What fills the window when there is nothing to list, or null.
+  Widget? _insteadOfFiles({required bool wide}) {
     if (_loading) {
       return const Center(child: CupertinoActivityIndicator(color: Colors.white70, radius: 12));
     }
@@ -1531,6 +1591,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           message: 'Nothing here matches “${_search.trim()}”.',
         );
       }
+      if (_page == _Page.recents) {
+        return const _Placeholder(
+          icon: Icon(Icons.schedule_rounded, color: _secondary, size: 54),
+          title: 'No Recents',
+          message: 'Files you make or change appear here.',
+        );
+      }
       if (_inTrash) {
         return _Placeholder(
           icon: Image.asset('assets/icons/apps/trash.png', width: 96, height: 96),
@@ -1544,8 +1611,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         message: wide ? 'Drop files here to move them in.' : null,
       );
     }
-    if (_listView) return wide ? _columnsList(entries) : _phoneList(entries);
-    return _grid(entries, wide: wide, width: width);
+    return null;
   }
 
   Widget _grid(List<_FileEntry> entries, {required bool wide, required double width}) {
@@ -1683,72 +1749,538 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: entries.length,
-      separatorBuilder: (context, i) => const Padding(
-        padding: EdgeInsets.only(left: 70),
-        child: Divider(height: 1, thickness: 0.5, color: _hairline),
-      ),
-      itemBuilder: (context, i) {
-        final entry = entries[i];
-        final details = _inTrash
-            ? (_trashOrigin(entry) ?? _kindLabel(entry))
-            : entry.isDirectory
-                ? _dateLabel(entry.modified)
-                : '${_formatSize(entry.size)} · ${_dateLabel(entry.modified)}';
-        return _withDrop(
-          entry,
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (details) => _tapped(entry, details.kind),
-            onSecondaryTapUp: (details) => _showEntryActions(entry, details.globalPosition),
-            child: Container(
-              color: _selected.contains(entry.name) ? const Color(0xFF0A5BCB) : null,
-              padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 42,
-                    height: 42,
-                    child: Center(child: _EntryIcon(entry: entry, hostPath: _hostPath(entry), size: 40)),
+      separatorBuilder: (context, i) => _rowDivider,
+      itemBuilder: (context, i) => _phoneRow(entries[i]),
+    );
+  }
+
+  static const _rowDivider = Padding(
+    padding: EdgeInsets.only(left: 70),
+    child: Divider(height: 1, thickness: 0.5, color: _hairline),
+  );
+
+  Widget _phoneRow(_FileEntry entry) {
+    final details = _inTrash
+        ? (_trashOrigin(entry) ?? _kindLabel(entry))
+        : entry.isDirectory
+            ? _dateLabel(entry.modified)
+            : '${_formatSize(entry.size)} · ${_dateLabel(entry.modified)}';
+    return _withDrop(
+      entry,
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) => _tapped(entry, details.kind),
+        onSecondaryTapUp: (details) => _showEntryActions(entry, details.globalPosition),
+        child: Container(
+          color: _selected.contains(entry.name) ? const Color(0xFF0A5BCB) : null,
+          padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 42,
+                height: 42,
+                child: Center(child: _EntryIcon(entry: entry, hostPath: _hostPath(entry), size: 40)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      entry.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 15.5),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _secondary, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+              if (entry.isDirectory && !_inTrash)
+                const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 22)
+              else
+                Builder(
+                  builder: (context) => _ToolButton(
+                    icon: Icons.more_horiz_rounded,
+                    tooltip: 'Actions',
+                    color: _secondary,
+                    iconSize: 20,
+                    onTap: () {
+                      final box = context.findRenderObject()! as RenderBox;
+                      _showEntryActions(entry, box.localToGlobal(Offset(0, box.size.height)));
+                    },
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+                ),
+            ],
+          ),
+        ),
+      ),
+      radius: BorderRadius.zero,
+    );
+  }
+
+  // ----------------------------------------------------------------- phone
+
+  /// The iPhone's Files app, inside Misty's window.
+  Widget _touchLayout(WindowChrome chrome, double width) {
+    final instead = _page == _Page.places ? null : _insteadOfFiles(wide: false);
+    final entries = _visibleEntries;
+    final title = switch (_page) {
+      _Page.recents => 'Recents',
+      _Page.places => 'Browse',
+      _Page.folder => _titleFor(_path),
+    };
+    final list = CustomScrollView(
+      key: PageStorageKey<String>('$_page $_path'),
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 33, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+            ),
+          ),
+        ),
+        if (_page == _Page.places)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
+            sliver: SliverList.list(
+              children: [
+                _placesGroup('Locations', _locations),
+                const SizedBox(height: 26),
+                _placesGroup('Favorites', _availableFavorites),
+              ],
+            ),
+          )
+        else ...[
+          SliverToBoxAdapter(
+            child: Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 10), child: _touchSearchField()),
+          ),
+          if (instead != null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(padding: const EdgeInsets.only(bottom: 80), child: instead),
+            )
+          else ...[
+            if (_listView)
+              SliverList.separated(
+                itemCount: entries.length,
+                separatorBuilder: (context, i) => _rowDivider,
+                itemBuilder: (context, i) => _phoneRow(entries[i]),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisExtent: 84 + 14 + MediaQuery.textScalerOf(context).scale(76),
+                    crossAxisSpacing: 4,
+                    mainAxisSpacing: 14,
+                  ),
+                  itemCount: entries.length,
+                  itemBuilder: (context, i) => _touchTile(entries[i], (width - 24) / 3),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 110),
+                child: Text(
+                  _statusText,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _secondary, fontSize: 13),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+    return Stack(
+      children: [
+        Column(
+          children: [
+            _touchBar(chrome),
+            Expanded(child: _page == _Page.folder ? _folderSurface(list) : list),
+          ],
+        ),
+        Positioned(left: 0, right: 0, bottom: 12, child: Center(child: _touchTabs())),
+      ],
+    );
+  }
+
+  Widget _touchBar(WindowChrome chrome) {
+    final crumbs = _crumbs(_path);
+    final parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+    final folder = _page == _Page.folder;
+    return SizedBox(
+      height: 58,
+      child: Stack(
+        children: [
+          Positioned.fill(child: chrome.handle(const SizedBox.expand())),
+          Padding(
+            padding: const EdgeInsets.only(left: 8, right: 12),
+            child: Row(
+              children: [
+                chrome.lights,
+                const SizedBox(width: 6),
+                if (folder)
+                  _BarPill(
+                    children: [
+                      _BarPill.button(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        tooltip: 'Back',
+                        onTap: _back.isNotEmpty
+                            ? _goBack
+                            : parent != null
+                            ? () => _navigate(parent.path)
+                            : () => setState(() => _page = _Page.places),
+                      ),
+                      _BarPill.button(
+                        icon: Icons.arrow_forward_ios_rounded,
+                        tooltip: 'Forward',
+                        onTap: _forward.isEmpty ? null : _goForward,
+                      ),
+                    ],
+                  ),
+                const Spacer(),
+                if (_inTrash) ...[
+                  _PillButton(
+                    label: 'Empty',
+                    destructive: true,
+                    onTap: _loading || _entries.isEmpty ? null : _emptyTrash,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (_selecting) ...[
+                  if (_selected.isNotEmpty)
+                    _BarPill(
                       children: [
-                        Text(
-                          entry.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 15.5),
+                        _BarPill.button(
+                          icon: Icons.delete_outline_rounded,
+                          tooltip: _inTrash ? 'Delete' : 'Move to Trash',
+                          onTap: () => unawaited(_groupAction(_inTrash ? 'destroy' : 'delete', _selected.toList())),
                         ),
-                        const SizedBox(height: 2),
-                        Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _secondary, fontSize: 12.5)),
+                      ],
+                    ),
+                  const SizedBox(width: 8),
+                  _PillButton(
+                    label: 'Done',
+                    onTap: () => setState(() {
+                      _selecting = false;
+                      _selected.clear();
+                    }),
+                  ),
+                ] else if (folder)
+                  Builder(
+                    builder: (context) => _BarPill(
+                      children: [
+                        _BarPill.button(
+                          icon: Icons.more_horiz_rounded,
+                          tooltip: 'More',
+                          size: 24,
+                          onTap: () {
+                            final box = context.findRenderObject()! as RenderBox;
+                            _folderMenu(box.localToGlobal(Offset(box.size.width, box.size.height + 4)));
+                          },
+                        ),
                       ],
                     ),
                   ),
-                  if (entry.isDirectory && !_inTrash)
-                    const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 22)
-                  else
-                    Builder(
-                      builder: (context) => _ToolButton(
-                        icon: Icons.more_horiz_rounded,
-                        tooltip: 'Actions',
-                        color: _secondary,
-                        iconSize: 20,
-                        onTap: () {
-                          final box = context.findRenderObject()! as RenderBox;
-                          _showEntryActions(entry, box.localToGlobal(Offset(0, box.size.height)));
-                        },
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _touchSearchField() {
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none);
+    return SizedBox(
+      height: 44,
+      child: TextField(
+        controller: _searchController,
+        onChanged: (value) => setState(() => _search = value),
+        style: const TextStyle(color: Colors.white, fontSize: 17),
+        cursorColor: _accent,
+        textAlignVertical: TextAlignVertical.center,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Search',
+          hintStyle: const TextStyle(color: _secondary, fontSize: 17),
+          prefixIcon: const Icon(Icons.search_rounded, size: 22, color: Color(0xCCEBEBF5)),
+          prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+          suffixIcon: _search.isEmpty
+              ? null
+              : GestureDetector(
+                  onTap: () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  },
+                  child: const Icon(Icons.cancel_rounded, size: 18, color: _secondary),
+                ),
+          isDense: true,
+          isCollapsed: true,
+          contentPadding: EdgeInsets.zero,
+          filled: true,
+          fillColor: const Color(0xFF1C1C1E),
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border,
+        ),
+      ),
+    );
+  }
+
+  /// Long names lose their middle, not their end: "YTSave.to_You…_720p.mp4".
+  static String _middle(String name, int max) {
+    final letters = name.characters;
+    if (letters.length <= max) return name;
+    final tail = (max * 0.38).round();
+    return '${letters.take(max - tail - 1)}…${letters.takeLast(tail)}';
+  }
+
+  String _shortDate(DateTime? t) {
+    if (t == null) return '';
+    final now = DateTime.now();
+    final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inHours / 24;
+    if (days < 0.5) return '${lockTime(t)} ${meridiem(t)}';
+    if (days < 1.5) return 'Yesterday';
+    return '${t.month}/${t.day}/${t.year % 100}';
+  }
+
+  Widget _touchTile(_FileEntry entry, double width) {
+    final selected = _selected.contains(entry.name);
+    const small = TextStyle(color: _secondary, fontSize: 12.5, height: 1.3);
+    final where = _inTrash
+        ? _trashOrigin(entry)
+        : entry.folder != null
+        ? _titleFor(entry.folder!)
+        : entry.isDirectory
+        ? null
+        : _formatSize(entry.size);
+    return _withDrop(
+      entry,
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) => _tapped(entry, details.kind),
+        onSecondaryTapUp: (details) => _showEntryActions(entry, details.globalPosition),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 84,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedOpacity(
+                    opacity: selected ? 0.55 : 1,
+                    duration: const Duration(milliseconds: 120),
+                    child: _EntryIcon(entry: entry, hostPath: _hostPath(entry), size: 82),
+                  ),
+                  if (_selecting)
+                    Positioned(
+                      right: -4,
+                      bottom: -2,
+                      child: Icon(
+                        selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                        color: selected ? _accent : _secondary,
+                        size: 24,
                       ),
                     ),
                 ],
               ),
             ),
+            const SizedBox(height: 8),
+            Text(
+              _middle(entry.name, (width / 8.2).floor() * 2 - 2),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 14.5, height: 1.22),
+            ),
+            const SizedBox(height: 2),
+            Text(_shortDate(entry.modified), maxLines: 1, style: small),
+            if (where != null) Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+          ],
+        ),
+      ),
+      radius: BorderRadius.circular(12),
+    );
+  }
+
+  Widget _placesGroup(String label, List<_Place> places) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 9),
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w700),
           ),
-          radius: BorderRadius.zero,
-        );
-      },
+        ),
+        Material(
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final place in places) ...[
+                if (place != places.first)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 56),
+                    child: Divider(height: 1, thickness: 0.5, color: _hairline),
+                  ),
+                _folderDropTarget(
+                  folder: place.path,
+                  radius: BorderRadius.zero,
+                  child: InkWell(
+                    onTap: () => _navigate(place.path),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
+                      child: Row(
+                        children: [
+                          Icon(place.icon, size: 25, color: _accent),
+                          const SizedBox(width: 15),
+                          Expanded(
+                            child: Text(
+                              place.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 17),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 23),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The floating bar at the bottom of the phone's Finder.
+  Widget _touchTabs() {
+    final home = _page == _Page.folder && (_path == '/root' || _path.startsWith('/root/'));
+    void show(_Page page) {
+      _searchController.clear();
+      setState(() {
+        _page = page;
+        _search = '';
+        _selected.clear();
+        _selecting = false;
+      });
+      if (page != _Page.places) _load();
+    }
+
+    Widget tab(String label, IconData icon, bool selected, VoidCallback onTap) {
+      final color = selected ? _accent : Colors.white;
+      return Semantics(
+        selected: selected,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: 92,
+            height: 50,
+            decoration: BoxDecoration(
+              color: selected ? const Color(0x24FFFFFF) : const Color(0x00FFFFFF),
+              borderRadius: BorderRadius.circular(25),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 23, color: color),
+                const SizedBox(height: 1),
+                Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xF21B1B1E),
+        borderRadius: BorderRadius.circular(29),
+        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+      ),
+      child: CustomPaint(
+        foregroundPainter: GlassRimPainter(BorderRadius.circular(29), strength: 0.7),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tab('Recents', Icons.schedule_rounded, _page == _Page.recents, () => show(_Page.recents)),
+              tab('Home', Icons.home_rounded, home, () => home && _path == '/root' ? null : _navigate('/root')),
+              tab(
+                'Browse',
+                Icons.folder_rounded,
+                _page == _Page.places || (_page == _Page.folder && !home),
+                () => show(_Page.places),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A round dark-glass button, or several in one pill, as at the top of the
+/// iPhone's Files app.
+class _BarPill extends StatelessWidget {
+  const _BarPill({required this.children});
+
+  final List<Widget> children;
+
+  static Widget button({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+    double size = 19,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 42,
+          height: 40,
+          child: Icon(icon, size: size, color: onTap == null ? _tertiary : Colors.white),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(color: const Color(0xFF1C1C1E), borderRadius: BorderRadius.circular(20)),
+      child: CustomPaint(
+        foregroundPainter: GlassRimPainter(BorderRadius.circular(20), strength: 0.6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      ),
     );
   }
 }
@@ -2040,6 +2572,8 @@ class _Placeholder extends StatelessWidget {
   }
 }
 
+enum _Page { folder, recents, places }
+
 enum _Sort {
   name('Name'),
   date('Date Modified'),
@@ -2058,9 +2592,13 @@ class _FileEntry {
     required this.isLink,
     required this.size,
     this.modified,
+    this.folder,
   });
 
   final String name;
+
+  /// Where it is, when that is not the folder on screen (Recents).
+  final String? folder;
   final bool isDirectory;
   final bool isLink;
   final int size;
