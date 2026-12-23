@@ -2,7 +2,8 @@ name: Eval Lab
 
 # Runs Misty Eval Lab against a real model: every task with Smart Mode
 # ("smart") and without it ("plain"), hidden checks scoring each attempt.
-# The free OpenCode Zen models need no API key. Results (scores, tokens,
+# Started by hand, one run at a time: the free models have a usage limit, and
+# a run takes hours. The free OpenCode Zen models need no API key. Results (scores, tokens,
 # per-task reports and passing transcripts) go to the ci/eval-results branch.
 
 on:
@@ -20,12 +21,6 @@ on:
       repeat:
         description: "runs per task"
         default: "1"
-  push:
-    branches: ["claude/**"]
-    paths:
-      - "assets/opencode-pack/**"
-      - "tool/evals/**"
-      - ".github/workflows/eval-lab.yml"
 
 permissions:
   contents: write

@@ -553,6 +553,9 @@
     detach(port) { terminals[port].users = Math.max(0, terminals[port].users - 1) },
     screen(port = 0) { return terminals[port].backlog },
     wants(rows, cols) { wanted = { rows, cols } },
+    // Somebody is about to use the program: its server needs a few seconds to
+    // catch up after a rest, and can do that while a message is written.
+    stir() { if (status === "ready") wake() },
     onData(port, fn) { terminals[port].listeners.add(fn); return () => terminals[port].listeners.delete(fn) },
     onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn) },
     send(port, text) {

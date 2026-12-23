@@ -1,0 +1,7 @@
+{
+ "id": "hard-cache",
+ "title": "A cache with expiry, a size limit and shared loads",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Write lib/cache.js with createCache({ max, ttl, now = Date.now }) as an ES module, no dependencies.\n\n- set(key, value, ttl) stores a value for ttl milliseconds (default: the cache's ttl; no ttl at all means it never expires). An entry is expired as soon as now() reaches the moment it was set plus its ttl.\n- get(key) returns the value, or undefined when it is missing or expired. has(key) says whether get would find it. peek(key) is get without counting as a use.\n- At most max entries. When a new key needs room, expired entries go first; only if there are none, the entry that was used the longest ago goes. set and get count as a use; has and peek do not.\n- delete(key) returns whether a live entry was there. clear() empties the cache. size is the number of live entries, keys() an array of their keys from least to most recently used.\n- load(key, fn, ttl) resolves to the cached value or calls fn(key), stores what it resolves to and returns it. Callers that ask for the same key while it is loading share that one call. If fn throws or rejects, all of them get that error, nothing is stored, and the next call tries again. If the key is set, deleted or cleared while it loads, the callers still get the loaded value, but it must not be stored over what happened since.\n\nAny value can be stored, undefined too: has then says true and load does not load it again. Keys are compared as a Map does."
+}

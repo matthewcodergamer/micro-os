@@ -1,0 +1,7 @@
+{
+ "id": "hard-bug-report",
+ "title": "A bug report with six complaints",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Users of this room booking tool sent these complaints. Find the cause of each in the code and fix it there, so that the tool does what README.md says, also in cases like theirs that they did not run into. Keep the command line and the file format; the existing test must keep passing.\n\n1. \"Ana has Blue from 9 to 10 and I can't book it from 10 to 11.\"\n2. \"I booked 14:00-15:00. The next day the list says 02:00-03:00.\"\n3. \"I cancelled number 1, and the next booking got the number of somebody else's booking. When I cancelled mine, theirs was gone too.\"\n4. \"Two of us were in the same room at the same time: I had booked \\\"blue\\\", they had booked \\\"Blue\\\".\"\n5. \"The monthly report says our night shift, 1 March 20:00 to 3 March 08:00, was 12 hours. And the least used room is at the top.\"\n6. \"cancel 99 says Cancelled, but there is no booking 99. It should say so and exit with 1.\""
+}

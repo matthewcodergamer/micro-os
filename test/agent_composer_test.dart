@@ -32,6 +32,23 @@ void main() {
     expect(sent.last, isEmpty);
   });
 
+  testWidgets('the agent hears that a message is being written', (tester) async {
+    var writing = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AgentComposer(agent: 'OpenCode', focusNode: FocusNode(), onSend: (_) {}, onWriting: () => writing++),
+        ),
+      ),
+    );
+    expect(writing, 0);
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(writing, 1);
+    await tester.enterText(find.byType(TextField), 'h');
+    expect(writing, greaterThan(1));
+  });
+
   testWidgets('a message written while the machine wakes is sent when it is ready', (tester) async {
     final sent = <String>[];
     final awake = Completer<void>();

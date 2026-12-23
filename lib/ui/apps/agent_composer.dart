@@ -18,6 +18,7 @@ class AgentComposer extends StatefulWidget {
     required this.agent,
     required this.focusNode,
     required this.onSend,
+    this.onWriting,
     this.ready,
   });
 
@@ -27,6 +28,9 @@ class AgentComposer extends StatefulWidget {
 
   /// Types the text and presses Return; an empty text is Return alone.
   final ValueChanged<String> onSend;
+
+  /// The field was tapped or its text changed.
+  final VoidCallback? onWriting;
 
   /// Completes when the agent can take a message; null when it already can.
   final Future<void> Function()? ready;
@@ -44,7 +48,18 @@ class _AgentComposerState extends State<AgentComposer> {
   bool _waiting = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_focused);
+  }
+
+  void _focused() {
+    if (widget.focusNode.hasFocus) widget.onWriting?.call();
+  }
+
+  @override
   void dispose() {
+    widget.focusNode.removeListener(_focused);
     _text.dispose();
     super.dispose();
   }
@@ -90,6 +105,7 @@ class _AgentComposerState extends State<AgentComposer> {
                   // pasted text keeps its lines.
                   keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.send,
+                  onChanged: (_) => widget.onWriting?.call(),
                   onSubmitted: (_) => _send(),
                   // Without this the keyboard would go after every message.
                   onEditingComplete: () {},

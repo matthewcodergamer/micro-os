@@ -1,0 +1,7 @@
+{
+ "id": "hard-async",
+ "title": "From callbacks to async, with a stop button",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Move this project from callbacks to async functions, in all files, with the tests: openSource(path), source.list(), source.read(id), source.close(), sink.write(report) and runImport({ source, sink, limit, signal }) return promises and take no callback any more. README.md says what runImport does; all of that must stay true, and the command keeps its output and exit codes.\n\nNew: signal is an optional AbortSignal. Once it is aborted, no further read, retry or write starts, reads that are running are waited for, the source is closed, and runImport rejects with signal.reason. An abort that comes when the report is already being written has no effect.\n\nIf writing the report and closing the source both fail, runImport rejects with the error of writing. A program error while an order is processed (an order without lines, say) must not be lost or end up in `failed`: runImport rejects with it, after the running reads are finished and the source is closed. Update README.md."
+}

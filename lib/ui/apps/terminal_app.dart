@@ -942,6 +942,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                 focusNode: _composerFocus,
                 ready: LinuxVm.status == 'ready' ? null : _linuxReady,
                 onSend: _sendMessage,
+                onWriting: LinuxVm.stir,
               ),
           ],
         );

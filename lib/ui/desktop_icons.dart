@@ -678,7 +678,7 @@ class _IconTileState extends State<_IconTile> {
               ),
               child: widget.child,
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 1),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
