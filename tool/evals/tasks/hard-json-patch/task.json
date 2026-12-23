@@ -1,0 +1,2 @@
+{"id":"hard-json-patch","title":"JSON Patch by the standard","category":"hard","timeout":900,
+"prompt":"Implement applyPatch(doc, patch) in lib/patch.js following RFC 6902 (JSON Patch) and RFC 6901 (JSON Pointer), without any packages. It returns the new document and never changes doc or patch. If any operation is invalid or fails, throw an Error; the caller's document must still be untouched."}

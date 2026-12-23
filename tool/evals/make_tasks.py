@@ -1508,7 +1508,11 @@ def main():
         write_tree(os.path.join(base, "repo"), t["repo"])
         write_tree(os.path.join(base, "hidden"), t["hidden"])
         write_tree(os.path.join(base, "solution"), t["solution"])
-    print(f"wrote {len(TASKS)} tasks to {ROOT}")
+    # The hard ones are kept as plain files: too long to write as strings.
+    hard = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hard")
+    for id in sorted(os.listdir(hard)):
+        shutil.copytree(os.path.join(hard, id), os.path.join(ROOT, id), ignore=shutil.ignore_patterns("__pycache__"))
+    print(f"wrote {len(os.listdir(ROOT))} tasks to {ROOT}")
 
 
 if __name__ == "__main__":

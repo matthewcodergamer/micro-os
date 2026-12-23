@@ -1,0 +1,2 @@
+{"id":"hard-semver","title":"Version ranges like npm's","category":"hard","timeout":900,
+"prompt":"Implement satisfies(version, range) in lib/semver.js so that it gives the same answers as satisfies() of npm's semver package with its default options: comparators, spaces and ||, hyphen ranges, x/X/* and partial versions, ~, ^ and pre-releases. An invalid version or range gives false. Do not install packages."}

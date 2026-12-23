@@ -1,0 +1,2 @@
+{"id":"hard-risk","title":"Make a slow fraud check fast, same answers","category":"hard","timeout":900,
+"prompt":"flags(payments) in risk.py is right but takes hours on a real day. Make it handle 200000 payments in a few seconds and return exactly the same as now for every input. Standard library only."}
