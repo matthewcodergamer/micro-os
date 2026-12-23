@@ -149,6 +149,13 @@ await test("after edits on a multi-ask request the agent is asked to prove each 
   await hooks.tool["execute.after"]({ tool: "edit", sessionID: "one", status: "completed", result: {} })
   await hooks.session["experimental.idle"]({ sessionID: "one", background: [] })
   assert.equal(synthetic.length, 1)
+  // A single bug fix is compared with the old code, once.
+  await noteFor("fix", "Searching for cafe crashes when a note has no body. Fix search in notes.py.")
+  await hooks.tool["execute.after"]({ tool: "edit", sessionID: "fix", status: "completed", result: {} })
+  for (let i = 0; i < 2; i++) await hooks.session["experimental.idle"]({ sessionID: "fix", background: [] })
+  assert.equal(synthetic.length, 2)
+  assert.match(synthetic[1].text, /Misty self-check.*\n.*git show HEAD:FILE/)
+  assert.doesNotMatch(synthetic[1].text, /List every ask/)
 })
 
 await test("OpenCode 2.x: thinking level follows the request through model.resolve", async () => {

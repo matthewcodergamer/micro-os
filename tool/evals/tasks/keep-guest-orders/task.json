@@ -1,0 +1,7 @@
+{
+  "id": "keep-guest-orders",
+  "title": "Gold discount without breaking other orders",
+  "category": "feature",
+  "prompt": "Gold members should get 10% off their items, but not off the shipping. Those are the orders where order.customer.level is \"gold\". Add that to orderTotal in lib/orders.js and leave everything else as it is.",
+  "timeout": 600
+}

@@ -346,20 +346,40 @@ function routeNote(text, imageCount) {
 
 // --------------------------------------------------------- self-check loop
 
+/** Requests that repair something: the fix must not break its neighbours. */
+const REPAIR = /\b(fix|fixes|bug|bugs|broken|wrong|incorrect|crash(es|ed)?|fails?|error|regression|security|vulnerab\w*|exploit|leak|does(n't| not) work|not working|stop(s|ped)? working)\b/i
+const WORDING = /\b(typos?|spelling|wording|grammar|readme|docs?|documentation)\b/i
+const isRepair = (text) => REPAIR.test(text) && !WORDING.test(text)
+
+const COMPARE =
+  "Run the old version (git show HEAD:FILE, saved outside the project) and yours side by side on five inputs your checks did not cover and that were fine before: a record without a field you now read, unusual but valid forms, another alphabet, text next to what you changed. Apart from what was asked, both must give the same result. Where yours is stricter, crashes or differs, narrow the fix."
+
 /**
- * Asked once after the agent stops on a non-trivial request in which it
- * changed files: weaker models often stop with asks half done or untested.
+ * Asked once after the agent stops on a request with several asks or a repair
+ * in which it changed files: weaker models often stop with asks half done or
+ * untested, or with a fix that also breaks input that was fine.
  */
-function selfCheckPrompt(asks) {
+function selfCheckPrompt(asks, complex = true) {
+  if (asks < 2 && !complex) {
+    return [
+      "[Misty self-check] Before you hand this back, try to break your own fix:",
+      `1. ${COMPARE}`,
+      "2. Then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
+    ].join("\n")
+  }
   return [
     "[Misty self-check] Before you hand this back:",
     `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
-    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example). Then try what users will: missing or empty fields, options in another order, and unusual input that is still valid and must keep working.",
-    "3. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
-    "4. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
+    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example). Then try what users will: missing or empty fields, options in another order.",
+    `3. If you changed how existing code behaves: ${COMPARE}`,
+    "4. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
+    "5. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
     "If everything is already done and proven, do not redo passing checks or start new work: reply with the final report only.",
   ].join("\n")
 }
+
+/** Whether a request in which files changed gets the self-check. */
+const wantsSelfCheck = (request) => request && !request.checked && request.edited && (request.complex || request.asks >= 2 || request.repair)
 
 /** Image files a screenshot tool reported, resolved against [directory]. */
 function screenshotFiles(text, directory) {
@@ -474,7 +494,7 @@ async function server(input) {
         if (call?.sessionID && (text.trim() || images)) {
           routes.set(call.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false,
+          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), edited: false, checked: false,
             effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
@@ -498,10 +518,10 @@ async function server(input) {
           if (last) logHistory(root, "agent", last)
           // Self-check, once per request (see selfCheckPrompt).
           const request = requests.get(props.sessionID)
-          if (request && !request.checked && request.edited && (request.complex || request.asks >= 2) && input?.client?.session?.prompt) {
+          if (wantsSelfCheck(request) && input?.client?.session?.prompt) {
             request.checked = true
             input.client.session
-              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text: selfCheckPrompt(request.asks) }] } })
+              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text: selfCheckPrompt(request.asks, request.complex) }] } })
               .catch(() => {})
           }
         }
@@ -632,7 +652,7 @@ export default {
         if (event?.sessionID && (text.trim() || images)) {
           routes.set(event.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, edited: false, checked: false,
+          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), edited: false, checked: false,
             effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
@@ -640,15 +660,14 @@ export default {
     })
 
     // Self-check: once per request, when the agent changed files on a request
-    // with several asks, it is asked to prove every ask before it stops.
+    // with several asks or a repair, it is asked to prove it before it stops.
     // Bounded to one extra turn, so it can never loop.
     const selfCheck = async (sessionID) => {
       try {
         const request = requests.get(sessionID)
-        if (!request || request.checked || !request.edited) return
-        if (!request.complex && request.asks < 2) return
+        if (!wantsSelfCheck(request)) return
         request.checked = true
-        await ctx.session.synthetic({ sessionID, text: selfCheckPrompt(request.asks) })
+        await ctx.session.synthetic({ sessionID, text: selfCheckPrompt(request.asks, request.complex) })
       } catch {
         // Without the self-check the session simply ends as before.
       }

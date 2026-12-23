@@ -1,0 +1,41 @@
+name: Browser Linux disk
+
+# Builds only the software disk of the browser's Linux and publishes it to
+# the ci/linux-disk branch, to try changes without the whole web build.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - tool/browser-linux/rootfs.sh
+      - tool/browser-linux/rootfs/**
+      - tool/browser-linux/reseed.c
+      - tool/browser-linux/make_disk.sh
+      - .github/workflows/linux-disk.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-disk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  disk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tool/browser-linux/make_disk.sh "$RUNNER_TEMP/disk"
+      - name: Publish (ci/linux-disk branch)
+        run: |
+          mkdir "$RUNNER_TEMP/publish" && cd "$RUNNER_TEMP/publish"
+          cp ../disk/vmlinuz-virt ../disk/initramfs-virt ../disk/opencode-version.txt .
+          gzip -6 -c ../disk/disk.sqfs | split -b 45M -d - disk.sqfs.gz.
+          ls -la
+          git init -q -b ci/linux-disk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Browser Linux disk of ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/linux-disk

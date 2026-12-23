@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -443,6 +444,10 @@ class _LoginScreenState extends State<LoginScreen>
       color: Colors.transparent,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
+        // Counted from where the finger went down. On a busy phone a quick
+        // swipe arrives as one or two big moves, and the default would leave
+        // out the one that made it a swipe: all of it.
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragStart: (details) {
           _dragHeight = math.max(screen.height, 1.0);
           _dragStart(details);

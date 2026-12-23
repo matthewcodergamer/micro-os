@@ -69,21 +69,19 @@ jobs:
             sleep $((try * 30))
           done
           L=build/web/linux
-          mkdir -p $L/v86 $L/alpine
+          mkdir -p $L/v86 $L/boot
           cp third_party/v86_64/build/libv86.mjs third_party/v86_64/build/v86.wasm $L/v86/
           cp third_party/v86_64/bios/seabios.bin third_party/v86_64/bios/vgabios.bin $L/v86/
-          # The official ISO (its packages are the guest's root file system)
-          # and its kernel and initramfs, booted directly with a serial console.
-          curl -fsSL -o $L/alpine/alpine.iso https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso
-          echo "$(curl -fsSL https://dl-cdn.alpinelinux.org/alpine/v3.19/releases/x86_64/alpine-virt-3.19.9-x86_64.iso.sha256 | cut -d' ' -f1)  $L/alpine/alpine.iso" | sha256sum -c -
-          (cd /tmp && 7z x -y "$GITHUB_WORKSPACE/$L/alpine/alpine.iso" boot/vmlinuz-virt boot/initramfs-virt > /dev/null)
-          cp /tmp/boot/vmlinuz-virt /tmp/boot/initramfs-virt $L/alpine/
+          # Alpine's kernel, and the software disk the page streams in pieces.
+          bash tool/browser-linux/make_disk.sh "$RUNNER_TEMP/disk"
+          cp "$RUNNER_TEMP/disk/vmlinuz-virt" "$RUNNER_TEMP/disk/initramfs-virt" $L/boot/
+          node tool/browser-linux/split_disk.mjs "$RUNNER_TEMP/disk/disk.sqfs" $L/disk
           du -sh $L/* && du -sh build/web
 
       - name: Save the ready-to-use Linux machines
-        # Boots Alpine here, installs its tools and saves the running machine,
-        # which the page resumes in seconds. Without them the page boots the
-        # ISO, so a mirror or proxy hiccup must not stop the build.
+        # Boots Linux here, opens OpenCode and saves the running machine,
+        # which the page resumes in seconds. Without them the page boots it
+        # itself, so a proxy hiccup must not stop the build.
         continue-on-error: true
         run: |
           L=build/web/linux
@@ -91,10 +89,10 @@ jobs:
           node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8000 --root "$(mktemp -d)" --wisp > /tmp/wisp.log 2>&1 &
           WISP_PID=$!
           sleep 2
-          for spec in "state 512" "state-agents 1024 --extra tool/browser-linux/opencode.sh"; do
+          for spec in "state 512" "state-opencode 512 --agent opencode" "state-claude 1024"; do
             set -- $spec
             name=$1; mem=$2; shift 2
-            timeout 900 node tool/browser-linux/make_state.mjs --linux $L --out "$RUNNER_TEMP/$name" \
+            timeout 1800 node tool/browser-linux/make_state.mjs --linux $L --disk "$RUNNER_TEMP/disk/disk.sqfs" --out "$RUNNER_TEMP/$name" \
               --wisp wisp://127.0.0.1:8000/wisp/ --mem "$mem" "$@" && cp -r "$RUNNER_TEMP/$name" $L/ || echo "::warning::$name was not saved"
           done
           kill $WISP_PID
@@ -107,8 +105,6 @@ jobs:
         run: |
           mkdir -p site/micro-os
           cp -r build/web/. site/micro-os/
-          # v86 streams the Alpine ISO with HTTP range requests, which
-          # Python's http.server lacks; v86's own server has them.
           node third_party/v86_64/tools/serve.mjs --host 127.0.0.1 --port 8080 --root site > /tmp/serve.log 2>&1 &
           sleep 2
           # A current WebKit, like iOS 26/27 Safari (WebKit 18.2 crashed in its

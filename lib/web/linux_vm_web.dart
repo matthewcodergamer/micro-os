@@ -20,7 +20,9 @@ extension type _MistyLinux._(JSObject _) implements JSObject {
   external bool get smallMemory;
   external set beforeRun(JSFunction fn);
   external JSPromise<JSAny?> start(JSAny? options);
-  external int attach();
+  external bool covers(String kind);
+  external int attach(String? program);
+  external String program(int terminal);
   external void detach(int terminal);
   external String screen(int terminal);
   external JSFunction onData(int terminal, JSFunction fn);
@@ -67,26 +69,34 @@ abstract final class LinuxVm {
   /// out of memory. Linux then waits to be asked for.
   static bool get crashedBefore => _mistyLinux?.crashedBefore ?? false;
 
-  /// A phone or tablet, whose browser closes a tab long before the agents'
+  /// A phone or tablet, whose browser closes a tab before Claude Code's
   /// machine has the memory it needs.
   static bool get smallMemory => _mistyLinux?.smallMemory ?? false;
 
   /// "off", "loading", "booting", "ready" or "failed".
   static String get status => _mistyLinux?.status ?? 'off';
 
-  /// "base", or "agents" for the larger machine with OpenCode installed.
+  /// "base", "opencode" (OpenCode is already open) or "claude" (more memory).
   static String get kind => _mistyLinux?.kind ?? '';
 
-  /// Whether it resumed from the saved machine (rather than booting the ISO).
+  /// Whether it resumed from the saved machine (rather than booting).
   static bool get resumed => _mistyLinux?.resumed ?? false;
 
-  static Future<void> start({bool agents = false}) async {
-    await _mistyLinux!.start(<String, Object>{'kind': agents ? 'agents' : 'base'}.jsify()).toDart;
+  static Future<void> start({String kind = 'base'}) async {
+    await _mistyLinux!.start(<String, Object>{'kind': kind}.jsify()).toDart;
   }
 
-  /// Takes one of the machine's Terminals. When all are in use, the first one
-  /// is shared: both windows show the same session.
-  static int attach() => _mistyLinux!.attach();
+  /// Whether the machine that runs (or is starting) is enough for [kind].
+  static bool covers(String kind) => _mistyLinux?.covers(kind) ?? false;
+
+  /// Takes one of the machine's Terminals: the one [program] is open in, or
+  /// a free one. When all are in use, the first one is shared: both windows
+  /// show the same session.
+  static int attach({String? program}) => _mistyLinux!.attach(program);
+
+  /// The full-screen program open in [terminal] since the machine was saved,
+  /// or an empty string.
+  static String program(int terminal) => _mistyLinux?.program(terminal) ?? '';
   static void detach(int terminal) => _mistyLinux?.detach(terminal);
 
   /// What [terminal] printed so far, for a window that attaches late.

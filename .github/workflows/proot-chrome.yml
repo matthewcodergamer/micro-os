@@ -73,6 +73,9 @@ jobs:
       - name: Seccomp-filtered PRoot
         run: tool/proot-test/run.sh "$RUNNER_TEMP/base" filtered out
 
+      - name: The same, set up for a 2 GB phone
+        run: tool/proot-test/run.sh "$RUNNER_TEMP/base" small-phone out
+
       - name: Publish
         if: always() && hashFiles('out/timings.tsv') != ''
         run: |

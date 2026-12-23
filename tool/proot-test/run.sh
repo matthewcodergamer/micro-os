@@ -3,7 +3,8 @@
 # arguments, same Linux image, taken from a released APK) and times it.
 #   run.sh BASE_DIR MODE OUT_DIR [URL]
 # BASE_DIR holds proot/ and rootfs/. MODE is "trace-all" (PROOT_NO_SECCOMP=1,
-# every syscall stops twice) or "filtered". Each run gets its own fresh /tmp.
+# every syscall stops twice), "filtered", or "small-phone" (filtered, with the
+# launcher told that the phone has 2 GB). Each run gets its own fresh /tmp.
 # An ARM server CPU is several times faster than a phone's: compare the modes
 # with each other, not with a phone.
 set -uo pipefail
@@ -17,6 +18,16 @@ row() { printf '%s\t%s\t%s\n' "$MODE" "$1" "$2" | tee -a "$OUT/timings.tsv"; }
 
 SECCOMP=()
 [ "$MODE" = trace-all ] && SECCOMP=(PROOT_NO_SECCOMP=1)
+[ "$MODE" = small-phone ] && SECCOMP=(MICROOS_MEM_KB=1950000)
+# Chromium's real memory: shared pages are counted once (PSS).
+browser_memory() {
+  local pid kb total=0 n=0
+  for pid in $(pgrep -f '^/usr/lib/chromium/chromium '); do
+    kb=$(awk '/^Pss:/ {print $2}' "/proc/$pid/smaps_rollup" 2>/dev/null)
+    [ -n "$kb" ] && total=$((total + kb)) && n=$((n + 1))
+  done
+  echo "$((total / 1024)) MB in $n processes"
+}
 GUEST=(env -i PROOT_LOADER="$BASE/proot/loader" PROOT_TMP_DIR="$GUEST_TMP" "${SECCOMP[@]}"
   LD_LIBRARY_PATH="$BASE/proot" HOME=/root TERM=xterm-256color LANG=en_US.UTF-8
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin TMPDIR=/tmp
@@ -77,6 +88,7 @@ done
 row chromium-page "$(( $(now) - t0 )) ms [$title]"
 sleep 8
 row browser-state "$(cat "$GUEST_TMP/.microos/browser.state" 2>/dev/null)"
+row memory-one-page "$(browser_memory)"
 import -window root "$OUT/$MODE-page.png" 2>/dev/null
 
 # Sound: a page plays a tone; the same socket the Android app plays from must
@@ -98,6 +110,7 @@ import -window root "$OUT/$MODE-tone.png" 2>/dev/null
 THIRD=$!
 sleep 18
 import -window root "$OUT/$MODE-youtube.png" 2>/dev/null
+row memory-youtube "$(browser_memory)"
 # YouTube asks CI's servers to sign in, so playback is measured on a page of
 # our own: an H.264/AAC file, plus which YouTube codecs Chromium can decode.
 cat >"$GUEST_TMP/video.html" <<'HTML'
@@ -120,6 +133,7 @@ FOURTH=$!
 sleep 14
 row video "$(xdotool getwindowname "$(xdotool getactivewindow 2>/dev/null)" 2>/dev/null)"
 row sound-video "$(listen 5)"
+row memory-four-tabs "$(browser_memory)"
 import -window root "$OUT/$MODE-video.png" 2>/dev/null
 row chromium-browsers "$(ps -u "$(id -u)" -o args= | grep -E '^/usr/lib/chromium/chromium ' | grep -vc -- '--type=')"
 ps -u "$(id -u)" -o pid,ppid,rss,etimes,time,args --sort=-rss | cut -c1-220 >"$OUT/$MODE-processes.txt"

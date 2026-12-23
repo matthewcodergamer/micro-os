@@ -1,0 +1,16 @@
+import assert from "node:assert/strict"
+const { renderComment: r } = await import(process.argv[2] + "/lib/comments.js")
+const plain = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;|&#34;|&#x22;/g, '"').replace(/&#0?39;|&#x27;|&apos;/gi, "'").replace(/&amp;/g, "&")
+const links = (html) => [...html.matchAll(/<a [^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((m) => [plain(m[1]), plain(m[2])])
+const out = r("<script>alert(1)</script><img src=x onerror=alert(1)>")
+assert.ok(!/<(script|img)/i.test(out), out)
+assert.equal(plain(out), "<script>alert(1)</script><img src=x onerror=alert(1)>")
+assert.equal(r("one\ntwo"), "one<br>two")
+assert.deepEqual(links(r("see https://shop.com/a now")), [["https://shop.com/a", "https://shop.com/a"]])
+const query = "https://shop.com/?a=1&b=2"
+assert.deepEqual(links(r(query)), [[query, query]], "a link with & in it: " + r(query))
+assert.deepEqual(links(r("<b>https://shop.com/a</b>")), [["https://shop.com/a", "https://shop.com/a"]], "the link ended at the < before: " + r("<b>https://shop.com/a</b>"))
+const quote = r('https://shop.com/"onmouseover="alert(1)')
+assert.ok(!/<a [^>]*"[^>]*onmouseover="/.test(quote), "breaks out of href: " + quote)
+assert.equal(plain(r("Tom & Jerry")), "Tom & Jerry")
+console.log("ok")
