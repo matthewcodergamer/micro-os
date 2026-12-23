@@ -77,7 +77,7 @@ await new Promise((r) => setTimeout(r, 1000))
 ask()
 vm.serial0_send(config.TAKE_TTYS0 + "\n")
 const readyFrom = out.length
-await wait(/misty.*[$#] ?(\x1b\[6n)?$/s, 30e3, readyFrom)
+await wait(/misty.*[%$#] ?(\x1b\[6n)?$/s, 30e3, readyFrom)
 for (let i = 0; !/CONTROL_UP/.test(control); i++) {
   if (i % 30 === 29) ask()
   if (i > 300) throw new Error(`no answer on the control line: ${JSON.stringify(control)}`)

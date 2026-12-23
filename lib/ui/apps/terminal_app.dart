@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import '../../core/macos_design.dart';
 import '../../core/opencode_themes.dart';
 import '../../core/terminal_profiles.dart';
 import '../../core/terminal_paste.dart';
@@ -778,175 +780,23 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
         final light = canvas.background.computeLuminance() > 0.5;
         final activeTab = _activeTab;
         final showTabs = !widget.hideSingleTab || _tabs.length > 1;
-        // Tab colours: Terminal.app's light tab bar (grey bar, the selected
-        // tab one step lighter) or the graphite bar for dark profiles.
-        final tabText = light ? LightChrome.label : Colors.white;
-        final tabIdle = light ? LightChrome.secondaryLabel : Colors.white54;
 
         return Column(
           children: [
-            // macOS Terminal-style tab bar. The window's traffic lights stay
-            // in the title bar above it.
+            // Terminal.app's tab bar: equal tabs across the whole width.
             if (showTabs)
-            Container(
-              height: light ? 30 : 38,
-              padding: EdgeInsets.only(left: light ? 0 : 7, right: 4),
-              decoration: BoxDecoration(
-                color: light ? LightChrome.tabBar : null,
-                gradient: light
-                    ? null
-                    : const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFF313136), Color(0xFF242428)],
-                      ),
-                border: Border(
-                  bottom: BorderSide(
-                    color: light
-                        ? LightChrome.hairline
-                        : Colors.white.withValues(alpha: 0.07),
-                    width: 0.7,
-                  ),
-                ),
+              _TerminalTabBar(
+                titles: <String>[for (final tab in _tabs) tab.title],
+                active: _active,
+                light: light,
+                onSelect: (i) {
+                  setState(() => _active = i);
+                  _tabs[i].focusNode.requestFocus();
+                  _announceTitle();
+                },
+                onClose: _closeTab,
+                onNew: _addTab,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _tabs.length,
-                      itemBuilder: (_, i) {
-                        final selected = i == _active;
-                        return GestureDetector(
-                          onTap: () {
-                            setState(() => _active = i);
-                            _tabs[i].focusNode.requestFocus();
-                            _announceTitle();
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            curve: Curves.easeOutCubic,
-                            margin: light
-                                ? EdgeInsets.zero
-                                : const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                    vertical: 5,
-                                  ),
-                            padding: EdgeInsets.only(
-                              left: light ? 14 : 10,
-                              right: light ? 8 : 4,
-                            ),
-                            decoration: light
-                                ? BoxDecoration(
-                                    color: selected
-                                        ? LightChrome.tabSelected
-                                        : Colors.transparent,
-                                    border: const Border(
-                                      right: BorderSide(
-                                        color: LightChrome.hairline,
-                                        width: 0.7,
-                                      ),
-                                    ),
-                                  )
-                                : BoxDecoration(
-                                    color: selected
-                                        ? canvas.background
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(7),
-                                    border: Border.all(
-                                      color: selected
-                                          ? Colors.white.withValues(alpha: 0.16)
-                                          : Colors.transparent,
-                                      width: 0.7,
-                                    ),
-                                    boxShadow: selected
-                                        ? [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.30,
-                                              ),
-                                              blurRadius: 6,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!light) ...[
-                                  Icon(
-                                    Icons.terminal_rounded,
-                                    size: 12,
-                                    color: selected
-                                        ? profile.foreground.withValues(
-                                            alpha: 0.82,
-                                          )
-                                        : Colors.white38,
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                Text(
-                                  _tabs[i].title,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    color: selected
-                                        ? (light ? tabText : profile.foreground)
-                                        : tabIdle,
-                                    fontSize: light ? 12 : 11.5,
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(20),
-                                  onTap: () => _closeTab(i),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(4),
-                                    child: Icon(
-                                      Icons.close_rounded,
-                                      size: 12,
-                                      color: selected
-                                          ? (light
-                                              ? LightChrome.secondaryLabel
-                                              : profile.foreground.withValues(
-                                                  alpha: 0.65,
-                                                ))
-                                          : (light
-                                              ? LightChrome.secondaryLabel
-                                                  .withValues(alpha: 0.6)
-                                              : Colors.white38),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  Tooltip(
-                    message: 'New tab',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: _addTab,
-                      child: SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: Icon(
-                          Icons.add_rounded,
-                          size: 17,
-                          color: light ? LightChrome.secondaryLabel : Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
             // Terminal body. Padding inside the black canvas gives the same
             // breathing room as Terminal.app without changing the PTY grid.
             Expanded(
@@ -956,7 +806,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                 builder: (context, candidates, _) => ColoredBox(
                 color: canvas.background,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(9, 7, 9, 5),
+                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                   // A blue ring while files hover over the terminal.
                   foregroundDecoration: candidates.isEmpty
                       ? null
@@ -1045,9 +895,111 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
 
 enum _TerminalMenuAction { newTab, copy, paste }
 
-/// Always-visible accessory row. xterm's gestures handle long-press and drag
-/// selection, but on a phone the copy affordance and scrollback must be
-/// reachable without a hidden menu or a mouse wheel.
+/// Terminal.app's tab bar: tabs share the width equally, the front one is a
+/// step lighter, its close button sits on the left.
+class _TerminalTabBar extends StatelessWidget {
+  const _TerminalTabBar({
+    required this.titles,
+    required this.active,
+    required this.light,
+    required this.onSelect,
+    required this.onClose,
+    required this.onNew,
+  });
+
+  final List<String> titles;
+  final int active;
+  final bool light;
+  final ValueChanged<int> onSelect;
+  final ValueChanged<int> onClose;
+  final VoidCallback onNew;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = light ? LightChrome.hairline : Colors.black.withValues(alpha: 0.6);
+    final idle = light ? LightChrome.tabBar : const Color(0xFF29282C);
+    final front = light ? LightChrome.tabSelected : Sequoia.titleBar;
+    final ink = light ? LightChrome.label : const Color(0xFFE2E1E6);
+    final dim = light ? LightChrome.secondaryLabel : const Color(0xFF8D8C92);
+    return Container(
+      height: 32,
+      decoration: BoxDecoration(
+        color: idle,
+        border: Border(bottom: BorderSide(color: line, width: 0.8)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = math.max(112.0, constraints.maxWidth / titles.length);
+                return ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: titles.length,
+                  itemExtent: width,
+                  itemBuilder: (context, i) {
+                    final selected = i == active;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onSelect(i),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: selected ? front : null,
+                          border: Border(right: BorderSide(color: line, width: 0.8)),
+                        ),
+                        child: Row(
+                          children: [
+                            Tooltip(
+                              message: 'Close Tab',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => onClose(i),
+                                child: SizedBox(
+                                  width: 30,
+                                  height: 32,
+                                  child: Icon(Icons.close_rounded, size: 13, color: selected ? dim : dim.withValues(alpha: 0.5)),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                titles[i],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: selected ? ink : dim,
+                                  fontSize: 12,
+                                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 30),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          Tooltip(
+            message: 'New Tab',
+            child: InkWell(
+              onTap: onNew,
+              child: SizedBox(width: 34, height: 32, child: Icon(Icons.add_rounded, size: 18, color: dim)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The keys a phone keyboard does not have, in the order a shell needs them.
+/// xterm's gestures handle long-press and drag selection, but copy, paste and
+/// scrollback stay reachable without a hidden menu or a mouse wheel.
 class _TerminalKeyBar extends StatelessWidget {
   const _TerminalKeyBar({
     this.light = false,
@@ -1063,7 +1015,7 @@ class _TerminalKeyBar extends StatelessWidget {
 
   final bool light;
 
-  /// Shown as a "New Tab" key while the tab bar is hidden.
+  /// Shown as a "+" key while the tab bar is hidden.
   final VoidCallback? onNewTab;
   final VoidCallback onCopy;
   final VoidCallback onPaste;
@@ -1076,121 +1028,107 @@ class _TerminalKeyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final newTab = onNewTab;
+    Widget key(String label, VoidCallback onTap, {IconData? icon, String? hint}) =>
+        _KeyCap(label: label, icon: icon, hint: hint, light: light, onTap: onTap);
+    Widget gap() => const SizedBox(width: 10);
     return Container(
-      height: 38,
+      height: 44,
       decoration: BoxDecoration(
-        color: light ? LightChrome.accessory : MicroColors.windowHeader,
+        color: light ? LightChrome.accessory : const Color(0xFF29282C),
         border: Border(
           top: BorderSide(
-            color: light
-                ? LightChrome.hairline
-                : Colors.white.withValues(alpha: 0.06),
-            width: 0.7,
+            color: light ? LightChrome.hairline : Colors.black.withValues(alpha: 0.6),
+            width: 0.8,
           ),
         ),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
         children: [
-          if (newTab != null) ...[
-            _KeyChip(label: 'New Tab', icon: Icons.add_rounded, light: light, onTap: newTab),
-            _KeyDivider(light: light),
-          ],
-          _KeyChip(label: 'Copy', icon: Icons.copy_rounded, light: light, onTap: onCopy),
-          _KeyChip(label: 'Paste', icon: Icons.content_paste_rounded, light: light, onTap: onPaste),
+          key('esc', () => onKey(TerminalKey.escape, false)),
+          key('tab', () => onKey(TerminalKey.tab, false)),
+          key('^C', () => onKey(TerminalKey.keyC, true), hint: 'Stop the running command'),
+          gap(),
+          key('Left', () => onKey(TerminalKey.arrowLeft, false), icon: Icons.arrow_back_rounded),
+          key('Up', () => onKey(TerminalKey.arrowUp, false), icon: Icons.arrow_upward_rounded),
+          key('Down', () => onKey(TerminalKey.arrowDown, false), icon: Icons.arrow_downward_rounded),
+          key('Right', () => onKey(TerminalKey.arrowRight, false), icon: Icons.arrow_forward_rounded),
+          gap(),
+          key('Copy', onCopy, icon: Icons.copy_rounded),
+          key('Paste', onPaste, icon: Icons.content_paste_rounded),
           // The browser edition has no Android photo picker behind it.
-          if (!kIsWeb) _KeyChip(label: 'Photo', icon: Icons.photo_outlined, light: light, onTap: onPhoto),
-          _KeyDivider(light: light),
-          _KeyChip(label: 'Esc', light: light, onTap: () => onKey(TerminalKey.escape, false)),
-          _KeyChip(label: 'Tab', light: light, onTap: () => onKey(TerminalKey.tab, false)),
-          _KeyChip(label: 'PgUp', icon: Icons.keyboard_arrow_up_rounded, light: light, onTap: onScrollUp),
-          _KeyChip(label: 'PgDn', icon: Icons.keyboard_arrow_down_rounded, light: light, onTap: onScrollDown),
-          _KeyChip(label: '←', light: light, onTap: () => onKey(TerminalKey.arrowLeft, false)),
-          _KeyChip(label: '↑', light: light, onTap: () => onKey(TerminalKey.arrowUp, false)),
-          _KeyChip(label: '↓', light: light, onTap: () => onKey(TerminalKey.arrowDown, false)),
-          _KeyChip(label: '→', light: light, onTap: () => onKey(TerminalKey.arrowRight, false)),
-          _KeyChip(label: '/', light: light, onTap: () => onText('/')),
-          _KeyChip(label: '^C', light: light, onTap: () => onKey(TerminalKey.keyC, true)),
-          _KeyChip(label: '^D', light: light, onTap: () => onKey(TerminalKey.keyD, true)),
+          if (!kIsWeb) key('Photo', onPhoto, icon: Icons.photo_outlined),
+          if (newTab != null) key('New Tab', newTab, icon: Icons.add_rounded),
+          gap(),
+          key('/', () => onText('/')),
+          key('-', () => onText('-')),
+          key('|', () => onText('|')),
+          key('~', () => onText('~')),
+          key('^D', () => onKey(TerminalKey.keyD, true), hint: 'End of input'),
+          gap(),
+          key('Page Up', onScrollUp, icon: Icons.keyboard_double_arrow_up_rounded),
+          key('Page Down', onScrollDown, icon: Icons.keyboard_double_arrow_down_rounded),
         ],
       ),
     );
   }
 }
 
-class _KeyChip extends StatelessWidget {
-  const _KeyChip({
+/// One key: a flat Mac keycap with its label or symbol.
+class _KeyCap extends StatelessWidget {
+  const _KeyCap({
     required this.label,
     this.icon,
+    this.hint,
     this.light = false,
     required this.onTap,
   });
 
   final String label;
   final IconData? icon;
+  final String? hint;
   final bool light;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ink = light ? LightChrome.label : MicroColors.text;
+    final ink = light ? LightChrome.label : const Color(0xFFE6E5EA);
+    final icon = this.icon;
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: Material(
-        // Light: white keys with a hairline and a 1 px drop, like keyboard
-        // keys. Dark: translucent keys on the graphite bar.
-        color: light ? Colors.white : Colors.white.withValues(alpha: 0.075),
-        elevation: light ? 0.6 : 0,
-        shadowColor: Colors.black.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          canRequestFocus: false,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 14, color: ink),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
+      padding: const EdgeInsets.only(right: 5),
+      child: Tooltip(
+        message: hint ?? label,
+        child: Material(
+          color: light ? Colors.white : const Color(0xFF454449),
+          elevation: 0.8,
+          shadowColor: Colors.black,
+          borderRadius: BorderRadius.circular(7),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(7),
+            canRequestFocus: false,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 40),
+              child: Center(
+                widthFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  child: icon != null
+                      ? Icon(icon, size: 17, color: ink)
+                      : Text(
+                          label,
+                          style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w500),
+                        ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _KeyDivider extends StatelessWidget {
-  const _KeyDivider({this.light = false});
-
-  final bool light;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 20,
-      margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      color: light
-          ? LightChrome.hairline
-          : MicroColors.subtle.withValues(alpha: 0.25),
     );
   }
 }

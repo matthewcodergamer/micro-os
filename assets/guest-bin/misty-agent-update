@@ -1,0 +1,41 @@
+#!/bin/bash
+# misty-agent-update opencode
+# Brings OpenCode up to the newest release before it opens, at most once a day
+# (--now skips that). Written by Misty OS. The old version stays when anything
+# goes wrong, so a bad connection never leaves the phone without its agent.
+[ "$1" = opencode ] || exit 0
+stamp=~/.cache/misty-opencode-check
+mkdir -p ~/.cache
+if [ "$2" != --now ] && [ -n "$(find "$stamp" -mmin -1200 2>/dev/null)" ]; then exit 0; fi
+
+bin="$(command -v opencode)" && bin="$(readlink -f "$bin")" || exit 0
+version() { "$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1; }
+have="$(version "$bin")"
+# "latest" of the package OpenCode itself publishes. A few seconds at most:
+# opening OpenCode must not wait for a slow network.
+latest="$(curl -fsSL -m 5 https://registry.npmjs.org/@opencode%2Fcli/latest 2>/dev/null | grep -oE '"version":"[0-9]+\.[0-9]+\.[0-9]+"' | head -n 1 | grep -oE '[0-9.]+')"
+[ -n "$have" ] && [ -n "$latest" ] || exit 0
+date > "$stamp"
+[ "$have" = "$latest" ] && exit 0
+[ "$(printf '%s\n%s\n' "$have" "$latest" | sort -V | tail -n 1)" = "$latest" ] || exit 0
+
+printf 'Updating OpenCode %s to %s (once, about a minute)...\n' "$have" "$latest"
+old="$bin.previous"
+cp -f "$bin" "$old" || exit 0
+if curl -fsSL -m 20 https://opencode.ai/install -o ~/.cache/opencode-install.sh \
+    && timeout 600 bash ~/.cache/opencode-install.sh --no-modify-path >/dev/null 2>&1 \
+    && new="$(version "$bin")" && [ -n "$new" ] && [ "$new" != "$have" ]; then
+  # The plugin kit Smart Mode's plugin loads with, at the same version;
+  # OpenCode would otherwise fetch it on its first start.
+  case "$new" in 1.*) sdk=@opencode-ai/plugin ;; *) sdk=@opencode/plugin ;; esac
+  if [ -d ~/.config/opencode ] && command -v npm >/dev/null; then
+    (cd ~/.config/opencode && printf '{\n  "dependencies": {\n    "%s": "%s"\n  }\n}\n' "$sdk" "$new" > package.json \
+      && timeout 300 npm install --no-audit --no-fund --loglevel=error >/dev/null 2>&1)
+  fi
+  printf 'OpenCode %s is ready.\n' "$new"
+else
+  mv -f "$old" "$bin"
+  printf 'The update did not finish; OpenCode %s still works.\n' "$have"
+fi
+rm -f "$old" ~/.cache/opencode-install.sh
+exit 0

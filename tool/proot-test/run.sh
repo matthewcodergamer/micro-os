@@ -39,6 +39,15 @@ timed git-200-files /bin/bash -lc 'd=$(mktemp -d) && cd $d && git init -q . && f
 timed opencode-version /bin/bash -lc 'opencode --version'
 timed claude-version /bin/bash -lc 'claude --version'
 
+# An older image's OpenCode is updated in place, and its screen still opens.
+if [ "$MODE" = filtered ]; then
+  timed opencode-update /bin/bash -lc 'misty-agent-update opencode --now && opencode --version'
+  row opencode-now "$(tail -n 1 "$OUT/$MODE-opencode-update.log")"
+  "${GUEST[@]}" /bin/bash -lc 'cd /root/Projects 2>/dev/null; stty rows 40 cols 100 2>/dev/null; timeout 45 script -qfc "stty rows 40 cols 100; opencode" /dev/null' </dev/null >"$OUT/$MODE-opencode-screen.log" 2>&1
+  if grep -qaE 'Ask anything|ctrl.?\+p|agents' "$OUT/$MODE-opencode-screen.log"; then row opencode-screen opened; else row opencode-screen "NOT opened"; fi
+  row prompt "$(printf 'exit\n' | "${GUEST[@]}" /bin/bash -lc 'script -qc "bash -l" /dev/null' 2>/dev/null | tr -d '\r' | grep -a '%' | head -n 1)"
+fi
+
 t0=$(now)
 "${GUEST[@]}" /bin/bash -lc /root/.microos/start-desktop.sh >"$OUT/$MODE-desktop.log" 2>&1 &
 DESKTOP=$!

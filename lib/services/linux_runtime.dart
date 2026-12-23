@@ -11,6 +11,7 @@ import '../core/browser_navigation.dart';
 import '../core/linux_apps.dart';
 import '../platform/pty.dart';
 import 'background_session.dart';
+import 'guest_scripts.dart';
 import 'rootfs_extractor.dart';
 
 enum RuntimeStatus { checking, missing, installing, ready, failed }
@@ -423,7 +424,10 @@ class LinuxRuntime extends ChangeNotifier {
       await Directory(p.join(base.path, 'tmp')).create(recursive: true);
 
       // Before the first guest program starts; a saved answer takes no time.
-      if (_hasCurrentImage) await _checkFastTracing();
+      if (_hasCurrentImage) {
+        await _refreshGuestScripts();
+        await _checkFastTracing();
+      }
       status = _hasCurrentImage ? RuntimeStatus.ready : RuntimeStatus.missing;
       stage = status == RuntimeStatus.ready
           ? 'Pre-baked Linux ready'
@@ -487,9 +491,47 @@ class LinuxRuntime extends ChangeNotifier {
 
   /// Guest commands that ship with the app rather than the image, so they
   /// update with every APK: misty-show (images in the Terminal), misty-shot
-  /// (web page screenshots), misty-eval (Smart Mode's Eval Lab) and an
+  /// (web page screenshots), misty-eval (Smart Mode's Eval Lab),
+  /// misty-agent-update (newest OpenCode before it opens) and an
   /// imgcat that uses misty-show.
-  static const List<String> _guestHelpers = <String>['misty-show', 'misty-shot', 'misty-eval', 'imgcat'];
+  static const List<String> _guestHelpers = <String>[
+    'misty-show',
+    'misty-shot',
+    'misty-eval',
+    'misty-agent-update',
+    'imgcat',
+  ];
+
+  /// Brings Misty's launchers in an already unpacked Linux up to date with
+  /// this app (see [GuestScripts]). Runs before anything can start, and only
+  /// writes files that differ.
+  Future<void> _refreshGuestScripts() async {
+    try {
+      final files = GuestScripts.parse(await rootBundle.loadString(_setupAsset));
+      var updated = 0;
+      for (final MapEntry(key: guest, value: program) in GuestScripts.owned.entries) {
+        final content = files[guest];
+        if (content == null) continue;
+        final target = File('$rootfsPath$guest');
+        // Replace a link rather than write through it to a host path.
+        if (FileSystemEntity.isLinkSync(target.path)) Link(target.path).deleteSync();
+        if (target.existsSync() && target.readAsStringSync() == content) continue;
+        target.parent.createSync(recursive: true);
+        target.writeAsStringSync(content);
+        await _chmod(target.path, program ? '755' : '644');
+        updated++;
+      }
+      final bashrc = File(p.join(rootfsPath, 'root', '.bashrc'));
+      if (bashrc.existsSync()) {
+        final old = bashrc.readAsStringSync();
+        final next = GuestScripts.updateBashrc(old);
+        if (next != old) bashrc.writeAsStringSync(next);
+      }
+      if (updated > 0) _appendLog('[microos] updated $updated launcher(s) in Linux');
+    } catch (e) {
+      _appendLog('[microos] could not update the launchers: $e');
+    }
+  }
 
   Future<void> _installGuestHelpers() async {
     for (final name in _guestHelpers) {
@@ -565,6 +607,7 @@ class LinuxRuntime extends ChangeNotifier {
       if (_hasCurrentImage) {
         // The APK already contains the complete toolchain; nothing is
         // downloaded on the phone. Hand over to the desktop immediately.
+        await _refreshGuestScripts();
         await _checkFastTracing();
         status = RuntimeStatus.ready;
         progress = 1;

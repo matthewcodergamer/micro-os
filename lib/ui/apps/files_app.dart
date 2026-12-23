@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
@@ -18,17 +19,19 @@ import '../../services/misty_show.dart';
 import '../drag_payload.dart';
 import '../glass.dart';
 import '../mac_icons.dart';
+import '../mac_menu.dart';
+import '../window_frame.dart' show WindowChrome;
 import 'terminal_images.dart';
 
 const Color _accent = Color(0xFF0A84FF);
 const Color _content = Color(0xFF1E1E20);
-const Color _bar = Color(0xFF2A2A2D);
+const Color _bar = Color(0xFF2B2A2E);
 const Color _hairline = Color(0x24FFFFFF);
 const Color _secondary = Color(0x99EBEBF5);
 const Color _tertiary = Color(0x4DEBEBF5);
 const Color _red = Color(0xFFFF453A);
 
-/// A place in the sidebar (desktop) or the place strip (phone).
+/// A place in the sidebar.
 class _Place {
   const _Place(this.label, this.path, this.icon, this.kind);
 
@@ -42,10 +45,10 @@ class _Place {
 
 /// Finder for the Linux filesystem and the phone's storage.
 ///
-/// In a desktop window it is macOS Finder: a translucent sidebar of
-/// favourites and locations, back/forward, an icon or list view with
-/// columns, and a path bar. Full screen on a phone it reads like the Files
-/// app: a large title, a search field, place pills and a roomy grid or list.
+/// macOS Finder: a translucent sidebar that runs up under the traffic lights,
+/// a single toolbar, an icon or list view, and a path bar. In a narrow window
+/// or on a phone in portrait it is the same Finder with the sidebar folded
+/// away behind a button.
 class FilesApp extends StatefulWidget {
   const FilesApp({
     super.key,
@@ -66,7 +69,7 @@ class FilesApp extends StatefulWidget {
 
 class _FilesAppState extends State<FilesApp> {
   String _path = '/root';
-  List<_FileEntry> _entries = const [];
+  List<_FileEntry> _entries = <_FileEntry>[];
   bool _loading = true;
   bool _listView = false;
 
@@ -76,6 +79,18 @@ class _FilesAppState extends State<FilesApp> {
   String _search = '';
   String? _error;
   int _request = 0;
+
+  /// Names picked with a mouse, or in the phone's Select mode.
+  final Set<String> _selected = <String>{};
+  bool _selecting = false;
+  _Sort _sortBy = _Sort.name;
+
+  /// Narrow layout: the sidebar slid in, the search field open.
+  bool _sidebarOpen = false;
+  bool _searchOpen = false;
+  final FocusNode _focus = FocusNode(debugLabel: 'Finder');
+  String? _lastTapped;
+  DateTime _lastTap = DateTime.fromMillisecondsSinceEpoch(0);
   final List<String> _back = <String>[];
   final List<String> _forward = <String>[];
 
@@ -122,6 +137,7 @@ class _FilesAppState extends State<FilesApp> {
   void dispose() {
     FileOps.revision.removeListener(_onFilesChanged);
     _searchController.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -201,6 +217,10 @@ class _FilesAppState extends State<FilesApp> {
     setState(() {
       _path = path;
       _search = '';
+      _selected.clear();
+      _selecting = false;
+      _sidebarOpen = false;
+      _searchOpen = false;
     });
     _load();
   }
@@ -247,7 +267,14 @@ class _FilesAppState extends State<FilesApp> {
   void _sort(List<_FileEntry> entries) {
     entries.sort((a, b) {
       if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      final old = DateTime.fromMillisecondsSinceEpoch(0);
+      final order = switch (_sortBy) {
+        _Sort.name => 0,
+        _Sort.date => (b.modified ?? old).compareTo(a.modified ?? old),
+        _Sort.size => b.size.compareTo(a.size),
+        _Sort.kind => _kindLabel(a).compareTo(_kindLabel(b)),
+      };
+      return order != 0 ? order : a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
   }
 
@@ -374,6 +401,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     final total = _showHidden ? _entries.length : _entries.where((e) => !e.name.startsWith('.')).length;
     final shown = _visibleEntries.length;
     String items(int n) => n == 1 ? '1 item' : '$n items';
+    if (_selected.isNotEmpty) return '${_selected.length} of ${items(total)} selected';
     if (_search.trim().isNotEmpty) return '$shown of ${items(total)}';
     return items(total);
   }
@@ -645,71 +673,44 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     }
   }
 
-  Future<void> _showEntryActions(_FileEntry entry) async {
+  /// Right-click or a held finger: the item's menu, at the pointer.
+  Future<void> _showEntryActions(_FileEntry entry, Offset position) async {
     final trash = _inTrash;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: MicroColors.panelSolid,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: _EntryIcon(entry: entry, hostPath: _hostPath(entry), size: 36),
-              title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(_kindLabel(entry)),
-            ),
-            const Divider(height: 1),
-            if (!trash)
-              ListTile(
-                leading: Icon(entry.isDirectory ? Icons.folder_open_rounded : Icons.open_in_new_rounded),
-                title: const Text('Open'),
-                onTap: () => Navigator.pop(context, 'open'),
-              ),
-            if (trash)
-              ListTile(
-                leading: const Icon(Icons.restore_rounded),
-                title: const Text('Put Back'),
-                onTap: () => Navigator.pop(context, 'restore'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: const Text('Get Info'),
-              onTap: () => Navigator.pop(context, 'info'),
-            ),
-            if (!trash && !entry.isDirectory && _isImage(entry.name))
-              ListTile(
-                leading: const Icon(Icons.image_rounded),
-                title: const Text('Copy Image'),
-                onTap: () => Navigator.pop(context, 'copy-image'),
-              ),
-            if (!trash && entry.isDirectory && widget.onOpenTerminal != null)
-              ListTile(
-                leading: const Icon(Icons.terminal_rounded),
-                title: const Text('Open in Terminal'),
-                onTap: () => Navigator.pop(context, 'terminal'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('Copy Path'),
-              onTap: () => Navigator.pop(context, 'copy'),
-            ),
-            if (!trash)
-              ListTile(
-                leading: const Icon(Icons.drive_file_rename_outline_rounded),
-                title: const Text('Rename'),
-                onTap: () => Navigator.pop(context, 'rename'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded, color: _red),
-              title: Text(trash ? 'Delete Immediately' : 'Move to Trash'),
-              onTap: () => Navigator.pop(context, trash ? 'destroy' : 'delete'),
-            ),
-          ],
-        ),
-      ),
+    // The menu acts on the whole selection when it was opened on part of it.
+    final group = _selected.contains(entry.name) && _selected.length > 1;
+    _groupNames = Set<String>.of(_selected);
+    if (!group && !_selected.contains(entry.name)) {
+      setState(() => _selected
+        ..clear()
+        ..add(entry.name));
+    }
+    final action = await showMacMenu<String>(
+      context,
+      position,
+      title: group ? '${_selected.length} items' : entry.name,
+      <MacMenuItem<String>>[
+        if (trash) const MacMenuItem('Put Back', 'restore', icon: Icons.restore_rounded),
+        if (!trash && !group)
+          MacMenuItem('Open', 'open', icon: entry.isDirectory ? Icons.folder_open_rounded : Icons.open_in_new_rounded),
+        if (!trash && !group && entry.isDirectory && widget.onOpenTerminal != null)
+          const MacMenuItem('Open in Terminal', 'terminal', icon: Icons.terminal_rounded),
+        if (!group) const MacMenuItem('Get Info', 'info', icon: Icons.info_outline_rounded),
+        const MacMenuItem.divider(),
+        if (!trash && !group) const MacMenuItem('Rename', 'rename', icon: Icons.drive_file_rename_outline_rounded),
+        if (!trash && !group && !entry.isDirectory && _isImage(entry.name))
+          const MacMenuItem('Copy Image', 'copy-image', icon: Icons.image_outlined),
+        if (!group) const MacMenuItem('Copy Path', 'copy', icon: Icons.copy_rounded),
+        const MacMenuItem.divider(),
+        if (trash)
+          const MacMenuItem('Delete Immediately', 'destroy', icon: Icons.delete_outline_rounded, destructive: true)
+        else
+          const MacMenuItem('Move to Trash', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+      ],
     );
+    if (mounted && !_selecting && action != 'open') setState(_selected.clear);
+    if (group && action != null) {
+      return _groupAction(action, _namesOf(entry, group: true));
+    }
     if (!mounted || action == null) return;
     final path = _entryPath(entry);
     switch (action) {
@@ -776,6 +777,46 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         } catch (error) {
           _notifyActionError(error);
         }
+    }
+  }
+
+  List<String> _namesOf(_FileEntry entry, {required bool group}) {
+    if (!group) return <String>[entry.name];
+    return <String>[
+      for (final e in _entries)
+        if (_groupNames.contains(e.name)) e.name,
+    ];
+  }
+
+  Set<String> _groupNames = <String>{};
+
+  /// Trash, Put Back or delete for several items at once.
+  Future<void> _groupAction(String action, List<String> names) async {
+    if (names.isEmpty) return;
+    final paths = <String>[for (final name in names) _path == '/' ? '/$name' : '$_path/$name'];
+    try {
+      switch (action) {
+        case 'delete':
+          await FileOps.moveToTrash(widget.runtime, paths);
+          _notify('Moved ${names.length} items to the Trash');
+        case 'restore':
+          await FileOps.restoreFromTrash(widget.runtime, names);
+        case 'destroy':
+          final ok = await _confirm(
+            title: 'Delete ${names.length} items immediately?',
+            message: 'You can’t undo this.',
+            action: 'Delete',
+          );
+          if (ok) await FileOps.deleteFromTrash(widget.runtime, names);
+      }
+    } catch (error) {
+      _notifyActionError(error);
+    }
+    if (mounted) {
+      setState(() {
+        _selected.clear();
+        _selecting = false;
+      });
     }
   }
 
@@ -873,13 +914,20 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   /// Wraps a file or folder so it can be picked up and dragged (to the Trash,
-  /// into a folder, onto Terminal). Holding without moving opens its menu.
+  /// into a folder, onto the desktop or Terminal), together with the rest of
+  /// the selection. Holding without moving opens its menu.
   Widget _draggableEntry(_FileEntry entry, Widget child) {
-    final drag = FileDrag(<String>[_entryPath(entry)], label: entry.name, isDirectory: entry.isDirectory);
+    final group = _selected.contains(entry.name) && _selected.length > 1;
+    final names = group ? _selected.toList() : <String>[entry.name];
+    final drag = FileDrag(
+      <String>[for (final name in names) _path == '/' ? '/$name' : '$_path/$name'],
+      label: group ? '${names.length} items' : entry.name,
+      isDirectory: entry.isDirectory,
+    );
     return MistyDraggable(
       data: drag,
       feedback: FileDragFeedback(drag: drag),
-      onMenu: (_) => _showEntryActions(entry),
+      onMenu: (position) => _showEntryActions(entry, position),
       child: child,
     );
   }
@@ -890,35 +938,135 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     return _folderDropTarget(folder: _entryPath(entry), radius: radius, child: item);
   }
 
+  /// A finger opens with one tap. A mouse selects, and opens on the second
+  /// click; Ctrl, Shift or Command adds to the selection.
+  void _tapped(_FileEntry entry, PointerDeviceKind kind) {
+    _focus.requestFocus();
+    final mouse = kind == PointerDeviceKind.mouse || kind == PointerDeviceKind.trackpad;
+    final keys = HardwareKeyboard.instance;
+    if (_selecting || (mouse && (keys.isControlPressed || keys.isMetaPressed || keys.isShiftPressed))) {
+      setState(() {
+        if (!_selected.remove(entry.name)) _selected.add(entry.name);
+      });
+      return;
+    }
+    if (!mouse) {
+      _open(entry);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastTapped == entry.name && now.difference(_lastTap).inMilliseconds < 450) {
+      _lastTapped = null;
+      _open(entry);
+      return;
+    }
+    _lastTapped = entry.name;
+    _lastTap = now;
+    setState(() => _selected
+      ..clear()
+      ..add(entry.name));
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || !node.hasPrimaryFocus) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    final command = keys.isControlPressed || keys.isMetaPressed;
+    final key = event.logicalKey;
+    if (command && key == LogicalKeyboardKey.keyA) {
+      setState(() => _selected.addAll(_visibleEntries.map((e) => e.name)));
+    } else if ((key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) && _selected.isNotEmpty) {
+      unawaited(_groupAction(_inTrash ? 'destroy' : 'delete', _selected.toList()));
+    } else if (key == LogicalKeyboardKey.enter && _selected.length == 1) {
+      for (final entry in _visibleEntries) {
+        if (entry.name == _selected.first) {
+          _open(entry);
+          break;
+        }
+      }
+    } else if (key == LogicalKeyboardKey.escape && _selected.isNotEmpty) {
+      setState(_selected.clear);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// The menu of the folder itself: the "⋯" button, or a right-click on the
+  /// empty space.
+  Future<void> _folderMenu(Offset position) async {
+    final action = await showMacMenu<Object>(context, position, <MacMenuItem<Object>>[
+      if (_inTrash)
+        MacMenuItem('Empty Trash…', 'empty', enabled: _entries.isNotEmpty, destructive: true)
+      else ...[
+        const MacMenuItem('New Folder', 'folder'),
+        const MacMenuItem('Paste Image', 'paste'),
+        if (widget.onOpenTerminal != null) const MacMenuItem('Open Terminal Here', 'terminal'),
+      ],
+      MacMenuItem(_selecting ? 'Done Selecting' : 'Select Items', 'select'),
+      const MacMenuItem.divider(),
+      for (final sort in _Sort.values) MacMenuItem('Sort by ${sort.label}', sort, checked: _sortBy == sort),
+      const MacMenuItem.divider(),
+      MacMenuItem('Show Hidden Files', 'hidden', checked: _showHidden),
+    ]);
+    if (!mounted || action == null) return;
+    if (action is _Sort) {
+      setState(() {
+        _sortBy = action;
+        _sort(_entries);
+      });
+      return;
+    }
+    switch (action) {
+      case 'empty':
+        await _emptyTrash();
+      case 'folder':
+        await _createFolder();
+      case 'paste':
+        await _pasteImage();
+      case 'terminal':
+        widget.onOpenTerminal?.call(<String>['/bin/bash', '-lc', r'cd -- "$1"; exec bash', 'microos-terminal', _path]);
+      case 'select':
+        setState(() {
+          _selecting = !_selecting;
+          _selected.clear();
+        });
+      case 'hidden':
+        setState(() => _showHidden = !_showHidden);
+    }
+  }
+
   // ---------------------------------------------------------------- build
+
+  static const double _toolbarHeight = 52;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 620;
-        return ColoredBox(
+    final chrome = WindowChrome.maybeOf(context);
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: LayoutBuilder(
+        builder: (context, constraints) => ColoredBox(
           color: _content,
-          child: wide
-              ? _desktopLayout()
-              // A quarter-tiled window has no room for a phone's tall header.
-              : _phoneLayout(constraints.maxWidth, short: constraints.maxHeight < 330),
-        );
-      },
+          child: constraints.maxWidth >= 600
+              ? _wideLayout(chrome)
+              : _narrowLayout(chrome, constraints.maxWidth, short: constraints.maxHeight < 330),
+        ),
+      ),
     );
   }
 
-  // ------------------------------------------------------- desktop layout
+  Widget _handled(WindowChrome? chrome, Widget child) => chrome == null ? child : chrome.handle(child);
 
-  Widget _desktopLayout() {
+  Widget _wideLayout(WindowChrome? chrome) {
     return Row(
       children: [
-        SizedBox(width: 196, child: _sidebar()),
-        Container(width: 0.6, color: Colors.black.withValues(alpha: 0.5)),
+        SizedBox(width: 188, child: _sidebar(chrome, lights: true)),
+        Container(width: 0.8, color: Colors.black.withValues(alpha: 0.7)),
         Expanded(
           child: Column(
             children: [
-              _toolbar(),
+              _wideToolbar(chrome),
               Expanded(child: _contentArea(wide: true, width: 0)),
               _pathBar(),
             ],
@@ -928,19 +1076,85 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     );
   }
 
-  Widget _sidebar() {
+  /// The sidebar and, on a narrow window, what slides over the files.
+  Widget _narrowLayout(WindowChrome? chrome, double width, {required bool short}) {
+    return Stack(
+      children: [
+        Column(
+          children: [
+            _narrowToolbar(chrome, short: short),
+            if (_searchOpen)
+              Container(
+                color: _bar,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
+                child: _searchField(autofocus: true),
+              ),
+            Expanded(child: _contentArea(wide: false, width: width)),
+            _pathBar(),
+          ],
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !_sidebarOpen,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _sidebarOpen = false),
+              child: AnimatedOpacity(
+                opacity: _sidebarOpen ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: const ColoredBox(color: Color(0x73000000)),
+              ),
+            ),
+          ),
+        ),
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          top: 0,
+          bottom: 0,
+          left: _sidebarOpen ? 0 : -252,
+          width: 240,
+          child: ExcludeSemantics(excluding: !_sidebarOpen, child: _sidebar(chrome, lights: true)),
+        ),
+      ],
+    );
+  }
+
+  Widget _sidebar(WindowChrome? chrome, {required bool lights}) {
     return Glass(
-      tint: const Color(0xC21E1E22),
+      tint: const Color(0xB81C1B20),
       rim: false,
       sheen: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sidebarHeader('Favorites'),
-          for (final place in _availableFavorites) _sidebarRow(place),
-          const SizedBox(height: 12),
-          _sidebarHeader('Locations'),
-          for (final place in _locations) _sidebarRow(place),
+          if (chrome != null && lights)
+            SizedBox(
+              height: _toolbarHeight,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: chrome.handle(const SizedBox.expand())),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(padding: const EdgeInsets.only(left: 8), child: chrome.lights),
+                  ),
+                ],
+              ),
+            )
+          else
+            const SizedBox(height: 12),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(9, 2, 9, 12),
+              children: [
+                _sidebarHeader('Favorites'),
+                for (final place in _availableFavorites) _sidebarRow(place),
+                const SizedBox(height: 14),
+                _sidebarHeader('Locations'),
+                for (final place in _locations) _sidebarRow(place),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -948,7 +1162,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   Widget _sidebarHeader(String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 5),
+      padding: const EdgeInsets.fromLTRB(9, 0, 8, 4),
       child: Text(
         label,
         style: const TextStyle(color: _tertiary, fontSize: 11, fontWeight: FontWeight.w700),
@@ -958,33 +1172,31 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
 
   Widget _sidebarRow(_Place place) {
     final selected = _path == place.path;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 1),
-      child: _folderDropTarget(
-        folder: place.path,
-        radius: BorderRadius.circular(7),
-        child: Material(
-          color: selected ? Colors.white.withValues(alpha: 0.13) : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(7),
-            onTap: () => _navigate(place.path),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(place.icon, size: 17, color: _accent),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      place.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                    ),
+    return _folderDropTarget(
+      folder: place.path,
+      radius: BorderRadius.circular(6),
+      child: Material(
+        color: selected ? const Color(0x29FFFFFF) : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          hoverColor: const Color(0x0FFFFFFF),
+          onTap: () => selected ? setState(() => _sidebarOpen = false) : _navigate(place.path),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              children: [
+                Icon(place.icon, size: 17, color: _accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    place.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFF0F0F2), fontSize: 13.5),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -992,70 +1204,173 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     );
   }
 
-  Widget _toolbar() {
+  Widget _toolbarSurface(WindowChrome? chrome, {required double height, required Widget child}) {
     return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: const BoxDecoration(
+      height: height,
+      decoration: BoxDecoration(
         color: _bar,
-        border: Border(bottom: BorderSide(color: _hairline, width: 0.6)),
+        border: _searchOpen
+            ? null
+            : Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.6), width: 0.8)),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          _ToolButton(
-            icon: Icons.chevron_left_rounded,
-            tooltip: 'Back',
-            iconSize: 24,
-            onTap: _back.isEmpty ? null : _goBack,
-          ),
-          _ToolButton(
-            icon: Icons.chevron_right_rounded,
-            tooltip: 'Forward',
-            iconSize: 24,
-            onTap: _forward.isEmpty ? null : _goForward,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              _titleFor(_path),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-          ),
-          _ToolButton(
-            icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-            tooltip: _showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
-            iconSize: 17,
-            onTap: () => setState(() => _showHidden = !_showHidden),
-          ),
-          const SizedBox(width: 2),
-          _ViewSwitch(list: _listView, onChanged: (list) => setState(() => _listView = list)),
-          const SizedBox(width: 4),
-          if (_inTrash)
-            _PillButton(
-              label: 'Empty',
-              destructive: true,
-              onTap: _loading || _entries.isEmpty ? null : _emptyTrash,
-            )
-          else
-            _ToolButton(
-              icon: Icons.create_new_folder_outlined,
-              tooltip: 'New Folder',
-              onTap: _loading ? null : _createFolder,
-            ),
-          if (!_inTrash)
-            _ToolButton(
-              icon: Icons.content_paste_rounded,
-              tooltip: 'Paste Image',
-              onTap: _loading ? null : _pasteImage,
-            ),
-          const SizedBox(width: 6),
-          SizedBox(width: 180, child: _searchField(compact: true)),
+          Positioned.fill(child: _handled(chrome, const SizedBox.expand())),
+          Positioned.fill(child: child),
         ],
       ),
     );
   }
+
+  Widget _title({required bool small}) {
+    // Taps and drags on the title belong to the window behind it.
+    return IgnorePointer(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _titleFor(_path),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFFF2F2F4), fontSize: 15, fontWeight: FontWeight.w700, height: 1.15),
+          ),
+          if (small && !_loading)
+            Text(
+              _statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: _secondary, fontSize: 11, height: 1.2),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuButton() {
+    return Builder(
+      builder: (context) => _ToolButton(
+        icon: Icons.more_horiz_rounded,
+        tooltip: 'More',
+        iconSize: 20,
+        onTap: () {
+          final box = context.findRenderObject()! as RenderBox;
+          _folderMenu(box.localToGlobal(Offset(box.size.width / 2, box.size.height + 2)));
+        },
+      ),
+    );
+  }
+
+  Widget _wideToolbar(WindowChrome? chrome) {
+    return _toolbarSurface(
+      chrome,
+      height: _toolbarHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          children: [
+            _ToolButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'Back',
+              iconSize: 25,
+              onTap: _back.isEmpty ? null : _goBack,
+            ),
+            _ToolButton(
+              icon: Icons.chevron_right_rounded,
+              tooltip: 'Forward',
+              iconSize: 25,
+              onTap: _forward.isEmpty ? null : _goForward,
+            ),
+            const SizedBox(width: 6),
+            Expanded(child: _title(small: false)),
+            if (_inTrash) ...[
+              _PillButton(
+                label: 'Empty',
+                destructive: true,
+                onTap: _loading || _entries.isEmpty ? null : _emptyTrash,
+              ),
+              const SizedBox(width: 8),
+            ],
+            _ViewSwitch(list: _listView, onChanged: (list) => setState(() => _listView = list)),
+            const SizedBox(width: 6),
+            _menuButton(),
+            const SizedBox(width: 6),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 170),
+                child: _searchField(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _narrowToolbar(WindowChrome? chrome, {required bool short}) {
+    final crumbs = _crumbs(_path);
+    final parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+    return _toolbarSurface(
+      chrome,
+      height: short ? 42 : _toolbarHeight,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8, right: 6),
+        child: Row(
+          children: [
+            if (chrome != null) ...[chrome.lights, const SizedBox(width: 4)],
+            if (_back.isNotEmpty || parent != null)
+              _ToolButton(
+                icon: Icons.chevron_left_rounded,
+                tooltip: 'Back',
+                iconSize: 26,
+                onTap: _back.isNotEmpty ? _goBack : () => _navigate(parent!.path),
+              )
+            else
+              _sidebarButton(),
+            const SizedBox(width: 4),
+            Expanded(child: _title(small: !short)),
+            if (_back.isNotEmpty || parent != null) _sidebarButton(),
+            if (_selecting)
+              _PillButton(
+                label: 'Done',
+                onTap: () => setState(() {
+                  _selecting = false;
+                  _selected.clear();
+                }),
+              )
+            else ...[
+              _ToolButton(
+                icon: _listView ? Icons.grid_view_rounded : Icons.format_list_bulleted_rounded,
+                tooltip: _listView ? 'as Icons' : 'as List',
+                iconSize: 19,
+                onTap: () => setState(() => _listView = !_listView),
+              ),
+              _ToolButton(
+                icon: Icons.search_rounded,
+                tooltip: 'Search',
+                iconSize: 20,
+                onTap: () => setState(() {
+                  _searchOpen = !_searchOpen;
+                  if (!_searchOpen) {
+                    _search = '';
+                    _searchController.clear();
+                  }
+                }),
+              ),
+            ],
+            _menuButton(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sidebarButton() => _ToolButton(
+        icon: Icons.view_sidebar_outlined,
+        tooltip: 'Show Sidebar',
+        iconSize: 19,
+        onTap: () => setState(() => _sidebarOpen = true),
+      );
 
   Widget _pathBar() {
     final crumbs = _crumbs(_path);
@@ -1069,234 +1384,90 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: Row(
-                children: [
-                  for (var i = 0; i < crumbs.length; i++) ...[
-                    if (i > 0)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 2),
-                        child: Icon(Icons.chevron_right_rounded, size: 14, color: _tertiary),
-                      ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: () => _navigate(crumbs[i].path),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FinderItemIcon(kind: crumbs[i].kind, size: 14),
-                            const SizedBox(width: 4),
-                            Text(
-                              crumbs[i].label,
-                              style: TextStyle(
-                                color: i == crumbs.length - 1 ? Colors.white : _secondary,
-                                fontSize: 11.5,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < crumbs.length; i++) ...[
+                      if (i > 0)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 1),
+                          child: Icon(Icons.chevron_right_rounded, size: 14, color: _tertiary),
+                        ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(4),
+                        onTap: () => _navigate(crumbs[i].path),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FinderItemIcon(kind: crumbs[i].kind, size: 14),
+                              const SizedBox(width: 4),
+                              Text(
+                                crumbs[i].label,
+                                style: TextStyle(
+                                  color: i == crumbs.length - 1 ? const Color(0xFFE4E4E8) : _secondary,
+                                  fontSize: 11.5,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
           const SizedBox(width: 10),
-          Text(_statusText, style: const TextStyle(color: _secondary, fontSize: 11)),
+          Text(_loading ? '' : _statusText, style: const TextStyle(color: _secondary, fontSize: 11)),
         ],
       ),
     );
   }
 
-  Widget _searchField({required bool compact}) {
+  Widget _searchField({bool autofocus = false}) {
+    OutlineInputBorder border(BorderSide side) =>
+        OutlineInputBorder(borderRadius: BorderRadius.circular(7), borderSide: side);
     return SizedBox(
-      height: compact ? 30 : 38,
+      height: 30,
       child: TextField(
         controller: _searchController,
+        autofocus: autofocus,
         onChanged: (value) => setState(() => _search = value),
-        style: TextStyle(color: Colors.white, fontSize: compact ? 13 : 15),
+        style: const TextStyle(color: Colors.white, fontSize: 13),
         cursorColor: _accent,
+        cursorHeight: 15,
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
           hintText: 'Search',
-          hintStyle: TextStyle(color: _secondary, fontSize: compact ? 13 : 15),
-          prefixIcon: Icon(Icons.search_rounded, size: compact ? 17 : 20, color: _secondary),
-          prefixIconConstraints: BoxConstraints(minWidth: compact ? 30 : 36),
+          hintStyle: const TextStyle(color: _secondary, fontSize: 13),
+          prefixIcon: const Icon(Icons.search_rounded, size: 16, color: _secondary),
+          prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 30),
+          suffixIconConstraints: const BoxConstraints(minWidth: 26, minHeight: 30),
           suffixIcon: _search.isEmpty
               ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.cancel_rounded, size: 16, color: _secondary),
-                  onPressed: () {
+              : GestureDetector(
+                  onTap: () {
                     _searchController.clear();
                     setState(() => _search = '');
                   },
+                  child: const Icon(Icons.cancel_rounded, size: 15, color: _secondary),
                 ),
           isDense: true,
+          isCollapsed: true,
           contentPadding: EdgeInsets.zero,
           filled: true,
-          fillColor: const Color(0x1FFFFFFF),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 8 : 11),
-            borderSide: const BorderSide(color: _accent, width: 1.2),
-          ),
+          fillColor: const Color(0x1AFFFFFF),
+          border: border(BorderSide.none),
+          enabledBorder: border(const BorderSide(color: Color(0x14FFFFFF), width: 0.8)),
+          focusedBorder: border(const BorderSide(color: _accent, width: 1.6)),
         ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------------- phone layout
-
-  Widget _phoneLayout(double width, {bool short = false}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _phoneHeader(short: short),
-        Expanded(child: _contentArea(wide: false, width: width)),
-      ],
-    );
-  }
-
-  Widget _phoneHeader({bool short = false}) {
-    final crumbs = _crumbs(_path);
-    final parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // One row holds the folder name and the actions, like the large-title
-          // header of a phone file manager. A separate action row used to float
-          // above the title with an empty left half on the home screen.
-          SizedBox(
-            height: short ? 38 : 46,
-            child: Row(
-              children: [
-                if (parent != null)
-                  _ToolButton(
-                    icon: Icons.chevron_left_rounded,
-                    tooltip: 'Back to ${parent.label}',
-                    color: _accent,
-                    iconSize: 26,
-                    onTap: () => _navigate(parent.path),
-                  )
-                else
-                  const SizedBox(width: 6),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Text(
-                      _titleFor(_path),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: short ? 17 : 30,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.6,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_inTrash)
-                  TextButton(
-                    onPressed: _loading || _entries.isEmpty ? null : _emptyTrash,
-                    style: TextButton.styleFrom(foregroundColor: _red),
-                    child: const Text('Empty', style: TextStyle(fontSize: 16)),
-                  )
-                else
-                  _ToolButton(
-                    icon: Icons.create_new_folder_outlined,
-                    tooltip: 'New Folder',
-                    color: _accent,
-                    iconSize: 22,
-                    onTap: _loading ? null : _createFolder,
-                  ),
-                if (!_inTrash)
-                  _ToolButton(
-                    icon: Icons.content_paste_rounded,
-                    tooltip: 'Paste Image',
-                    color: _accent,
-                    iconSize: 22,
-                    onTap: _loading ? null : _pasteImage,
-                  ),
-                _ToolButton(
-                  icon: _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                  tooltip: _showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
-                  color: _accent,
-                  iconSize: 21,
-                  onTap: () => setState(() => _showHidden = !_showHidden),
-                ),
-                _ToolButton(
-                  icon: _listView ? Icons.grid_view_rounded : Icons.format_list_bulleted_rounded,
-                  tooltip: _listView ? 'Show as Icons' : 'Show as List',
-                  color: _accent,
-                  iconSize: 22,
-                  onTap: () => setState(() => _listView = !_listView),
-                ),
-              ],
-            ),
-          ),
-          if (!short) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 1, 10, 10),
-            child: Text(_loading ? ' ' : _statusText, style: const TextStyle(color: _secondary, fontSize: 13)),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _searchField(compact: false),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 34,
-            // The places are wider than a phone; the last pill used to be cut
-            // mid-word with no sign that the row scrolls. Fade the edge so the
-            // clipped pill reads as "more to the right".
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) => const LinearGradient(
-                colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
-                stops: [0, 0.9, 1],
-              ).createShader(rect),
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                children: [
-                  for (final place in <_Place>[..._availableFavorites, ..._locations])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _folderDropTarget(
-                        folder: place.path,
-                        radius: BorderRadius.circular(17),
-                        child: _PlacePill(
-                          place: place,
-                          selected: place.path == _path,
-                          onTap: () => _navigate(place.path),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          ],
-          const Divider(height: 1, thickness: 0.6, color: _hairline),
-        ],
       ),
     );
   }
@@ -1304,6 +1475,35 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   // --------------------------------------------------------------- content
 
   Widget _contentArea({required bool wide, required double width}) {
+    // Clicking the empty space clears the selection; a right-click (or a
+    // held finger) there is the folder's own menu. Dropping files there moves
+    // them into this folder.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () {
+        _focus.requestFocus();
+        if (_selected.isNotEmpty && !_selecting) setState(_selected.clear);
+      },
+      onSecondaryTapUp: (details) => _folderMenu(details.globalPosition),
+      onLongPressStart: (details) => _folderMenu(details.globalPosition),
+      child: DragTarget<MistyDrag>(
+        onWillAcceptWithDetails: (details) {
+          final data = details.data;
+          return data is FileDrag && data.paths.every((path) => path.substring(0, path.lastIndexOf('/')) != _path && path != _path);
+        },
+        onAcceptWithDetails: (details) => _dropInto(details.data as FileDrag, _path),
+        builder: (context, candidates, _) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: candidates.isEmpty ? null : Border.all(color: _accent, width: 2),
+          ),
+          child: _files(wide: wide, width: width),
+        ),
+      ),
+    );
+  }
+
+  Widget _files({required bool wide, required double width}) {
     if (_loading) {
       return const Center(child: CupertinoActivityIndicator(color: Colors.white70, radius: 12));
     }
@@ -1347,19 +1547,19 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _grid(List<_FileEntry> entries, {required bool wide, required double width}) {
-    const iconSize = 58.0;
+    const iconSize = 64.0;
     final delegate = wide
         ? const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 112,
-            childAspectRatio: 0.84,
-            crossAxisSpacing: 6,
-            mainAxisSpacing: 8,
+            maxCrossAxisExtent: 116,
+            mainAxisExtent: 112,
+            crossAxisSpacing: 4,
+            mainAxisSpacing: 6,
           )
         : SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: width < 360 ? 3 : 4,
-            childAspectRatio: 0.84,
-            crossAxisSpacing: 4,
-            mainAxisSpacing: 10,
+            crossAxisCount: width < 350 ? 3 : 4,
+            mainAxisExtent: 114,
+            crossAxisSpacing: 2,
+            mainAxisSpacing: 6,
           );
     return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -1379,10 +1579,11 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                 : entry.isDirectory
                     ? null
                     : _formatSize(entry.size),
-            onTap: () => _open(entry),
-            onSecondaryTap: () => _showEntryActions(entry),
+            selected: _selected.contains(entry.name),
+            onTap: (kind) => _tapped(entry, kind),
+            onSecondaryTap: (position) => _showEntryActions(entry, position),
           ),
-          radius: BorderRadius.circular(10),
+          radius: BorderRadius.circular(8),
         );
       },
     );
@@ -1424,13 +1625,22 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               const dim = TextStyle(color: _secondary, fontSize: 12);
               return _withDrop(
                 entry,
-                Material(
-                  color: i.isOdd ? const Color(0x0AFFFFFF) : Colors.transparent,
-                  child: InkWell(
-                    onTap: () => _open(entry),
-                    onSecondaryTap: () => _showEntryActions(entry),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) => _tapped(entry, details.kind),
+                    onSecondaryTapUp: (details) => _showEntryActions(entry, details.globalPosition),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: _selected.contains(entry.name)
+                            ? const Color(0xFF0A5BCB)
+                            : i.isOdd
+                                ? const Color(0x0AFFFFFF)
+                                : null,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Row(
                         children: [
                           Expanded(
@@ -1484,10 +1694,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                 : '${_formatSize(entry.size)} · ${_dateLabel(entry.modified)}';
         return _withDrop(
           entry,
-          InkWell(
-            onTap: () => _open(entry),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 9, 12, 9),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) => _tapped(entry, details.kind),
+            onSecondaryTapUp: (details) => _showEntryActions(entry, details.globalPosition),
+            child: Container(
+              color: _selected.contains(entry.name) ? const Color(0xFF0A5BCB) : null,
+              padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
               child: Row(
                 children: [
                   SizedBox(
@@ -1515,10 +1728,17 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                   if (entry.isDirectory && !_inTrash)
                     const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 22)
                   else
-                    IconButton(
-                      tooltip: 'More',
-                      icon: const Icon(Icons.more_horiz_rounded, color: _secondary, size: 20),
-                      onPressed: () => _showEntryActions(entry),
+                    Builder(
+                      builder: (context) => _ToolButton(
+                        icon: Icons.more_horiz_rounded,
+                        tooltip: 'Actions',
+                        color: _secondary,
+                        iconSize: 20,
+                        onTap: () {
+                          final box = context.findRenderObject()! as RenderBox;
+                          _showEntryActions(entry, box.localToGlobal(Offset(0, box.size.height)));
+                        },
+                      ),
                     ),
                 ],
               ),
@@ -1576,11 +1796,14 @@ class _EntryIcon extends StatelessWidget {
   }
 }
 
+/// An icon with its name. Selected, it looks as it does in Finder: a soft
+/// plate behind the icon and the name on blue.
 class _GridTile extends StatefulWidget {
   const _GridTile({
     required this.entry,
     required this.hostPath,
     required this.iconSize,
+    required this.selected,
     required this.onTap,
     required this.onSecondaryTap,
     this.subtitle,
@@ -1590,8 +1813,9 @@ class _GridTile extends StatefulWidget {
   final String? hostPath;
   final double iconSize;
   final String? subtitle;
-  final VoidCallback onTap;
-  final VoidCallback onSecondaryTap;
+  final bool selected;
+  final ValueChanged<PointerDeviceKind> onTap;
+  final ValueChanged<Offset> onSecondaryTap;
 
   @override
   State<_GridTile> createState() => _GridTileState();
@@ -1603,46 +1827,41 @@ class _GridTileState extends State<_GridTile> {
   @override
   Widget build(BuildContext context) {
     final subtitle = widget.subtitle;
+    final on = widget.selected || _pressed;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
+      onTapUp: (details) {
+        setState(() => _pressed = false);
+        widget.onTap(details.kind);
+      },
       onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      onSecondaryTap: widget.onSecondaryTap,
+      onSecondaryTapUp: (details) => widget.onSecondaryTap(details.globalPosition),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          // macOS selection: a soft rounded plate behind the icon.
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 90),
-            padding: const EdgeInsets.all(5),
+          Container(
+            width: widget.iconSize + 10,
+            height: widget.iconSize + 4,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _pressed ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              color: on ? const Color(0x24FFFFFF) : null,
+              borderRadius: BorderRadius.circular(6),
             ),
-            child: SizedBox(
-              width: widget.iconSize,
-              height: widget.iconSize,
-              child: Center(
-                child: _EntryIcon(entry: widget.entry, hostPath: widget.hostPath, size: widget.iconSize),
-              ),
-            ),
+            child: _EntryIcon(entry: widget.entry, hostPath: widget.hostPath, size: widget.iconSize - 2),
           ),
           const SizedBox(height: 3),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 90),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(
-              color: _pressed ? _accent : Colors.transparent,
+              color: on ? const Color(0xFF0A5BCB) : null,
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
               widget.entry.name,
               textAlign: TextAlign.center,
-              maxLines: 2,
+              maxLines: subtitle == null ? 2 : 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 11.5, height: 1.2),
+              style: const TextStyle(color: Color(0xFFF2F2F4), fontSize: 12, height: 1.2),
             ),
           ),
           if (subtitle != null)
@@ -1650,7 +1869,7 @@ class _GridTileState extends State<_GridTile> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _secondary, fontSize: 10),
+              style: const TextStyle(color: Color(0xFF6CB4F5), fontSize: 10.5, height: 1.3),
             ),
         ],
       ),
@@ -1663,7 +1882,7 @@ class _ToolButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.color = Colors.white,
+    this.color = const Color(0xFFDCDCE0),
     this.iconSize = 19,
   });
 
@@ -1768,44 +1987,6 @@ class _PillButton extends StatelessWidget {
   }
 }
 
-class _PlacePill extends StatelessWidget {
-  const _PlacePill({required this.place, required this.selected, required this.onTap});
-
-  final _Place place;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? _accent : Colors.white.withValues(alpha: 0.1),
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(place.icon, size: 16, color: selected ? Colors.white : _accent),
-              const SizedBox(width: 6),
-              Text(
-                place.label,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Centered icon, title and message for empty folders, the empty Trash,
 /// searches with no results and errors.
 class _Placeholder extends StatelessWidget {
@@ -1850,6 +2031,17 @@ class _Placeholder extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _Sort {
+  name('Name'),
+  date('Date Modified'),
+  size('Size'),
+  kind('Kind');
+
+  const _Sort(this.label);
+
+  final String label;
 }
 
 class _FileEntry {

@@ -25,6 +25,7 @@ class ControlCenterOverlay extends StatelessWidget {
   const ControlCenterOverlay({
     super.key,
     required this.topPadding,
+    this.fromBottom,
     required this.onClose,
     required this.runtime,
     required this.stats,
@@ -37,6 +38,10 @@ class ControlCenterOverlay extends StatelessWidget {
   });
 
   final double topPadding;
+
+  /// Set by the taskbar layout: the panel rises this far above the bottom
+  /// edge instead of hanging from the menu bar.
+  final double? fromBottom;
   final VoidCallback onClose;
   final LinuxRuntime runtime;
   final SystemStats stats;
@@ -94,7 +99,8 @@ class ControlCenterOverlay extends StatelessWidget {
           child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onClose),
         ),
         Positioned(
-          top: top,
+          top: fromBottom == null ? top : null,
+          bottom: fromBottom == null ? null : fromBottom! + 8,
           right: 10,
           width: width,
           child: Glass(
@@ -103,7 +109,7 @@ class ControlCenterOverlay extends StatelessWidget {
             shadow: true,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: math.max(240, media.size.height - top - media.padding.bottom - 12),
+                maxHeight: math.max(240, media.size.height - top - (fromBottom ?? media.padding.bottom) - 12),
               ),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(12),

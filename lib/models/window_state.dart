@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
+
 /// Every application that can be hosted in a desktop window.
 ///
 /// Each one is a real, working app. (Earlier builds listed Maps, Mail,
@@ -33,7 +35,7 @@ extension AppIdInfo on AppId {
         AppId.terminal => 'Terminal',
         AppId.desktop => 'Linux Desktop',
         AppId.browser => 'Browser',
-        AppId.files => 'Files',
+        AppId.files => 'Finder',
         AppId.opencode => 'OpenCode',
         AppId.claude => 'Claude Code',
         AppId.codex => 'Codex',
@@ -73,7 +75,7 @@ extension AppIdInfo on AppId {
         AppId.terminal => const Size(700, 440),
         AppId.desktop => const Size(860, 560),
         AppId.browser => const Size(900, 600),
-        AppId.files => const Size(720, 470),
+        AppId.files => const Size(780, 500),
         AppId.opencode ||
         AppId.claude ||
         AppId.codex ||
@@ -105,17 +107,22 @@ class ManagedWindow {
     required this.id,
     required this.app,
     required this.title,
-    required this.rect,
+    required Rect rect,
     required this.zIndex,
     this.args,
-  });
+  }) : geometry = ValueNotifier<Rect>(rect);
 
   final int id;
   final AppId app;
   final List<String>? args;
   String title;
-  Rect rect;
   int zIndex;
+
+  /// Where the window is. Its frame listens to this alone, so dragging or
+  /// resizing one window repaints that window, not the whole desktop.
+  final ValueNotifier<Rect> geometry;
+  Rect get rect => geometry.value;
+  set rect(Rect value) => geometry.value = value;
 
   bool minimized = false;
   bool maximized = false;
@@ -123,4 +130,8 @@ class ManagedWindow {
 
   /// True when the window is locked to the usable area (phone portrait).
   bool pinned = false;
+
+  /// Mobile: the green light lets the window use the full width, without the
+  /// margin of wallpaper around it.
+  bool edgeToEdge = false;
 }

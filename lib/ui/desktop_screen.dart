@@ -16,6 +16,7 @@ import '../core/terminal_profiles.dart';
 import '../core/theme.dart';
 import '../core/wallpapers.dart';
 import '../models/window_state.dart';
+import '../services/file_ops.dart';
 import '../services/image_clipboard.dart';
 import '../services/opencode_pack.dart';
 import '../services/settings_store.dart';
@@ -36,9 +37,11 @@ import 'glass.dart';
 import 'home_screen.dart';
 import 'install_screen.dart';
 import 'login_screen.dart';
+import 'mac_menu.dart';
 import 'mobile_status_bar.dart';
 import 'spotlight.dart';
 import 'status_bar.dart';
+import 'taskbar.dart';
 import 'wallpaper.dart';
 import 'window_frame.dart';
 
@@ -327,25 +330,23 @@ class _DesktopScreenState extends State<DesktopScreen>
 
   /// Right-click (or long-press) on the empty desktop.
   Future<void> _desktopMenu(Offset position, SettingsStore settings) async {
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromCenter(center: position, width: 1, height: 1),
-        Offset.zero & overlay.size,
-      ),
-      items: const [
-        PopupMenuItem(value: 'terminal', height: 38, child: Text('New Terminal Window')),
-        PopupMenuItem(value: 'paste-image', height: 38, child: Text('Paste Image')),
-        PopupMenuItem(value: 'files', height: 38, child: Text('New Files Window')),
-        PopupMenuItem(value: 'note', height: 38, child: Text('New Note')),
-        PopupMenuDivider(),
-        PopupMenuItem(value: 'wallpaper', height: 38, child: Text('Change Wallpaper…')),
-        PopupMenuItem(value: 'overview', height: 38, child: Text('Show All Windows')),
-        PopupMenuItem(value: 'launchpad', height: 38, child: Text('Show Launchpad')),
-        PopupMenuItem(value: 'settings', height: 38, child: Text('System Settings…')),
+    final mobile = AppScope.of(context).desktop.mobileMode;
+    final choice = await showMacMenu<String>(context, position, <MacMenuItem<String>>[
+      if (!mobile) const MacMenuItem('New Folder', 'folder'),
+      const MacMenuItem('New Note', 'note'),
+      const MacMenuItem('Paste Image', 'paste-image'),
+      const MacMenuItem.divider(),
+      const MacMenuItem('Open Terminal', 'terminal'),
+      const MacMenuItem('Open Finder', 'files'),
+      if (!mobile) ...[
+        const MacMenuItem.divider(),
+        const MacMenuItem('Clean Up Icons', 'clean-up'),
+        const MacMenuItem('Show All Windows', 'overview'),
       ],
-    );
+      const MacMenuItem.divider(),
+      const MacMenuItem('Change Wallpaper…', 'wallpaper'),
+      const MacMenuItem('System Settings…', 'settings'),
+    ]);
     if (!mounted || choice == null) return;
     switch (choice) {
       case 'terminal':
@@ -358,10 +359,17 @@ class _DesktopScreenState extends State<DesktopScreen>
         _openApp(AppId.notes);
       case 'wallpaper':
         await _pickWallpaper(context, settings);
+      case 'folder':
+        final runtime = AppScope.of(context).runtime;
+        try {
+          await FileOps.newFolder(runtime, '/root/Desktop');
+        } catch (error) {
+          _snack('$error'.replaceFirst('Bad state: ', ''));
+        }
+      case 'clean-up':
+        await settings.cleanUpDesktop();
       case 'overview':
         setState(() => _switcher = true);
-      case 'launchpad':
-        setState(() => _launchpad = true);
       case 'settings':
         _openApp(AppId.settings);
     }
@@ -387,7 +395,8 @@ class _DesktopScreenState extends State<DesktopScreen>
       return;
     }
     if (!mounted) return;
-    _openFolder('/root/Desktop');
+    FileOps.revision.value++;
+    if (scope.desktop.mobileMode) _openFolder('/root/Desktop');
     _snack('Pasted ${guest.split('/').last} on the Desktop');
   }
 
@@ -421,7 +430,9 @@ class _DesktopScreenState extends State<DesktopScreen>
 
         final mobile = resolveMobileShell(settings.shellMode, size);
         // Mobile gets an iPhone-style status bar, Desktop the macOS menu bar.
-        final top = insets.top + (mobile ? kMobileStatusBarHeight : kMenuBarHeight);
+        // The taskbar layout has no menu bar: its bar is at the bottom.
+        final taskbar = !mobile && settings.desktopLayout == DesktopLayout.taskbar;
+        final top = insets.top + (mobile ? kMobileStatusBarHeight : (taskbar ? 0 : kMenuBarHeight));
         // Keep the Dock above Android's mandatory system-gesture strip. This
         // avoids placing interactive controls directly under Home/Back swipes.
         final gestureBottom = media.systemGestureInsets.bottom;
@@ -437,9 +448,6 @@ class _DesktopScreenState extends State<DesktopScreen>
                 size.height < 480);
         final focusedWindow = desktop.focused;
         final onHome = focusedWindow == null;
-        // The app in front is light (the white Terminal): the status bar,
-        // the strip under the app and the home indicator follow it.
-        final frontLight = mobile && !onHome && _lightWindow(focusedWindow, settings);
         final fullScreenApp =
             focusedWindow?.maximized == true || focusedWindow?.pinned == true;
         final alwaysVisibleDock =
@@ -453,12 +461,15 @@ class _DesktopScreenState extends State<DesktopScreen>
                 settings.dockVisibilityMode == DockVisibilityMode.autoHide);
         // A visible desktop Dock reserves space so windows never sit
         // underneath it. Full-screen and mobile apps own the whole screen.
-        final reserveForDock = !mobile && !fullScreenApp && !dockAutoHides;
+        final reserveForDock = !mobile && !taskbar && !fullScreenApp && !dockAutoHides;
         // Without a reserved Dock, the slim home-indicator pill gets a band
         // of its own above the gesture strip, so it never sits on an app's
         // bottom controls (the terminal key row, Calculator's 0 key).
-        final bottomReserve =
-            reserveForDock ? dockMetrics.reserved : _kIndicatorBand;
+        final bottomReserve = taskbar
+            ? kTaskbarHeight
+            : reserveForDock
+                ? dockMetrics.reserved
+                : _kIndicatorBand;
         final bottom = math.max(0.0, dockBottom + bottomReserve);
 
         // Sync geometry
@@ -491,7 +502,7 @@ class _DesktopScreenState extends State<DesktopScreen>
         // The home indicator: on Mobile it sits under the app in front and a
         // tap or swipe up goes home, like an iPhone; on Desktop it stands in
         // for a tucked-away Dock and slides it back up.
-        final showIndicator = mobile ? !onHome : hideDock;
+        final showIndicator = mobile ? !onHome : hideDock && !taskbar;
         final VoidCallback indicatorAction = mobile ? desktop.goHome : _revealDock;
 
         return WallpaperGlassScope(
@@ -520,13 +531,15 @@ class _DesktopScreenState extends State<DesktopScreen>
                   behavior: HitTestBehavior.translucent,
                   onSecondaryTapUp: (d) => _desktopMenu(d.globalPosition, settings),
                   onLongPressStart: (d) => _desktopMenu(d.globalPosition, settings),
-                  child: RepaintBoundary(
+                  child: Offstage(
+                    // A phone app covers the home screen: do not draw it.
+                    offstage: mobile && !onHome,
+                    child: RepaintBoundary(
                     child: HomeLayer(
                       mobile: mobile,
-                      cursorMode: settings.cursorMode,
                       topInset: top,
                       // The mobile home screen carries its own glass Dock.
-                      bottomInset: mobile ? dockBottom : dockBottom + dockMetrics.reserved,
+                      bottomInset: mobile ? dockBottom : dockBottom + (taskbar ? kTaskbarHeight : dockMetrics.reserved),
                       stats: stats,
                       runtime: runtime,
                       onOpenApp: _openApp,
@@ -545,6 +558,17 @@ class _DesktopScreenState extends State<DesktopScreen>
                       }),
                     ),
                   ),
+                  ),
+                ),
+              ),
+
+            // Mobile: the wallpaper goes out of focus behind the window in
+            // front, so its margins read as depth.
+            if (unlocked && mobile && !onHome)
+              const Positioned.fill(
+                key: ValueKey<String>('window-backdrop'),
+                child: IgnorePointer(
+                  child: RepaintBoundary(child: FrostedWallpaper(tint: Color(0x40000000), child: SizedBox.expand())),
                 ),
               ),
 
@@ -593,6 +617,7 @@ class _DesktopScreenState extends State<DesktopScreen>
 
             if (unlocked) ...[
               // Menu bar (Desktop) or status bar (Mobile)
+              if (!taskbar)
               Positioned(
                 key: const ValueKey<String>('menu-bar'),
                 top: 0,
@@ -602,8 +627,6 @@ class _DesktopScreenState extends State<DesktopScreen>
                     ? MobileStatusBar(
                         height: top,
                         topInset: insets.top,
-                        solid: !onHome,
-                        light: frontLight,
                         onControlCenter: () => setState(() {
                           _control = true;
                           _spotlight = false;
@@ -633,7 +656,34 @@ class _DesktopScreenState extends State<DesktopScreen>
               ),
               // The macOS Dock belongs to the Desktop experience; the mobile
               // home screen has its own.
-              if (!mobile)
+              if (taskbar)
+                Positioned(
+                  key: const ValueKey<String>('taskbar'),
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Taskbar(
+                    bottomInset: dockBottom,
+                    startOpen: _launchpad,
+                    onStart: () => setState(() {
+                      _launchpad = !_launchpad;
+                      _spotlight = false;
+                      _control = false;
+                    }),
+                    onSearch: () => setState(() {
+                      _spotlight = !_spotlight;
+                      _launchpad = false;
+                      _control = false;
+                    }),
+                    onControlCenter: () => setState(() {
+                      _control = !_control;
+                      _spotlight = false;
+                      _launchpad = false;
+                    }),
+                    onOpen: _openApp,
+                  ),
+                )
+              else if (!mobile)
                 Positioned(
                   key: const ValueKey<String>('dock'),
                   left: 0,
@@ -645,21 +695,6 @@ class _DesktopScreenState extends State<DesktopScreen>
                     onLaunchpad: () => setState(() => _launchpad = true),
                     onOpen: (app) => _openApp(app),
                     onOpenFolder: _openFolder,
-                  ),
-                ),
-              // On Mobile the app in front owns the strip under it, like the
-              // solid status bar above it, so no sliver of wallpaper shows.
-              if (mobile && !onHome)
-                Positioned(
-                  key: const ValueKey<String>('home-indicator-strip'),
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: dockBottom + _kIndicatorBand,
-                  child: IgnorePointer(
-                    child: ColoredBox(
-                      color: frontLight ? LightChrome.accessory : const Color(0xFF111113),
-                    ),
                   ),
                 ),
               if (showIndicator)
@@ -691,10 +726,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                         height: 5,
                         margin: const EdgeInsets.only(top: (_kIndicatorBand - 5) / 2),
                         decoration: BoxDecoration(
-                          // Black over a light app, like iOS.
-                          color: mobile && frontLight
-                              ? Colors.black.withValues(alpha: 0.8)
-                              : Colors.white.withValues(alpha: mobile ? 0.7 : 0.42),
+                          color: Colors.white.withValues(alpha: mobile ? 0.7 : 0.42),
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
@@ -714,7 +746,31 @@ class _DesktopScreenState extends State<DesktopScreen>
                     },
                   ),
                 ),
-              if (_launchpad)
+              if (_launchpad && taskbar)
+                Positioned(
+                  key: const ValueKey<String>('start-menu'),
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  // The taskbar stays usable under the open menu.
+                  bottom: dockBottom + kTaskbarHeight,
+                  child: StartMenu(
+                    top: insets.top,
+                    bottom: 0,
+                    onClose: () => setState(() => _launchpad = false),
+                    onOpen: _openApp,
+                    onOpenLinux: (app) {
+                      setState(() => _launchpad = false);
+                      _launchLinux(app);
+                    },
+                    onOpenFolder: _openFolder,
+                    onLock: () {
+                      setState(() => _launchpad = false);
+                      desktop.lock();
+                    },
+                  ),
+                )
+              else if (_launchpad)
                 _animateOverlay(
                   'launchpad',
                   LaunchpadOverlay(
@@ -740,6 +796,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                   'control-center',
                   ControlCenterOverlay(
                     topPadding: top,
+                    fromBottom: taskbar ? dockBottom + kTaskbarHeight : null,
                     mobile: mobile,
                     onClose: () => setState(() => _control = false),
                     onShowWindows: () => setState(() {

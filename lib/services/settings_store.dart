@@ -21,6 +21,7 @@ class SettingsStore extends ChangeNotifier {
   static const _kOpenCodeSmartMode = 'opencode.smart_mode';
   static const _kTerminalFontSize = 'terminal.font_size';
   static const _kTerminalProfile = 'terminal.profile';
+  static const _kTerminalLook = 'terminal.look';
   static const _kDockAutoHide = 'dock.auto_hide';
   static const _kDockVisibility = 'dock.visibility';
   static const _kShellMode = 'shell.mode';
@@ -39,6 +40,10 @@ class SettingsStore extends ChangeNotifier {
   static const _kDockRemoved = 'dock.removed';
   static const _kDockAdded = 'dock.added';
   static const _kHomeHidden = 'home.hidden';
+  static const _kDesktopLayout = 'desktop.layout';
+  static const _kDesktopIcons = 'desktop.icons';
+  static const _kDesktopApps = 'desktop.apps';
+  static const _kDesktopHidden = 'desktop.hidden';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -92,6 +97,18 @@ class SettingsStore extends ChangeNotifier {
   /// Apps dragged off the phone home screen (still in Launchpad / search).
   Set<String> homeHidden = <String>{};
 
+  /// Menu bar and Dock, or a taskbar with a Start menu.
+  DesktopLayout desktopLayout = DesktopLayout.mac;
+
+  /// Where desktop icons were dragged to: icon id -> grid column (counted
+  /// from the right edge) and row. Icons not listed line up by themselves.
+  Map<String, ({int column, int row})> desktopIcons = <String, ({int column, int row})>{};
+
+  /// App shortcuts on the desktop (an [AppId] name, or "linux:" + app id),
+  /// and the standard folders taken off it.
+  List<String> desktopApps = <String>[];
+  Set<String> desktopHidden = <String>{};
+
   bool get hasPassword =>
       loginPasswordStorageUnavailable ||
       (loginPassword != null && loginPassword!.isNotEmpty);
@@ -110,6 +127,15 @@ class SettingsStore extends ChangeNotifier {
         (prefs.getDouble(_kTerminalFontSize) ?? 13).clamp(10, 18).toDouble();
     terminalProfile =
         prefs.getString(_kTerminalProfile) ?? kDefaultTerminalProfile;
+    // The white profile used to be the default. Everyone on it moves to the
+    // dark Mac look once; choosing white again afterwards sticks.
+    if ((prefs.getInt(_kTerminalLook) ?? 1) < 2) {
+      if (terminalProfile == 'basic' || terminalProfile == 'basic-light') {
+        terminalProfile = kDefaultTerminalProfile;
+        await prefs.setString(_kTerminalProfile, terminalProfile);
+      }
+      await prefs.setInt(_kTerminalLook, 2);
+    }
     userName = prefs.getString(_kUserName) ?? 'Misty OS User';
     final storedDockVisibility = prefs.getString(_kDockVisibility);
     dockVisibilityMode = storedDockVisibility == null
@@ -137,6 +163,10 @@ class SettingsStore extends ChangeNotifier {
     dockRemoved = (prefs.getStringList(_kDockRemoved) ?? const <String>[]).toSet();
     dockAdded = prefs.getStringList(_kDockAdded) ?? <String>[];
     homeHidden = (prefs.getStringList(_kHomeHidden) ?? const <String>[]).toSet();
+    desktopLayout = DesktopLayout.fromStorage(prefs.getString(_kDesktopLayout));
+    desktopApps = prefs.getStringList(_kDesktopApps) ?? <String>[];
+    desktopHidden = (prefs.getStringList(_kDesktopHidden) ?? const <String>[]).toSet();
+    desktopIcons = _decodeIcons(prefs.getStringList(_kDesktopIcons) ?? const <String>[]);
 
     // Migrate older installations that kept the password in plain preferences.
     final legacyPassword = prefs.getString(_kLoginPassword);
@@ -266,12 +296,91 @@ class SettingsStore extends ChangeNotifier {
     await prefs.setStringList(_kHomeHidden, homeHidden.toList());
   }
 
-  /// Puts every app back on the Dock and the home screen.
+  Future<void> setDesktopLayout(DesktopLayout value) async {
+    if (desktopLayout == value) return;
+    desktopLayout = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDesktopLayout, value.name);
+  }
+
+  /// Stored as "column,row,id"; an id may contain anything but starts last.
+  static Map<String, ({int column, int row})> _decodeIcons(List<String> lines) {
+    final icons = <String, ({int column, int row})>{};
+    for (final line in lines) {
+      final parts = line.split(',');
+      if (parts.length < 3) continue;
+      final column = int.tryParse(parts[0]);
+      final row = int.tryParse(parts[1]);
+      if (column == null || row == null) continue;
+      icons[parts.sublist(2).join(',')] = (column: column, row: row);
+    }
+    return icons;
+  }
+
+  /// Remembers where icons were dropped.
+  Future<void> placeDesktopIcons(Map<String, ({int column, int row})> moved) async {
+    if (moved.isEmpty) return;
+    desktopIcons = <String, ({int column, int row})>{...desktopIcons, ...moved};
+    notifyListeners();
+    await _saveDesktop();
+  }
+
+  /// Lines every icon up again.
+  Future<void> cleanUpDesktop() async {
+    if (desktopIcons.isEmpty) return;
+    desktopIcons = <String, ({int column, int row})>{};
+    notifyListeners();
+    await _saveDesktop();
+  }
+
+  Future<void> addToDesktop(String id) async {
+    if (desktopApps.contains(id)) return;
+    desktopApps = <String>[...desktopApps, id];
+    notifyListeners();
+    await _saveDesktop();
+  }
+
+  /// Takes a shortcut or a standard folder off the desktop.
+  Future<void> removeFromDesktop(String id) async {
+    if (id.startsWith('app:')) {
+      desktopApps = <String>[
+        for (final app in desktopApps)
+          if (app != id.substring(4)) app,
+      ];
+    } else {
+      desktopHidden = <String>{...desktopHidden, id};
+    }
+    desktopIcons = <String, ({int column, int row})>{...desktopIcons}..remove(id);
+    notifyListeners();
+    await _saveDesktop();
+  }
+
+  Future<void> _saveDesktop() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kDesktopApps, desktopApps);
+    await prefs.setStringList(_kDesktopHidden, desktopHidden.toList());
+    await prefs.setStringList(_kDesktopIcons, <String>[
+      for (final MapEntry(:key, :value) in desktopIcons.entries) '${value.column},${value.row},$key',
+    ]);
+  }
+
+  Future<void> showOnHome(String app) async {
+    if (!homeHidden.remove(app)) return;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kHomeHidden, homeHidden.toList());
+  }
+
+  /// Puts every app back on the Dock, the home screen and the desktop.
   Future<void> resetDockAndHome() async {
     dockRemoved.clear();
     dockAdded.clear();
     homeHidden.clear();
+    desktopHidden = <String>{};
+    desktopIcons = <String, ({int column, int row})>{};
     notifyListeners();
+    await _saveDesktop();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kDockRemoved);
     await prefs.remove(_kDockAdded);

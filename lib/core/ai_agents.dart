@@ -97,6 +97,7 @@ if ! command -v "\$2" >/dev/null 2>&1; then
   printf '\\n\\033[1m%s is not installed yet.\\033[0m Open it again from Launchpad to install it.\\n\\n' "\$2"
   exec bash -l
 fi
+command -v misty-agent-update >/dev/null 2>&1 && misty-agent-update "\$2"
 "\$2"
 exec bash -l
 ''';

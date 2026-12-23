@@ -1176,6 +1176,25 @@ git config --global credential.helper store
 git config --global user.name "MicroOS User" 2>/dev/null
 git config --global user.email "microos@localhost" 2>/dev/null
 
+# The prompt and greeting of a Mac's Terminal.
+mkdir -p /usr/local/share/misty
+cat > /usr/local/share/misty/prompt.sh <<'PROMPT'
+# Written by Misty OS and updated with the app. To change the prompt, set PS1
+# in ~/.bashrc after the line that reads this file.
+PS1='\u@misty \W % '
+case $- in
+  *i*)
+    if [ -z "$MISTY_GREETED" ] && [ -t 1 ]; then
+      export MISTY_GREETED=1
+      mkdir -p ~/.cache
+      [ -s ~/.cache/misty-last-login ] && printf 'Last login: %s on %s\n' "$(cat ~/.cache/misty-last-login)" "$(basename "$(tty)")"
+      date '+%a %b %e %H:%M:%S' > ~/.cache/misty-last-login
+    fi
+    ;;
+esac
+PROMPT
+chmod 644 /usr/local/share/misty/prompt.sh
+
 cat >> /root/.bashrc <<'EOF'
 
 # --- MicroOS ---------------------------------------------------------------
@@ -1188,15 +1207,10 @@ export CHROMIUM_BIN=/usr/local/bin/chrome
 export PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/chrome
 export XCURSOR_THEME=WhiteSur-cursors
 export XCURSOR_SIZE=24
-export PS1='\[\e[38;5;39m\]\u@microos\[\e[0m\]:\[\e[38;5;114m\]\w\[\e[0m\]\$ '
+. /usr/local/share/misty/prompt.sh
 command -v microos-mem >/dev/null && :
 alias ll='ls -alF'
 [ -d /mnt/android ] && alias phone='cd /mnt/android'
-[ -z "$MICROOS_BANNER_SHOWN" ] && [ -n "$PS1" ] && {
-  export MICROOS_BANNER_SHOWN=1
-  printf '\n  MicroOS · Ubuntu 24.04 · %s\n' "$(uname -m)"
-  printf '  /mnt/android = phone storage · opencode · gh · rustc · node\n\n'
-}
 EOF
 
 # -----------------------------------------------------------------------------

@@ -444,6 +444,14 @@ class DesktopState extends ChangeNotifier {
     }
   }
 
+  /// Mobile: margins around the window, or the whole width for its content.
+  void toggleEdgeToEdge(int id) {
+    for (final w in windows) {
+      if (w.id == id) w.edgeToEdge = !w.edgeToEdge;
+    }
+    notifyListeners();
+  }
+
   void setTitle(int id, String title) {
     final w = windows.cast<ManagedWindow?>().firstWhere(
           (x) => x!.id == id,
@@ -569,8 +577,8 @@ class DesktopState extends ChangeNotifier {
     // Keep a little of the title bar visible.
     left = _clampD(left, area.left - w.rect.width + 80, area.right - 80);
     top = _clampD(top, area.top, area.bottom - 40);
+    // Only this window's frame follows (see ManagedWindow.geometry).
     w.rect = Rect.fromLTWH(left, top, w.rect.width, w.rect.height);
-    notifyListeners();
   }
 
   void resizeEdges(
@@ -616,7 +624,6 @@ class DesktopState extends ChangeNotifier {
     r = _clampD(r, l + 280, area.right + 40);
     b = _clampD(b, t + 180, area.bottom + 40);
     w.rect = Rect.fromLTRB(l, t, r, b);
-    notifyListeners();
   }
 
   @override

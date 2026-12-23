@@ -2,12 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../app_scope.dart';
 import '../core/linux_apps.dart';
 import '../core/macos_design.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
+import 'app_actions.dart';
+import 'drag_payload.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
+import 'mac_menu.dart';
 
 /// One searchable Launchpad/Spotlight result, native or a real Linux app.
 class _LauncherEntry {
@@ -32,6 +36,8 @@ class _LauncherEntry {
 
   /// Shorter names for the Launchpad grid ("Settings", "Writer").
   String get gridLabel => native?.shortTitle ?? linux!.shortTitle;
+
+  MistyDrag get drag => native != null ? AppDrag(native!) : LinuxAppDrag(linux!);
 
   Widget icon(double size) {
     final linuxApp = linux;
@@ -269,6 +275,48 @@ class LaunchpadOverlay extends StatefulWidget {
 }
 
 class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
+  /// Hold an icon, or right-click it.
+  Future<void> _menu(_LauncherEntry entry, Offset position, {required bool gone}) async {
+    final scope = AppScope.of(context);
+    final settings = scope.settings;
+    final desktop = !scope.desktop.mobileMode;
+    final native = entry.native;
+    final linux = entry.linux;
+    final id = native?.name ?? 'linux:${linux!.id}';
+    final choice = await showMacMenu<String>(
+      context,
+      position,
+      title: entry.title,
+      <MacMenuItem<String>>[
+        MacMenuItem(gone ? 'Install' : 'Open', 'open', icon: Icons.open_in_new_rounded),
+        if (desktop && native != null) const MacMenuItem('Keep in Dock', 'dock', icon: Icons.push_pin_outlined),
+        if (desktop && !settings.desktopApps.contains(id))
+          const MacMenuItem('Add to Desktop', 'desktop', icon: Icons.add_to_home_screen_rounded),
+        if (!desktop && native != null && settings.homeHidden.contains(native.name))
+          const MacMenuItem('Add to Home Screen', 'home', icon: Icons.add_to_home_screen_rounded),
+        if (linux != null && !gone && canDeleteLinuxApp(linux)) ...[
+          const MacMenuItem.divider(),
+          const MacMenuItem('Delete App…', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+        ],
+      ],
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case 'open':
+        _open(entry);
+      case 'dock':
+        await settings.addToDock(native!.name);
+      case 'desktop':
+        await settings.addToDesktop(id);
+      case 'home':
+        await settings.showOnHome(native!.name);
+      case 'delete':
+        final overlay = context;
+        await deleteLinuxApp(overlay, linux!);
+        if (mounted) widget.onClose();
+    }
+  }
+
   final TextEditingController _search = TextEditingController();
 
   @override
@@ -301,7 +349,16 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
               entry.title.toLowerCase().contains(query) ||
               entry.subtitle.toLowerCase().contains(query),
         )
-        .toList(growable: false);
+        .toList();
+    // Deleted programs move to the end, faded; a tap installs them again.
+    final runtime = AppScope.of(context).runtime;
+    final missing = <_LauncherEntry>{
+      for (final entry in apps)
+        if (entry.linux != null && !linuxAppPresent(runtime, entry.linux!)) entry,
+    };
+    apps
+      ..removeWhere(missing.contains)
+      ..addAll(missing);
     // macOS Launchpad: the whole screen turns to frosted glass, a search
     // field sits at the top and the apps float on it. Tapping empty space
     // closes it.
@@ -383,16 +440,39 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
                             itemCount: apps.length,
                             itemBuilder: (context, index) {
                               final entry = apps[index];
-                              return Semantics(
+                              final gone = missing.contains(entry);
+                              final art = entry.icon(icon);
+                              return MistyDraggable(
+                                data: entry.drag,
+                                feedback: art,
+                                // On its way to the desktop or the Dock: get
+                                // out of the way.
+                                onMoved: AppScope.of(context).desktop.mobileMode ? null : widget.onClose,
+                                onMenu: (position) => _menu(entry, position, gone: gone),
+                                child: Semantics(
                                 button: true,
                                 label: entry.title,
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onTap: () => _open(entry),
+                                  onSecondaryTapUp: (details) => _menu(entry, details.globalPosition, gone: gone),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      entry.icon(icon),
+                                      if (gone)
+                                        Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            Opacity(opacity: 0.45, child: art),
+                                            const Positioned(
+                                              right: -4,
+                                              bottom: -2,
+                                              child: Icon(Icons.cloud_download_rounded, size: 20, color: Colors.white),
+                                            ),
+                                          ],
+                                        )
+                                      else
+                                        art,
                                       const SizedBox(height: 8),
                                       Text(
                                         entry.gridLabel,
@@ -409,6 +489,7 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
                                       ),
                                     ],
                                   ),
+                                ),
                                 ),
                               );
                             },

@@ -57,9 +57,7 @@ export const TERMINAL_SETUP = [
   `cat > /root/.profile <<'END'
 export TERM=xterm-256color LANG=C.UTF-8 PAGER=less EDITOR=nano
 export PATH="$HOME/.opencode/bin:$HOME/.local/bin:/usr/local/bin:$PATH"
-if [ -n "$BASH" ]; then
-export PS1='\\[\\e[1;32m\\]root@misty\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '
-else export PS1='root@misty:\\w# '; fi
+PS1='\\u@misty \\W % '
 alias ls='ls --color=auto' ll='ls -la'
 END
 cp /root/.profile /root/.bashrc`,

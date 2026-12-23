@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../core/format.dart';
-import '../core/theme.dart';
 import 'calendar_sheet.dart';
 
 /// iPhone-style status bar for the Mobile experience: the time on the left,
@@ -15,8 +14,6 @@ class MobileStatusBar extends StatefulWidget {
     super.key,
     required this.height,
     required this.topInset,
-    required this.solid,
-    this.light = false,
     required this.onControlCenter,
   });
 
@@ -24,13 +21,6 @@ class MobileStatusBar extends StatefulWidget {
   final double height;
   final double topInset;
 
-  /// An app fills the screen: paint the app chrome colour behind the bar so
-  /// it reads as one surface with the app's title bar.
-  final bool solid;
-
-  /// The app in front is light (e.g. the white Terminal): a light bar with
-  /// dark glyphs, like iOS over a light app.
-  final bool light;
   final VoidCallback onControlCenter;
 
   @override
@@ -58,8 +48,7 @@ class _MobileStatusBarState extends State<MobileStatusBar> {
   Widget build(BuildContext context) {
     final stats = AppScope.of(context).stats;
     final now = DateTime.now();
-    final dark = widget.solid && widget.light;
-    final ink = dark ? Colors.black : Colors.white;
+    const ink = Colors.white;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onControlCenter,
@@ -70,17 +59,12 @@ class _MobileStatusBarState extends State<MobileStatusBar> {
         duration: const Duration(milliseconds: 220),
         height: widget.height,
         padding: EdgeInsets.only(top: widget.topInset, left: 28, right: 22),
-        decoration: BoxDecoration(
-          color: widget.solid
-              ? (widget.light ? LightChrome.navBar : const Color(0xFF1C1C1E))
-              : null,
-          gradient: widget.solid
-              ? null
-              : const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x33000000), Color(0x00000000)],
-                ),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x33000000), Color(0x00000000)],
+          ),
         ),
         child: Row(
           children: [
@@ -94,12 +78,12 @@ class _MobileStatusBarState extends State<MobileStatusBar> {
                 padding: const EdgeInsets.only(right: 14),
                 child: Text(
                   lockTime(now),
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: ink,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.2,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
