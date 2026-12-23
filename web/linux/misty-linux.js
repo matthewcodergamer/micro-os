@@ -71,11 +71,48 @@
 
   // ------------------------------------------------------------ saved state
 
+  const within = (ms, promise, what) => {
+    let timer
+    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} took too long`)), ms) })])
+      .finally(() => clearTimeout(timer))
+  }
+
+  /**
+   * [url]'s bytes. On a phone's connection a request can stall for ever, so
+   * one that stops sending for 20 seconds is dropped and asked again.
+   */
+  async function download(url, onProgress = () => {}) {
+    for (let attempt = 1; ; attempt++) {
+      const stop = new AbortController()
+      try {
+        const answer = await within(20000, fetch(url, { signal: stop.signal }), "The download")
+        if (!answer.ok) throw new Error(`Linux download failed (${answer.status})`)
+        const chunks = []
+        let total = 0
+        const reader = answer.body.getReader()
+        for (;;) {
+          const { done, value } = await within(20000, reader.read(), "The download")
+          if (done) break
+          chunks.push(value)
+          onProgress(total += value.length)
+        }
+        const bytes = new Uint8Array(total)
+        let at = 0
+        for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
+        return bytes
+      } catch (e) {
+        stop.abort()
+        if (attempt === 4) throw e
+        await new Promise((r) => setTimeout(r, attempt * 1000))
+      }
+    }
+  }
+
   /** The saved machine as one buffer, or null when this site has none. */
   async function savedState(folder) {
     let manifest
     try {
-      const answer = await fetch(base + folder + "/manifest.json", { cache: "no-cache" })
+      const answer = await within(20000, fetch(base + folder + "/manifest.json", { cache: "no-cache" }), "The download")
       if (!answer.ok) return null
       manifest = await answer.json()
     } catch (_) { return null }
@@ -105,20 +142,17 @@
     let at = 0
     for (const part of manifest.parts) {
       const url = `${base}${folder}/${part}`
-      let answer = store && await store.match(url).catch(() => null)
-      if (!answer) {
-        answer = await fetch(url)
-        if (!answer.ok) throw new Error(`Linux download failed (${answer.status})`)
-        if (store) await store.put(url, answer.clone()).catch(() => {})
+      const progress = (got) => setStatus("loading", `${Math.floor((at + got) * 100 / manifest.bytes)}% of ${size}`)
+      const kept = store && await within(10000, store.match(url), "The cache").catch(() => null)
+      let bytes = kept && new Uint8Array(await kept.arrayBuffer().catch(() => new ArrayBuffer(0)))
+      if (!bytes || !bytes.length) {
+        bytes = await download(url, progress)
+        // Kept for next time; starting does not wait for it.
+        if (store) store.put(url, new Response(new Blob([bytes]))).catch(() => {})
       }
-      const reader = answer.body.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        await packed.write(value)
-        at += value.length
-        setStatus("loading", `${Math.floor(at * 100 / manifest.bytes)}% of ${size}`)
-      }
+      await packed.write(bytes)
+      at += bytes.length
+      progress(0)
     }
     if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
     await packed.close()
@@ -142,7 +176,8 @@
     known.clear()
     kindNow = kind
     setStatus("loading", "")
-    const [{ V86 }, parts, saved] = await Promise.all([
+    const [wasm, bios, vgaBios, { V86 }, parts, saved] = await Promise.all([
+      download(base + "v86/v86.wasm"), download(base + "v86/seabios.bin"), download(base + "v86/vgabios.bin"),
       import(base + "v86/libv86.mjs"), import(base + "machine.mjs"),
       savedState(kind === "agents" ? "state-agents" : "state").catch((e) => { console.warn("Misty Linux:", e); return null }),
     ])
@@ -151,6 +186,9 @@
     resumed = !!saved
     const next = new V86({
       ...parts.machine({ base, memoryMb: saved ? saved.memoryMb : MEMORY[kind], wisp }),
+      wasm_path: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })),
+      bios: { buffer: bios.buffer },
+      vga_bios: { buffer: vgaBios.buffer },
       ...(saved ? {} : parts.bootDisk(base)),
       autostart: !saved,
       disable_jit: oldSafari(),
@@ -168,7 +206,7 @@
       const m = answer.match(/MISTY_NET_(OK|FAILED)/)
       if (m) resolve(m[1] === "OK")
     }))
-    await new Promise((resolve) => next.add_listener("emulator-ready", resolve))
+    await within(saved ? 60000 : 300000, new Promise((resolve) => next.add_listener("emulator-ready", resolve)), "Starting the emulator")
     vm = next
     if (saved) {
       parts.saveLongMode(vm)
@@ -183,7 +221,7 @@
       vm.serial0_send(parts.TAKE_TTYS0 + "\n")
     }
     command(parts.online())
-    const connected = await online
+    const connected = await within(90000, online, "The network").catch(() => false)
     terminals.forEach((_, port) => { applySize(port); if (saved) sendBytes(port, "\x0c") }) // Ctrl-L: draw the prompt
     await new Promise((r) => setTimeout(r, 400))
     setStatus("ready", connected ? "online" : "offline")
