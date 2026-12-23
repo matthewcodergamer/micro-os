@@ -45,6 +45,7 @@ const plugin = (await import(path.join(PACK, "plugins", "misty-smart-mode.js")))
 assert.equal(plugin.id, "misty.smart-mode")
 const hooks = { session: {}, tool: {} }
 const synthetic = []
+const modelList = [{ providerID: "p", id: "thinker", variants: { low: {}, high: {}, max: {} } }, { providerID: "p", id: "plain" }]
 await plugin.setup({
   location: { directory: project, worktree: project },
   session: {
@@ -52,6 +53,7 @@ await plugin.setup({
     synthetic: async (message) => { synthetic.push(message) },
   },
   tool: { hook: async (name, callback) => { hooks.tool[name] = callback } },
+  model: { list: async () => modelList },
   event: { subscribe: async function* () {} },
 })
 
@@ -94,14 +96,17 @@ await test("one weak word does not drag a skill in", async () => {
   assert.doesNotMatch(note, /misty-ui-polish/)
 })
 
-await test("skills bring the skills they depend on, and the right reviewers", async () => {
+await test("skills bring the skills they depend on; reviewers only when a review is asked for", async () => {
   const note = await noteFor("dep", "Make the settings page look like this reference", [{ mime: "image/png", uri: "file:///tmp/r.png" }])
   assert.match(note, /misty-reference-match/)
   assert.match(note, /misty-screenshots: needed by/)
-  assert.match(note, /misty-visual-qa/)
+  assert.doesNotMatch(note, /misty-visual-qa/, "no subagent nobody asked for")
   const sec = await noteFor("sec", "audit the login for a path traversal vulnerability")
   assert.match(sec, /misty-security/)
   assert.match(sec, /misty-auditor/)
+  const fix = await noteFor("fx", "fix the path traversal vulnerability in the file server")
+  assert.match(fix, /misty-security/)
+  assert.doesNotMatch(fix, /misty-auditor/)
 })
 
 const LONG = [
@@ -112,11 +117,14 @@ const LONG = [
   "Finally rename the Files app to Finder everywhere.",
 ].join(" ")
 
-await test("a complex request gets the work protocol, misty-think and a reviewer", async () => {
+await test("a complex request gets the work protocol and misty-think, with a self-review instead of a subagent", async () => {
   const note = await noteFor("cx", LONG)
   assert.match(note, /This is a complex request/)
   assert.match(note, /misty-think/)
-  assert.match(note, /misty-reviewer/)
+  assert.match(note, /self-review/)
+  assert.doesNotMatch(note, /- misty-reviewer:/)
+  const asked = await noteFor("cy", LONG + " Then get a second opinion on the diff.")
+  assert.match(asked, /misty-reviewer/)
   const simple = await noteFor("sx", "fix the typo in the README title")
   assert.doesNotMatch(simple, /complex request/)
 })
@@ -141,6 +149,40 @@ await test("after edits on a multi-ask request the agent is asked to prove each 
   await hooks.tool["execute.after"]({ tool: "edit", sessionID: "one", status: "completed", result: {} })
   await hooks.session["experimental.idle"]({ sessionID: "one", background: [] })
   assert.equal(synthetic.length, 1)
+})
+
+await test("OpenCode 2.x: thinking level follows the request through model.resolve", async () => {
+  const level = async (id, text, model = { providerID: "p", id: "thinker" }, kind = "primary") => {
+    await hooks.session.prompt({ sessionID: id, prompt: { text, files: [] } })
+    const event = { sessionID: id, agent: "build", kind, model }
+    await hooks.session["experimental.model.resolve"](event)
+    return event.model.variant
+  }
+  assert.equal(await level("m1", LONG), "max")
+  assert.equal(await level("m2", "Fix the crash in parser.js when the file is empty"), "high")
+  assert.equal(await level("m3", "thanks, looks good"), undefined)
+  assert.equal(await level("m4", LONG, { providerID: "p", id: "plain" }), undefined, "a model without levels")
+  assert.equal(await level("m5", LONG, { providerID: "p", id: "thinker", variant: "low" }), "low", "the user chose")
+  assert.equal(await level("m6", LONG, undefined, "title"), undefined, "titles do not need thinking")
+})
+
+await test("OpenCode 1.x: thinking level follows the request, never over the user's own", async () => {
+  const v1 = await plugin.server({ directory: project, worktree: project, client: { session: { prompt: async () => {} } } })
+  const variants = { low: { reasoningEffort: "low" }, high: { reasoningEffort: "high" }, max: { reasoningEffort: "max" } }
+  const level = async (id, text, { agent = "build", message = {}, model = { variants } } = {}) => {
+    await v1["chat.message"]({ sessionID: id }, { parts: [{ type: "text", text }] })
+    const out = { options: { keep: 1 } }
+    await v1["chat.params"]({ sessionID: id, agent, model, message }, out)
+    assert.equal(out.options.keep, 1)
+    return out.options.reasoningEffort
+  }
+  assert.equal(await level("e1", LONG), "max")
+  assert.equal(await level("e2", "Fix the crash in parser.js when the file is empty"), "high")
+  assert.equal(await level("e3", "thanks, looks good"), undefined)
+  assert.equal(await level("e4", LONG, { agent: "title" }), undefined, "titles do not need thinking")
+  assert.equal(await level("e5", LONG, { message: { model: { variant: "low" } } }), undefined, "the user chose")
+  assert.equal(await level("e6", LONG, { model: { variants: {} } }), undefined, "a model without levels")
+  assert.equal(await level("e7", LONG, { model: { variants: { high: { reasoningEffort: "high" } } } }), "high")
 })
 
 await test("OpenCode 1.x: default.server() gives the same routing and the self-check", async () => {

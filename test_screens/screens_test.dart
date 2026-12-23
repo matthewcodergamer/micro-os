@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show debugDisableShadows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/app_scope.dart';
@@ -81,6 +84,24 @@ void main() {
     await tester.pump();
   }
 
+  /// Phone controls as Android reports them, for Control Center scenes.
+  void fakeSystemControls(WidgetTester tester) {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('microos/system'),
+      (call) async => call.method == 'state'
+          ? <String, Object?>{
+              'wifiEnabled': true,
+              'onWifi': true,
+              'bluetoothAvailable': true,
+              'bluetoothEnabled': true,
+              'volume': 0.6,
+              'brightness': 0.72,
+              'brightnessIsSystem': true,
+            }
+          : true,
+    );
+  }
+
   Future<void> finish(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -88,10 +109,16 @@ void main() {
 
   void scene(String name, Future<void> Function(WidgetTester tester) body) {
     testWidgets(name, (tester) async {
-      await recordingErrors(name, () async {
-        await body(tester);
-        await capture(tester, name);
-      });
+      // Tests draw shadows as solid black by default.
+      debugDisableShadows = false;
+      try {
+        await recordingErrors(name, () async {
+          await body(tester);
+          await capture(tester, name);
+        });
+      } finally {
+        debugDisableShadows = true;
+      }
       await finish(tester);
     });
   }
@@ -190,6 +217,7 @@ void main() {
   });
 
   scene('09-phone-control-center', (tester) async {
+    fakeSystemControls(tester);
     await boot(tester, phone);
     await tester.tap(find.byType(MobileStatusBar));
     await settle(tester);
@@ -310,11 +338,194 @@ void main() {
     await settle(tester, frames: 12);
   });
 
+  scene('28-phone-desktop-windows', (tester) async {
+    const device = DeviceProfile.phoneDesktop;
+    await boot(tester, device, experience: Experience.desktop);
+    await open(tester, AppId.notes, device);
+    await open(tester, AppId.files, device);
+    await open(tester, AppId.terminal, device);
+    final desktop = desktopOf(tester);
+    desktop.snap(desktop.windows[2].id, SnapZone.left, device.size);
+    desktop.snap(desktop.windows[1].id, SnapZone.topRight, device.size);
+    desktop.snap(desktop.windows[0].id, SnapZone.bottomRight, device.size);
+    await settle(tester, frames: 20);
+    await pointAt(tester, const Offset(700, 300));
+  });
+
+  scene('29-phone-desktop-control-center', (tester) async {
+    const device = DeviceProfile.phoneDesktop;
+    fakeSystemControls(tester);
+    await boot(tester, device, experience: Experience.desktop);
+    await open(tester, AppId.files, device);
+    await tester.tap(find.byTooltip('Control Center'));
+    await settle(tester);
+    await pointAt(tester, const Offset(620, 300));
+  });
+
+  scene('30-phone-landscape-control-center', (tester) async {
+    fakeSystemControls(tester);
+    await boot(tester, landscape);
+    await tester.tap(find.byType(MobileStatusBar));
+    await settle(tester);
+  });
+
   scene('27-tablet-finder-list', (tester) async {
     await boot(tester, tablet, experience: Experience.desktop);
     await open(tester, AppId.files, tablet);
     await tester.tap(find.byTooltip('as List').first);
     await settle(tester, frames: 6);
     await pointAt(tester, const Offset(900, 560));
+  });
+
+  scene('31-phone-finder-sidebar', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.files, phone);
+    await tester.tap(find.byTooltip('Show Sidebar'));
+    await settle(tester, frames: 6);
+  });
+
+  scene('32-phone-finder-menu', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.files, phone);
+    await tester.tap(find.byTooltip('as List'));
+    await settle(tester, frames: 4);
+    await tester.longPress(find.text('notes.txt'));
+    await settle(tester, frames: 6);
+  });
+
+  scene('33-tablet-taskbar', (tester) async {
+    final app = await boot(tester, tablet, experience: Experience.desktop);
+    app.settings.desktopLayout = DesktopLayout.taskbar;
+    await app.settings.setCursorMode(true);
+    app.settings.desktopHidden = <String>{};
+    await app.settings.addToDesktop('notes');
+    await settle(tester);
+    await open(tester, AppId.files, tablet);
+    await open(tester, AppId.terminal, tablet);
+    await settle(tester);
+    await pointAt(tester, const Offset(900, 600));
+  });
+
+  scene('34-tablet-start-menu', (tester) async {
+    final app = await boot(tester, tablet, experience: Experience.desktop);
+    app.settings.desktopLayout = DesktopLayout.taskbar;
+    await app.settings.addToDesktop('notes');
+    await settle(tester);
+    await tester.tap(find.byTooltip('Start'));
+    await settle(tester);
+    await pointAt(tester, const Offset(700, 420));
+  });
+
+  scene('35-phone-taskbar-windows', (tester) async {
+    const device = DeviceProfile.phoneDesktop;
+    final app = await boot(tester, device, experience: Experience.desktop);
+    app.settings.desktopLayout = DesktopLayout.taskbar;
+    await app.settings.addToDesktop('notes');
+    await settle(tester);
+    await open(tester, AppId.files, device);
+    await open(tester, AppId.terminal, device);
+    final desktop = desktopOf(tester);
+    desktop.snap(desktop.windows[0].id, SnapZone.left, device.size);
+    desktop.snap(desktop.windows[1].id, SnapZone.right, device.size);
+    await settle(tester, frames: 20);
+    await pointAt(tester, const Offset(540, 300));
+  });
+
+  scene('36-tablet-desktop-menu', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await tester.tapAt(tester.getCenter(find.text('Plan.md')), buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+    await settle(tester);
+  });
+
+  scene('37-settings-desktop-layout', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.settings, tablet);
+    await tester.drag(find.text('Trackpad cursor'), const Offset(0, -260));
+    await settle(tester);
+  });
+
+  // ---------------------------------------------------------- interactions
+
+  testWidgets('desktop icons move with the mouse and stay where they are put', (tester) async {
+    final app = await boot(tester, tablet, experience: Experience.desktop);
+    final before = tester.getCenter(find.text('Plan.md'));
+    final mouse = await tester.startGesture(before - const Offset(0, 30), kind: PointerDeviceKind.mouse);
+    for (var i = 1; i <= 10; i++) {
+      await mouse.moveBy(const Offset(-40, 12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await mouse.up();
+    await settle(tester);
+    final after = tester.getCenter(find.text('Plan.md'));
+    expect(after.dx, lessThan(before.dx - 250));
+    expect(app.settings.desktopIcons, contains('file:Plan.md'));
+    await finish(tester);
+  });
+
+  testWidgets('a click selects, a double click opens, a box selects several', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    final desktop = desktopOf(tester);
+    final icon = tester.getCenter(find.text('Projects')) - const Offset(0, 30);
+    await tester.tapAt(icon, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(desktop.windows, isEmpty);
+    await tester.tapAt(icon, kind: PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(desktop.windows.single.app, AppId.files);
+    desktop.close(desktop.windows.single.id);
+    await settle(tester);
+
+    // A box drawn over the first column, then Move to Trash is offered for
+    // all of it.
+    final mouse = await tester.startGesture(const Offset(1060, 500), kind: PointerDeviceKind.mouse);
+    await mouse.moveTo(const Offset(1150, 300));
+    await tester.pump();
+    await mouse.moveTo(const Offset(1275, 45));
+    await tester.pump();
+    await mouse.up();
+    await settle(tester);
+    await tester.tapAt(icon, buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(find.textContaining(RegExp(r'^\d+ items$')), findsWidgets);
+    await finish(tester);
+  });
+
+  testWidgets('Finder selects with a mouse and opens with a double click', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.files, tablet);
+    final documents = find.descendant(of: find.byType(GridView), matching: find.text('Documents'));
+    await tester.tap(documents, kind: PointerDeviceKind.mouse);
+    await settle(tester, frames: 2);
+    expect(find.textContaining('1 of'), findsWidgets);
+    await tester.tap(documents, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 60));
+    await settle(tester);
+    expect(find.text('This folder is empty'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('dragging a window follows the pointer without rebuilding the desktop', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.terminal, tablet);
+    final desktop = desktopOf(tester);
+    final window = desktop.windows.single;
+    var rebuilds = 0;
+    void count() => rebuilds++;
+    final start = window.rect.topLeft + const Offset(300, 18);
+    final mouse = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
+    await mouse.moveBy(const Offset(12, 6));
+    await tester.pump();
+    desktop.addListener(count);
+    final from = window.rect.topLeft;
+    for (var i = 0; i < 20; i++) {
+      await mouse.moveBy(const Offset(5, 3));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(window.rect.topLeft - from, const Offset(100, 60));
+    expect(rebuilds, 0);
+    desktop.removeListener(count);
+    await mouse.up();
+    await settle(tester);
+    await finish(tester);
   });
 }

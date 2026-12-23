@@ -261,7 +261,10 @@ public final class MicroOSAudio {
         int minimum = AudioTrack.getMinBufferSize(
                 rate, channelMask, AudioFormat.ENCODING_PCM_16BIT);
         if (minimum <= 0) minimum = rate * channelCount;
-        int target = Math.max(minimum, (rate / 50) * channelCount * 2 * 3);
+        // About a quarter of a second. The old 60 ms low-latency buffer ran dry
+        // whenever a slow phone was busy drawing the page, which is heard as
+        // crackling or silence; video players do not need lower latency.
+        int target = Math.max(minimum * 2, (rate / 4) * channelCount * 2);
         AudioTrack player;
         try {
             player = new AudioTrack.Builder()
@@ -276,7 +279,6 @@ public final class MicroOSAudio {
                             .build())
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(target)
-                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build();
         } catch (IllegalArgumentException | UnsupportedOperationException error) {
             throw new IOException("cannot create AudioTrack: " + error.getMessage(), error);

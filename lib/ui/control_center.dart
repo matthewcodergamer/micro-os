@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/macos_design.dart';
 import '../core/shell_mode.dart';
@@ -11,291 +12,207 @@ import '../services/system_controls.dart';
 import '../services/system_stats.dart';
 import 'glass.dart';
 
-/// macOS Sequoia-inspired Control Center.
+/// Control Center, laid out on one grid of equal cells.
 ///
-/// The panel intentionally avoids a live [BackdropFilter]: on Android the
-/// native X11 desktop is an AndroidView, and blurring a region that contains a
-/// platform view can turn into a flat grey rectangle on several GPUs. Layered
-/// gradients, hairline borders and a soft shadow give the same depth while
-/// staying stable over both the wallpaper and the native desktop.
+/// * Mobile: like iOS, the whole screen frosts over and the controls sit on a
+///   four-column grid, so nothing behind them competes for attention.
+/// * Desktop: the same grid as a compact panel under the menu bar.
+///
+/// The frost comes from the pre-blurred wallpaper (see glass.dart), never a
+/// live [BackdropFilter]: blurring a region that contains the native X11 view
+/// turns into a flat grey rectangle on several Android GPUs.
 class ControlCenterOverlay extends StatelessWidget {
   const ControlCenterOverlay({
     super.key,
     required this.topPadding,
+    this.fromBottom,
     required this.onClose,
     required this.runtime,
     required this.stats,
+    this.mobile = false,
     this.settings,
     this.onOpenDesktop,
     this.onOpenSettings,
+    this.onShowWindows,
     this.onLock,
   });
 
   final double topPadding;
+
+  /// Set by the taskbar layout: the panel rises this far above the bottom
+  /// edge instead of hanging from the menu bar.
+  final double? fromBottom;
   final VoidCallback onClose;
   final LinuxRuntime runtime;
   final SystemStats stats;
+
+  /// Full-screen iOS presentation instead of the menu-bar panel.
+  final bool mobile;
 
   /// When given, Control Center shows the Desktop / Mobile switch.
   final SettingsStore? settings;
   final VoidCallback? onOpenDesktop;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onShowWindows;
   final VoidCallback? onLock;
+
+  static const double _gap = 14;
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final panelWidth = math.min(360.0, media.size.width - 20);
-    final top = topPadding + 8;
-    final maxHeight = math.max(
-      260.0,
-      media.size.height - top - media.padding.bottom - 12,
-    );
-
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onClose,
-            child: const ColoredBox(color: Color(0x26000000)),
-          ),
-        ),
-        Positioned(
-          top: top,
-          right: 10,
-          width: panelWidth,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, child) => Transform.scale(
-              scale: 0.94 + 0.06 * value,
-              alignment: Alignment.topRight,
-              child: Opacity(
-                opacity: value.clamp(0.0, 1.0).toDouble(),
-                child: child,
-              ),
-            ),
-            child: _panel(context, panelWidth, maxHeight),
-          ),
-        ),
-      ],
-    );
+    return mobile ? _fullScreen(context) : _panel(context);
   }
 
-  Widget _panel(BuildContext context, double width, double maxHeight) {
-    // macOS Tahoe Control Center: a frosted panel of rounded glass modules,
-    // circular toggles and pill sliders. No header; tap outside to close.
-    final ready = runtime.isReady;
-    final busy = runtime.isBusy;
-    final linuxValue = ready
-        ? 'Ubuntu ready'
-        : busy
-            ? 'Unpacking ${(runtime.progress * 100).round()}%'
-            : 'Not set up';
-    return Glass(
-      borderRadius: BorderRadius.circular(30),
-      tint: const Color(0x5C2A2A33),
-      shadow: true,
-      child: Container(
-        width: width,
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Row 1, as in iOS/macOS Control Center: the connectivity
-              // square on the left, two status squares on the right.
-              SizedBox(
-                height: 168,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _ConnectivitySquare(stats: stats)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: _StatusSquare(
-                              icon: Icons.terminal_rounded,
-                              tint: ready ? Sequoia.green : Sequoia.orange,
-                              title: 'Linux',
-                              value: linuxValue,
-                              progress: busy ? runtime.progress.clamp(0.0, 1.0).toDouble() : null,
-                              onTap: ready ? onOpenDesktop : null,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Expanded(
-                            child: _StatusSquare(
-                              icon: stats.charging ? Icons.battery_charging_full_rounded : Icons.battery_full_rounded,
-                              tint: stats.batteryLevel <= 20 && !stats.charging ? Sequoia.red : Sequoia.green,
-                              title: 'Battery',
-                              value: stats.batteryLevel > 0
-                                  ? '${stats.batteryLevel}%${stats.charging ? ' · Charging' : ''}'
-                                  : 'Unknown',
-                              progress: stats.batteryLevel > 0 ? stats.batteryLevel / 100 : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (settings != null) ...[
-                const SizedBox(height: 10),
-                _experienceRow(settings!),
-              ],
-              const _DisplayCard(),
-              const _SoundCard(),
-              const SizedBox(height: 10),
-              _memoryCard(),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  if (onOpenSettings != null)
-                    _CCRoundButton(
-                      icon: Icons.settings_rounded,
-                      label: 'Settings',
-                      onTap: onOpenSettings!,
-                    ),
-                  if (onOpenDesktop != null)
-                    _CCRoundButton(
-                      icon: Icons.desktop_windows_rounded,
-                      label: 'Desktop',
-                      onTap: onOpenDesktop!,
-                    ),
-                  if (onLock != null)
-                    _CCRoundButton(
-                      icon: Icons.lock_rounded,
-                      label: 'Lock',
-                      onTap: onLock!,
-                    ),
-                  _CCRoundButton(
-                    icon: Icons.close_rounded,
-                    label: 'Close',
-                    onTap: onClose,
-                  ),
-                ],
-              ),
-            ],
+  Widget _fullScreen(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    // A landscape phone is too short for the stack, so the two halves of the
+    // grid sit side by side there.
+    final sideBySide = size.width > size.height && size.height < 520;
+    final available = size.width - 48;
+    final width = sideBySide ? math.min(available, 640.0) : math.min(available, 360.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onClose,
+      onVerticalDragEnd: (d) {
+        if ((d.primaryVelocity ?? 0) < -250) onClose();
+      },
+      child: FrostedWallpaper(
+        tint: const Color(0x8C000000),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(24, topPadding + (sideBySide ? 8 : 26), 24, 24),
+            child: SizedBox(width: width, child: _grid(width, _gap, sideBySide)),
           ),
         ),
       ),
     );
   }
 
-  /// Desktop / Mobile as two round toggles in one pill, plus the trackpad
-  /// cursor, like the small toggle tiles in Tahoe's Control Center.
-  Widget _experienceRow(SettingsStore settings) {
-    final current = settings.experience;
-    return Row(
+  Widget _panel(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final width = math.min(312.0, media.size.width - 20);
+    final top = topPadding + 8;
+    return Stack(
       children: [
-        Expanded(
-          child: _CCModule(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              children: [
-                for (final experience in Experience.values) ...[
-                  Expanded(
-                    child: _CCToggleRow(
-                      icon: experience == Experience.desktop
-                          ? Icons.mouse_rounded
-                          : Icons.phone_iphone_rounded,
-                      accent: Sequoia.blue,
-                      active: current == experience,
-                      title: experience.title,
-                      subtitle: experience == Experience.desktop ? 'Windows' : 'Full screen',
-                      onTap: () => settings.applyExperience(experience),
-                    ),
-                  ),
-                  if (experience != Experience.values.last) const SizedBox(width: 6),
-                ],
-              ],
-            ),
-          ),
+        Positioned.fill(
+          child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onClose),
         ),
-        const SizedBox(width: 10),
-        _CCModule(
-          onTap: () => settings.setCursorMode(!settings.cursorMode),
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _CCCircle(
-                icon: Icons.ads_click_rounded,
-                active: settings.cursorMode,
-                accent: Sequoia.blue,
+        Positioned(
+          top: fromBottom == null ? top : null,
+          bottom: fromBottom == null ? null : fromBottom! + 8,
+          right: 10,
+          width: width,
+          child: Glass(
+            borderRadius: BorderRadius.circular(26),
+            tint: const Color(0x99121216),
+            shadow: true,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(240, media.size.height - top - (fromBottom ?? media.padding.bottom) - 12),
               ),
-              const SizedBox(height: 4),
-              const Text('Cursor', style: _ccSubtitle),
-            ],
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: _grid(width - 24, 10, false),
+              ),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _memoryCard() {
-    final ramTotal = stats.ramTotalMb;
-    final swapTotal = stats.swapTotalMb;
-    final ramFraction = ramTotal > 0
-        ? (stats.ramUsedMb / ramTotal).clamp(0.0, 1.0).toDouble()
-        : null;
-    final swapFraction = swapTotal > 0
-        ? (stats.swapUsedMb / swapTotal).clamp(0.0, 1.0).toDouble()
-        : null;
-    return _CCModule(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
-      child: Column(
+  Widget _grid(double width, double gap, bool sideBySide) {
+    final half = sideBySide ? (width - gap) / 2 : width;
+    final cell = (half - gap * 3) / 4;
+    final block = cell * 2 + gap;
+    final top = SizedBox(
+      height: block,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _MeterRow(
-            icon: Icons.memory_rounded,
-            label: 'Memory',
-            value: ramTotal > 0
-                ? '${_megabytes(stats.ramUsedMb)} / ${_megabytes(ramTotal)}'
-                : _megabytes(stats.ramUsedMb),
-            fraction: ramFraction ?? 0,
-            color: Sequoia.blue,
-          ),
-          const SizedBox(height: 11),
-          _MeterRow(
-            icon: Icons.storage_rounded,
-            label: 'ZRAM',
-            value: swapTotal > 0
-                ? '${_megabytes(stats.swapUsedMb)} / ${_megabytes(swapTotal)}'
-                : 'Unavailable',
-            fraction: swapFraction ?? 0,
-            color: Sequoia.purple,
+          SizedBox(width: block, child: _ConnectivitySquare(stats: stats)),
+          SizedBox(width: gap),
+          SizedBox(
+            width: block,
+            child: _LinuxSquare(runtime: runtime, stats: stats, onTap: runtime.isReady ? onOpenDesktop : null),
           ),
         ],
       ),
     );
-  }
-
-
-  static String _megabytes(int mb) {
-    if (mb <= 0) return '0 MB';
-    if (mb >= 1024) {
-      final gb = mb / 1024;
-      return gb >= 10 ? '${gb.round()} GB' : '${gb.toStringAsFixed(1)} GB';
+    final middle = SizedBox(
+      height: block,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: block,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: cell,
+                  child: settings == null ? const SizedBox.shrink() : _ExperienceSwitch(settings: settings!),
+                ),
+                SizedBox(height: gap),
+                SizedBox(
+                  height: cell,
+                  child: Row(
+                    children: [
+                      if (settings != null)
+                        _CircleCell(
+                          size: cell,
+                          icon: Icons.ads_click_rounded,
+                          label: 'Trackpad cursor',
+                          active: settings!.cursorMode,
+                          onTap: () => settings!.setCursorMode(!settings!.cursorMode),
+                        ),
+                      SizedBox(width: gap),
+                      _LinuxSoundCell(size: cell),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: gap),
+          SizedBox(width: block, child: _Sliders(gap: gap, stats: stats)),
+        ],
+      ),
+    );
+    final actions = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (onOpenSettings != null)
+          _CircleCell(size: cell, icon: Icons.settings_rounded, label: 'Settings', caption: 'Settings', onTap: onOpenSettings!),
+        if (onOpenDesktop != null)
+          _CircleCell(size: cell, icon: Icons.desktop_windows_rounded, label: 'Linux desktop', caption: 'Linux', onTap: onOpenDesktop!),
+        if (onShowWindows != null)
+          _CircleCell(size: cell, icon: Icons.view_carousel_rounded, label: 'Open apps', caption: 'Apps', onTap: onShowWindows!),
+        if (onLock != null)
+          _CircleCell(size: cell, icon: Icons.lock_rounded, label: 'Lock', caption: 'Lock', onTap: onLock!),
+      ],
+    );
+    if (sideBySide) {
+      return Column(
+        children: [
+          Row(children: [SizedBox(width: half, child: top), SizedBox(width: gap), SizedBox(width: half, child: middle)]),
+          SizedBox(height: gap),
+          SizedBox(width: half, child: actions),
+        ],
+      );
     }
-    return '$mb MB';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [top, SizedBox(height: gap), middle, SizedBox(height: gap), actions],
+    );
   }
 }
 
-/// The connectivity square: Wi-Fi, Bluetooth, mobile data and VPN as big
-/// round toggles, like iOS. Wi-Fi and Bluetooth really switch the radios
-/// (see [SystemControls]); where Android refuses, its own panel opens.
-/// Long-press opens the system panel. Without phone access (the browser
-/// edition) the square shows the connection status only.
+/// Wi-Fi, Bluetooth, mobile data and VPN as big round toggles, like iOS.
+/// Wi-Fi and Bluetooth really switch the radios (see [SystemControls]); where
+/// Android refuses, its own panel opens. Long-press opens the system panel.
+/// Without phone access (the browser edition) the square only shows status.
 class _ConnectivitySquare extends StatefulWidget {
   const _ConnectivitySquare({required this.stats});
 
@@ -328,63 +245,63 @@ class _ConnectivitySquareState extends State<_ConnectivitySquare> {
         final online = widget.stats.connection != 'offline';
         final wifiOn = live ? c.wifiEnabled : widget.stats.connection == 'wifi';
         final bt = c.bluetoothEnabled;
-        final cellular = live ? c.onCellular : widget.stats.connection == 'mobile';
-        return _CCModule(
-          padding: const EdgeInsets.all(12),
+        final cells = <Widget>[
+          _RoundToggle(
+            icon: wifiOn ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+            active: wifiOn,
+            color: Sequoia.blue,
+            label: 'Wi-Fi',
+            onTap: live ? () => c.setWifi(!c.wifiEnabled) : null,
+            onLongPress: live ? () => c.openPanel('wifi') : null,
+          ),
+          if (live)
+            _RoundToggle(
+              icon: bt == true ? Icons.bluetooth_rounded : Icons.bluetooth_disabled_rounded,
+              active: bt == true,
+              color: Sequoia.blue,
+              label: 'Bluetooth',
+              onTap: !c.bluetoothAvailable
+                  ? null
+                  : (bt == null ? () => c.openPanel('bluetooth') : () => c.setBluetooth(!bt)),
+              onLongPress: () => c.openPanel('bluetooth'),
+            )
+          else
+            _RoundToggle(
+              icon: online ? Icons.public_rounded : Icons.public_off_rounded,
+              active: online,
+              color: Sequoia.green,
+              label: online ? 'Online' : 'Offline',
+            ),
+          if (live) ...[
+            _RoundToggle(
+              icon: Icons.signal_cellular_alt_rounded,
+              active: c.onCellular,
+              color: Sequoia.green,
+              label: 'Mobile Data',
+              onTap: () => c.openPanel('internet'),
+            ),
+            _RoundToggle(
+              icon: Icons.vpn_lock_rounded,
+              active: c.vpnActive,
+              color: Sequoia.blue,
+              label: 'VPN',
+              onTap: () => c.openPanel('vpn'),
+            ),
+          ],
+        ];
+        return _Module(
+          padding: const EdgeInsets.all(8),
           child: Column(
             children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _RoundToggle(
-                        icon: wifiOn ? Icons.wifi_rounded : Icons.wifi_off_rounded,
-                        active: wifiOn,
-                        color: Sequoia.blue,
-                        label: 'Wi-Fi',
-                        onTap: live ? () => c.setWifi(!c.wifiEnabled) : null,
-                        onLongPress: live ? () => c.openPanel('wifi') : null,
-                      ),
-                    ),
-                    Expanded(
-                      child: _RoundToggle(
-                        icon: bt == true ? Icons.bluetooth_rounded : Icons.bluetooth_disabled_rounded,
-                        active: bt == true,
-                        color: Sequoia.blue,
-                        label: 'Bluetooth',
-                        onTap: !live || !c.bluetoothAvailable
-                            ? null
-                            : (bt == null ? () => c.openPanel('bluetooth') : () => c.setBluetooth(!bt)),
-                        onLongPress: live ? () => c.openPanel('bluetooth') : null,
-                      ),
-                    ),
-                  ],
+              for (var i = 0; i < cells.length; i += 2)
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(child: cells[i]),
+                      if (i + 1 < cells.length) Expanded(child: cells[i + 1]),
+                    ],
+                  ),
                 ),
-              ),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _RoundToggle(
-                        icon: Icons.signal_cellular_alt_rounded,
-                        active: cellular,
-                        color: Sequoia.green,
-                        label: 'Mobile Data',
-                        onTap: live ? () => c.openPanel('internet') : null,
-                      ),
-                    ),
-                    Expanded(
-                      child: _RoundToggle(
-                        icon: live ? Icons.vpn_lock_rounded : (online ? Icons.public_rounded : Icons.public_off_rounded),
-                        active: live ? c.vpnActive : online,
-                        color: Sequoia.blue,
-                        label: live ? 'VPN' : (online ? 'Online' : 'Offline'),
-                        onTap: live ? () => c.openPanel('vpn') : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         );
@@ -393,8 +310,298 @@ class _ConnectivitySquareState extends State<_ConnectivitySquare> {
   }
 }
 
-/// A round Control Center button: coloured when on, frosted when off, with
-/// its name underneath.
+/// The Linux system: its state, and how much memory is left for apps.
+class _LinuxSquare extends StatelessWidget {
+  const _LinuxSquare({required this.runtime, required this.stats, this.onTap});
+
+  final LinuxRuntime runtime;
+  final SystemStats stats;
+  final VoidCallback? onTap;
+
+  static String _gb(int mb) => mb >= 1024 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '$mb MB';
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = runtime.isReady;
+    final busy = runtime.isBusy;
+    final total = stats.ramTotalMb;
+    final free = math.max(0, total - stats.ramUsedMb);
+    final level = busy
+        ? runtime.progress.clamp(0.0, 1.0).toDouble()
+        : (total > 0 ? (stats.ramUsedMb / total).clamp(0.0, 1.0).toDouble() : null);
+    return _Module(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.terminal_rounded, size: 22, color: ready ? Colors.white : Colors.white54),
+              const Spacer(),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ready ? Sequoia.green : Sequoia.orange,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          const Text('Linux', style: _title),
+          Text(
+            busy
+                ? 'Unpacking ${(runtime.progress * 100).round()}%'
+                : ready
+                    ? (total > 0 ? '${_gb(free)} free' : 'Ready')
+                    : 'Not set up',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _subtitle,
+          ),
+          if (level != null) ...[
+            const SizedBox(height: 7),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: level,
+                minHeight: 4,
+                backgroundColor: Colors.white.withValues(alpha: 0.18),
+                color: !busy && level > 0.88 ? Sequoia.orange : Colors.white,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Mobile / Desktop as one two-part switch.
+class _ExperienceSwitch extends StatelessWidget {
+  const _ExperienceSwitch({required this.settings});
+
+  final SettingsStore settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = settings.experience;
+    return _Module(
+      pill: true,
+      padding: const EdgeInsets.all(5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final experience in const [Experience.mobile, Experience.desktop])
+            Expanded(
+              child: _Press(
+                label: '${experience.title} experience',
+                selected: current == experience,
+                onTap: () => settings.applyExperience(experience),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: current == experience ? Colors.white : Colors.transparent,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        experience == Experience.desktop ? Icons.laptop_mac_rounded : Icons.phone_iphone_rounded,
+                        size: 20,
+                        color: current == experience ? const Color(0xFF1C1C1E) : Colors.white,
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        experience.title,
+                        style: _subtitle.copyWith(
+                          color: current == experience ? const Color(0xFF1C1C1E) : Colors.white70,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mutes everything Linux plays (YouTube in Chrome, VLC, music) without
+/// touching the phone's own volume.
+class _LinuxSoundCell extends StatefulWidget {
+  const _LinuxSoundCell({required this.size});
+
+  final double size;
+
+  @override
+  State<_LinuxSoundCell> createState() => _LinuxSoundCellState();
+}
+
+class _LinuxSoundCellState extends State<_LinuxSoundCell> {
+  bool get _on => DesktopAudio.volume > 0.001;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CircleCell(
+      size: widget.size,
+      icon: _on ? Icons.music_note_rounded : Icons.music_off_rounded,
+      label: 'Linux sound',
+      active: _on,
+      onTap: () async {
+        await DesktopAudio.setVolume(_on ? 0 : 1);
+        if (mounted) setState(() {});
+      },
+    );
+  }
+}
+
+/// Brightness and volume as the tall iOS sliders: the phone's own levels.
+/// The browser cannot change either, so it shows the battery instead.
+class _Sliders extends StatelessWidget {
+  const _Sliders({required this.gap, required this.stats});
+
+  final double gap;
+  final SystemStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: systemControls,
+      builder: (context, _) {
+        final c = systemControls;
+        if (!c.available) return _BatterySquare(stats: stats);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _TallSlider(
+                value: c.brightness,
+                icon: c.brightnessIsSystem ? Icons.brightness_auto_rounded : Icons.light_mode_rounded,
+                label: 'Brightness',
+                onChanged: c.setBrightness,
+                onLongPress: c.useSystemBrightness,
+              ),
+            ),
+            SizedBox(width: gap),
+            Expanded(
+              child: _TallSlider(
+                value: c.volume,
+                icon: c.volume <= 0.001
+                    ? Icons.volume_off_rounded
+                    : c.volume < 0.5
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded,
+                label: 'Volume',
+                onChanged: c.setVolume,
+                onLongPress: () => c.openPanel('volume'),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BatterySquare extends StatelessWidget {
+  const _BatterySquare({required this.stats});
+
+  final SystemStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = stats.batteryLevel;
+    final known = level > 0;
+    return _Module(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            stats.charging ? Icons.battery_charging_full_rounded : Icons.battery_full_rounded,
+            size: 22,
+            color: known && level <= 20 && !stats.charging ? Sequoia.red : Sequoia.green,
+          ),
+          const Spacer(),
+          const Text('Battery', style: _title),
+          Text(known ? '$level%${stats.charging ? ' · Charging' : ''}' : 'Not reported', style: _subtitle),
+        ],
+      ),
+    );
+  }
+}
+
+/// A tall rounded slider whose white fill follows the finger, icon at the
+/// bottom, as in iOS Control Center.
+class _TallSlider extends StatelessWidget {
+  const _TallSlider({
+    required this.value,
+    required this.icon,
+    required this.label,
+    required this.onChanged,
+    this.onLongPress,
+  });
+
+  final double value;
+  final IconData icon;
+  final String label;
+  final ValueChanged<double> onChanged;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final v = value.clamp(0.0, 1.0).toDouble();
+        void set(Offset local) => onChanged((1 - local.dy / height).clamp(0.0, 1.0).toDouble());
+        return Semantics(
+          slider: true,
+          label: label,
+          value: '${(v * 100).round()}%',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => set(d.localPosition),
+            onVerticalDragUpdate: (d) => set(d.localPosition),
+            // Claims the gesture so a drag here never closes Control Center.
+            onVerticalDragEnd: (_) {},
+            onLongPress: onLongPress,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_radius),
+              child: ColoredBox(
+                color: _plate,
+                child: Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    SizedBox(
+                      height: height * v,
+                      width: double.infinity,
+                      child: const ColoredBox(color: Color(0xF2FFFFFF)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Icon(icon, size: 24, color: v > 0.17 ? const Color(0xFF48484A) : Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A round button inside the connectivity square.
 class _RoundToggle extends StatelessWidget {
   const _RoundToggle({
     required this.icon,
@@ -414,380 +621,119 @@ class _RoundToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final circle = AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: active ? color : Colors.white.withValues(alpha: 0.16),
-      ),
-      child: Icon(icon, size: 23, color: Colors.white),
-    );
-    final body = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        onTap == null ? circle : _Press(onTap: onTap!, onLongPress: onLongPress, child: circle),
-        const SizedBox(height: 4),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ccSubtitle),
-      ],
-    );
-    return Semantics(button: onTap != null, toggled: active, label: label, child: body);
-  }
-}
-
-/// A square status module: icon, title, value and an optional level bar.
-class _StatusSquare extends StatelessWidget {
-  const _StatusSquare({
-    required this.icon,
-    required this.tint,
-    required this.title,
-    required this.value,
-    this.progress,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final Color tint;
-  final String title;
-  final String value;
-  final double? progress;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return _CCModule(
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-            child: Icon(icon, size: 18, color: Colors.white),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: _ccTitle),
-                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ccSubtitle),
-                if (progress != null) ...[
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 3,
-                      backgroundColor: Colors.white.withValues(alpha: 0.18),
-                      color: tint,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// iOS/macOS Control Center slider: a thick capsule whose white fill follows
-/// the finger, with the icon inside the track.
-class _CapsuleSlider extends StatelessWidget {
-  const _CapsuleSlider({required this.value, required this.icon, required this.label, required this.onChanged});
-
-  final double value;
-  final IconData icon;
-  final String label;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        void set(Offset local) => onChanged((local.dx / width).clamp(0.0, 1.0));
-        final v = value.clamp(0.0, 1.0);
-        return Semantics(
-          slider: true,
-          label: label,
-          value: '${(v * 100).round()}%',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (d) => set(d.localPosition),
-            onHorizontalDragUpdate: (d) => set(d.localPosition),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                height: 40,
-                child: Stack(
-                  children: [
-                    Positioned.fill(child: ColoredBox(color: Colors.white.withValues(alpha: 0.16))),
-                    Positioned(left: 0, top: 0, bottom: 0, width: width * v, child: const ColoredBox(color: Colors.white)),
-                    Positioned(
-                      left: 12,
-                      top: 0,
-                      bottom: 0,
-                      child: Icon(icon, size: 20, color: v > 0.12 ? const Color(0xFF3A3A3C) : Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        final size = math.min(56.0, math.min(constraints.maxWidth, constraints.maxHeight) - 6);
+        final circle = AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: active ? color : Colors.white.withValues(alpha: 0.14),
           ),
+          child: Icon(icon, size: size * 0.48, color: Colors.white),
+        );
+        return Center(
+          child: _Press(label: label, selected: active, onTap: onTap, onLongPress: onLongPress, child: circle),
         );
       },
     );
   }
 }
 
-/// Brightness and media volume, the phone's own (hidden in the browser).
-class _DisplayCard extends StatelessWidget {
-  const _DisplayCard();
+/// One grid cell holding a round control; white when switched on.
+class _CircleCell extends StatelessWidget {
+  const _CircleCell({
+    required this.size,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.caption,
+  });
+
+  final double size;
+  final IconData icon;
+  final String label;
+  final String? caption;
+  final bool active;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: systemControls,
-      builder: (context, _) {
-        final c = systemControls;
-        if (!c.available) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: _CCModule(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Text('Display', style: _ccTitle),
-                    const Spacer(),
-                    if (!c.brightnessIsSystem)
-                      GestureDetector(onTap: c.useSystemBrightness, child: const Text('Auto', style: _ccSubtitle)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _CapsuleSlider(
-                  value: c.brightness,
-                  icon: Icons.light_mode_rounded,
-                  label: 'Brightness',
-                  onChanged: c.setBrightness,
-                ),
-                const SizedBox(height: 10),
-                const Text('Sound', style: _ccTitle),
-                const SizedBox(height: 8),
-                _CapsuleSlider(
-                  value: c.volume,
-                  icon: c.volume <= 0.001 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                  label: 'Volume',
-                  onChanged: c.setVolume,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// macOS-style Sound slider for everything the Linux side plays (YouTube in
-/// the browser, VLC, music). The phone's volume keys still set the overall
-/// level; this is the Linux output's own level on top of it.
-class _SoundCard extends StatefulWidget {
-  const _SoundCard();
-
-  @override
-  State<_SoundCard> createState() => _SoundCardState();
-}
-
-class _SoundCardState extends State<_SoundCard> {
-  double _value = DesktopAudio.volume;
-
-  void _set(double value) {
-    setState(() => _value = value);
-    DesktopAudio.setVolume(value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _CCModule(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Linux Sound', style: _ccTitle),
-          const SizedBox(height: 8),
-          _CapsuleSlider(
-            value: _value,
-            icon: _value <= 0.001 ? Icons.volume_off_rounded : Icons.music_note_rounded,
-            label: 'Linux sound',
-            onChanged: _set,
-          ),
-        ],
+    final circle = _Press(
+      label: label,
+      selected: active,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: active ? Colors.white : _plate),
+        child: Icon(icon, size: size * 0.4, color: active ? const Color(0xFF1C1C1E) : Colors.white),
       ),
     );
+    if (caption == null) return circle;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [circle, const SizedBox(height: 6), Text(caption!, style: _subtitle)],
+    );
   }
 }
 
-const TextStyle _ccTitle = TextStyle(
+const double _radius = 24;
+const Color _plate = Color(0x33FFFFFF);
+
+const TextStyle _title = TextStyle(
   color: Colors.white,
-  fontSize: 13,
+  fontSize: 15,
   fontWeight: FontWeight.w600,
-  letterSpacing: -0.1,
+  letterSpacing: -0.2,
   decoration: TextDecoration.none,
 );
 
-const TextStyle _ccSubtitle = TextStyle(
-  color: Color(0xB3FFFFFF),
-  fontSize: 11,
+const TextStyle _subtitle = TextStyle(
+  color: Color(0xCCFFFFFF),
+  fontSize: 12,
   fontWeight: FontWeight.w500,
   decoration: TextDecoration.none,
 );
 
-/// A rounded glass module: the lighter plates on Control Center's panel.
-class _CCModule extends StatelessWidget {
-  const _CCModule({required this.child, this.padding, this.onTap});
+/// The plate every module sits on.
+class _Module extends StatelessWidget {
+  const _Module({required this.child, this.padding, this.onTap, this.pill = false});
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
+  final bool pill;
 
   @override
   Widget build(BuildContext context) {
     final module = Container(
       padding: padding,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.20),
-            Colors.white.withValues(alpha: 0.11),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 0.8),
+      decoration: ShapeDecoration(
+        color: _plate,
+        shape: pill
+            ? const StadiumBorder()
+            : RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius)),
       ),
       child: child,
     );
-    if (onTap == null) return module;
-    return _Press(onTap: onTap!, child: module);
+    // Taps between controls must not fall through and close Control Center.
+    if (onTap == null) return GestureDetector(onTap: () {}, child: module);
+    return _Press(label: 'Open Linux desktop', onTap: onTap, child: module);
   }
 }
 
-/// A circular toggle: white with a coloured glyph when on, frosted when off.
-class _CCCircle extends StatelessWidget {
-  const _CCCircle({required this.icon, required this.active, required this.accent});
-
-  static const double size = 34;
-
-  final IconData icon;
-  final bool active;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: active ? Colors.white : Colors.white.withValues(alpha: 0.18),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(icon, size: size * 0.52, color: active ? accent : Colors.white),
-    );
-  }
-}
-
-/// Circle toggle with a title and a status line, as in Tahoe's Wi-Fi tile.
-class _CCToggleRow extends StatelessWidget {
-  const _CCToggleRow({
-    required this.icon,
-    required this.accent,
-    required this.active,
-    required this.title,
-    required this.subtitle,
-    this.onTap,
-    this.onLongPress,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final bool active;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final row = Row(
-      children: [
-        _CCCircle(icon: icon, active: active, accent: accent),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ccTitle),
-              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: _ccSubtitle),
-            ],
-          ),
-        ),
-      ],
-    );
-    if (onTap == null) return row;
-    return _Press(onTap: onTap!, onLongPress: onLongPress, child: row);
-  }
-}
-
-/// A large round button with a caption, for the bottom row.
-class _CCRoundButton extends StatelessWidget {
-  const _CCRoundButton({required this.icon, required this.label, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Press(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 0.8),
-            ),
-            child: Icon(icon, size: 21, color: Colors.white),
-          ),
-          const SizedBox(height: 5),
-          Text(label, style: _ccSubtitle),
-        ],
-      ),
-    );
-  }
-}
-
-/// Shrinks a little while pressed, like Control Center controls.
+/// A control that shrinks a little and ticks while pressed.
 class _Press extends StatefulWidget {
-  const _Press({required this.onTap, required this.child, this.onLongPress});
+  const _Press({required this.label, required this.child, this.onTap, this.onLongPress, this.selected});
 
-  final VoidCallback onTap;
+  final String label;
+  final bool? selected;
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final Widget child;
 
@@ -798,79 +744,35 @@ class _Press extends StatefulWidget {
 class _PressState extends State<_Press> {
   bool _down = false;
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _down = true),
-      onTapUp: (_) => setState(() => _down = false),
-      onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: _down ? 0.95 : 1,
-        duration: const Duration(milliseconds: 110),
-        child: widget.child,
-      ),
-    );
+  void _set(bool value) {
+    if (_down != value) setState(() => _down = value);
   }
-}
-
-class _MeterRow extends StatelessWidget {
-  const _MeterRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.fraction,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final double? fraction;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 15, color: Colors.white60),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                decoration: TextDecoration.none,
+    final onTap = widget.onTap;
+    return Semantics(
+      button: onTap != null,
+      toggled: widget.selected,
+      label: widget.label,
+      child: onTap == null
+          ? widget.child
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => _set(true),
+              onTapUp: (_) => _set(false),
+              onTapCancel: () => _set(false),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              onLongPress: widget.onLongPress,
+              child: AnimatedScale(
+                scale: _down ? 0.93 : 1,
+                duration: const Duration(milliseconds: 120),
+                child: widget.child,
               ),
             ),
-            const Spacer(),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 11,
-                decoration: TextDecoration.none,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: fraction,
-            minHeight: 5,
-            backgroundColor: Colors.white.withValues(alpha: 0.08),
-            color: color,
-          ),
-        ),
-      ],
     );
   }
 }
-

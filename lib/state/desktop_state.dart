@@ -14,7 +14,7 @@ double _clampD(double v, double lo, double hi) {
 }
 
 /// Where a dragged window lands when it is dropped on a screen edge.
-enum SnapZone { maximize, left, right }
+enum SnapZone { maximize, left, right, topLeft, topRight, bottomLeft, bottomRight }
 
 /// Owns the window list, stacking order, focus and the lock state. This is
 /// the piece that turns a pile of widgets into something that behaves like a
@@ -375,6 +375,10 @@ class DesktopState extends ChangeNotifier {
   /// Back to the home screen: every visible window steps aside (and keeps
   /// running), like swiping up on a phone or "Show Desktop" on a Mac.
   void goHome() {
+    _shownDesktop = <int>[
+      for (final w in ordered)
+        if (!w.minimized) w.id,
+    ];
     var changed = false;
     for (final w in windows) {
       if (!w.minimized) {
@@ -383,6 +387,69 @@ class DesktopState extends ChangeNotifier {
       }
     }
     if (changed) notifyListeners();
+  }
+
+  /// Windows hidden by the last [goHome], back to front.
+  List<int> _shownDesktop = <int>[];
+
+  /// "Show Desktop": hides every window, and brings the same ones back in the
+  /// same order when pressed again.
+  void toggleShowDesktop() {
+    if (windows.any((w) => !w.minimized)) {
+      goHome();
+      return;
+    }
+    for (final id in _shownDesktop) {
+      for (final w in windows) {
+        if (w.id != id) continue;
+        w.minimized = false;
+        w.zIndex = ++_zCounter;
+      }
+    }
+    _shownDesktop = <int>[];
+    notifyListeners();
+  }
+
+  /// Alt-Tab: brings the window at the back to the front, so pressing it
+  /// again keeps cycling through all of them. [backwards] sends the front one
+  /// to the back instead.
+  void cycleWindows({bool backwards = false}) {
+    final open = ordered.where((w) => !w.minimized).toList();
+    if (open.length < 2) return;
+    if (backwards) {
+      open.last.zIndex = open.first.zIndex - 1;
+    } else {
+      open.first.zIndex = ++_zCounter;
+    }
+    notifyListeners();
+  }
+
+  /// Keyboard tiling: Left/Right halve the window, Up fills the screen, Down
+  /// gives a tiled or zoomed window its own size back.
+  void tileFocused(SnapZone? zone, Size screen) {
+    final w = focused;
+    if (w == null || w.pinned) return;
+    if (zone != null) {
+      snap(w.id, zone, screen);
+      return;
+    }
+    if (w.maximized) {
+      toggleMaximize(w.id, screen);
+    } else if (w.restoreRect != null) {
+      w.rect = w.restoreRect!;
+      w.restoreRect = null;
+      notifyListeners();
+    } else {
+      minimize(w.id);
+    }
+  }
+
+  /// Mobile: margins around the window, or the whole width for its content.
+  void toggleEdgeToEdge(int id) {
+    for (final w in windows) {
+      if (w.id == id) w.edgeToEdge = !w.edgeToEdge;
+    }
+    notifyListeners();
   }
 
   void setTitle(int id, String title) {
@@ -426,6 +493,13 @@ class DesktopState extends ChangeNotifier {
       SnapZone.maximize => _maxRect(screen),
       SnapZone.left => Rect.fromLTWH(area.left, area.top, area.width / 2, area.height),
       SnapZone.right => Rect.fromLTWH(area.left + area.width / 2, area.top, area.width / 2, area.height),
+      SnapZone.topLeft => Rect.fromLTWH(area.left, area.top, area.width / 2, area.height / 2),
+      SnapZone.topRight =>
+        Rect.fromLTWH(area.left + area.width / 2, area.top, area.width / 2, area.height / 2),
+      SnapZone.bottomLeft =>
+        Rect.fromLTWH(area.left, area.top + area.height / 2, area.width / 2, area.height / 2),
+      SnapZone.bottomRight => Rect.fromLTWH(
+          area.left + area.width / 2, area.top + area.height / 2, area.width / 2, area.height / 2),
     };
   }
 
@@ -503,8 +577,8 @@ class DesktopState extends ChangeNotifier {
     // Keep a little of the title bar visible.
     left = _clampD(left, area.left - w.rect.width + 80, area.right - 80);
     top = _clampD(top, area.top, area.bottom - 40);
+    // Only this window's frame follows (see ManagedWindow.geometry).
     w.rect = Rect.fromLTWH(left, top, w.rect.width, w.rect.height);
-    notifyListeners();
   }
 
   void resizeEdges(
@@ -550,7 +624,6 @@ class DesktopState extends ChangeNotifier {
     r = _clampD(r, l + 280, area.right + 40);
     b = _clampD(b, t + 180, area.bottom + 40);
     w.rect = Rect.fromLTRB(l, t, r, b);
-    notifyListeners();
   }
 
   @override

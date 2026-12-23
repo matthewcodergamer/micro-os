@@ -74,6 +74,36 @@ done
 ''', paths);
   }
 
+  /// Renames or moves one item, refusing to replace anything.
+  static Future<void> rename(LinuxRuntime runtime, String from, String to) {
+    if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.rename(runtime, from, to));
+    return _run(
+      runtime,
+      r'if [ -e "$2" ] || [ -L "$2" ]; then echo "A file with that name already exists." >&2; exit 1; fi; mv -- "$1" "$2"',
+      <String>[from, to],
+    );
+  }
+
+  /// Creates [folder], adding a number when the name is taken. Returns the
+  /// name it got.
+  static Future<String> newFolder(LinuxRuntime runtime, String parent, {String name = 'untitled folder'}) async {
+    var target = name;
+    for (var n = 2; _exists(runtime, '$parent/$target'); n++) {
+      target = '$name $n';
+    }
+    if (!runtime.runsGuestScripts) {
+      await _direct(() => DirectFileOps.mkdir(runtime, '$parent/$target'));
+    } else {
+      await _run(runtime, r'mkdir -p -- "$1"', <String>['$parent/$target']);
+    }
+    return target;
+  }
+
+  static bool _exists(LinuxRuntime runtime, String guest) {
+    final host = runtime.hostPathForGuest(guest);
+    return host != null && FileSystemEntity.typeSync(host, followLinks: false) != FileSystemEntityType.notFound;
+  }
+
   /// Moves [paths] into [folder], renaming ("name 2") instead of replacing.
   static Future<void> moveInto(LinuxRuntime runtime, List<String> paths, String folder) {
     if (!runtime.runsGuestScripts) return _direct(() => DirectFileOps.moveInto(runtime, paths, folder));

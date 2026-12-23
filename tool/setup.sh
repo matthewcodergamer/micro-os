@@ -194,8 +194,13 @@ stage 79 "Configuring low-latency desktop audio"
 mkdir -p /etc/pulse
 cat > /etc/pulse/microos.pa <<'PULSE'
 load-module module-native-protocol-unix socket=/tmp/microos-pulse.sock auth-anonymous=1
-load-module module-pipe-sink sink_name=microos file=/tmp/microos-audio.pcm format=s16le rate=48000 channels=2
+# Paced by the clock. Without it the sink renders as fast as the pipe drains:
+# sound ran up to twice too fast into every buffer on the way to the speaker,
+# which plays seconds behind the picture (or races when nobody listens).
+load-module module-pipe-sink sink_name=microos file=/tmp/microos-audio.pcm format=s16le rate=48000 channels=2 use_system_clock_for_timing=yes
 set-default-sink microos
+# No program playing: stop rendering silence, which would keep a phone awake.
+load-module module-suspend-on-idle timeout=5
 PULSE
 cat > /etc/pulse/client.conf <<'PULSECLIENT'
 default-server = unix:/tmp/microos-pulse.sock
@@ -261,8 +266,40 @@ set -euo pipefail
 export DISPLAY="${DISPLAY:-:0}"
 export PULSE_SERVER="${PULSE_SERVER:-unix:/tmp/microos-pulse.sock}"
 BROWSER_HOME=/home/microos-browser
+# What the app shows while Chrome opens: "starting", "window" (mapped, still
+# blank), "ready" (painted), or "exit CODE". On a slow phone the blank window
+# can last many seconds, and it used to be uncovered as a black screen.
+STATE_FILE=/tmp/.microos/browser.state
+mkdir -p /tmp/.microos
+report() { printf '%s\n' "$*" >"$STATE_FILE.new" 2>/dev/null && mv -f "$STATE_FILE.new" "$STATE_FILE" 2>/dev/null || true; }
+# True when PID is a Chromium *browser* process (not one of its helpers).
+# Chromium rewrites its command line into one space-separated string, and
+# under PRoot /proc/PID/exe names the loader, so look at the words. The old
+# check compared the whole string with "*/chromium" and never matched: every
+# tap on Chrome dropped the running browser's profile lock and started another
+# complete browser beside it.
+is_browser_process() {
+  local line
+  line="$(tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null)" || return 1
+  case "${line%% *}" in */chromium|*/chrome) ;; *) return 1 ;; esac
+  case "$line" in *' --type='*) return 1 ;; esac
+  return 0
+}
+# The launcher that owns the running browser. It lives exactly as long as the
+# browser does, and it is on record before Chromium itself has started, so two
+# quick taps cannot start two browsers either.
+OWNER_FILE=/tmp/.microos/browser.pid
+OWNER="$(cat "$OWNER_FILE" 2>/dev/null || true)"
+OWNER_ALIVE=0
+if [ -n "$OWNER" ] && [ "$OWNER" != "$$" ] && tr '\0' ' ' <"/proc/$OWNER/cmdline" 2>/dev/null | grep -q start-browser; then
+  OWNER_ALIVE=1
+fi
+[ "$OWNER_ALIVE" = 1 ] || { printf '%s\n' "$$" >"$OWNER_FILE"; report starting; }
+# There is no D-Bus in the guest. Without an address every Chromium start
+# tries to auto-launch one through X11 and waits for it to fail.
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/nonexistent}"
 CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
-if [ -z "$CHROMIUM_BIN" ]; then echo "[microos] Chromium .deb is not installed" >&2; exit 127; fi
+if [ -z "$CHROMIUM_BIN" ]; then report "exit 127"; echo "[microos] Chromium .deb is not installed" >&2; exit 127; fi
 install -d -o microos-browser -g microos-browser -m 700 "$BROWSER_HOME" "$BROWSER_HOME/.config/chromium" "$BROWSER_HOME/.config/chromium/Default" "$BROWSER_HOME/.cache"
 CHROMIUM_PREFS="$BROWSER_HOME/.config/chromium/Default/Preferences"
 # Chromium refuses to start when its profile lock names another computer
@@ -280,16 +317,7 @@ if [ -L "$CHROMIUM_LOCK" ]; then
   case "$LOCK_PID" in
     ''|*[!0-9]*) ;;
     *)
-      if kill -0 "$LOCK_PID" 2>/dev/null; then
-        # Under PRoot /proc/<pid>/exe often names the proot loader instead of
-        # Chromium, so the first argument of the command line is the reliable
-        # identity here.
-        LOCK_ARGV0=""
-        IFS= read -r -d '' LOCK_ARGV0 <"/proc/$LOCK_PID/cmdline" 2>/dev/null || true
-        case "$LOCK_ARGV0" in
-          */chromium|*/chrome) LOCK_ALIVE=1 ;;
-        esac
-      fi
+      if [ "$OWNER_ALIVE" = 1 ] || is_browser_process "$LOCK_PID"; then LOCK_ALIVE=1; fi
       ;;
   esac
   if [ "$LOCK_ALIVE" = 0 ]; then
@@ -297,6 +325,12 @@ if [ -L "$CHROMIUM_LOCK" ]; then
       "$BROWSER_HOME/.config/chromium/SingletonSocket"
   fi
 fi
+# Python takes over a second to start on a slow phone, so the preferences are
+# only rewritten when something in them needs to change.
+# A running browser owns the file: never write under it.
+if [ "$OWNER_ALIVE" = 0 ] && ! { [ -s "$CHROMIUM_PREFS" ] && [ -e "$BROWSER_HOME/.config/chromium/.microos-github-pinned" ] \
+    && grep -q '"exit_type":"Normal"' "$CHROMIUM_PREFS" \
+    && grep -q '"default_directory":"/mnt/android/Download"' "$CHROMIUM_PREFS"; }; then
 python3 - "$CHROMIUM_PREFS" <<'CHROMIUM_PREFS'
 import json
 import os
@@ -360,6 +394,7 @@ if changed or not os.path.exists(path):
         json.dump(preferences, target, separators=(",", ":"))
     os.replace(temporary, path)
 CHROMIUM_PREFS
+fi
 chown microos-browser:microos-browser "$CHROMIUM_PREFS"
 chown microos-browser:microos-browser "$BROWSER_HOME/.config/chromium/.microos-github-pinned" 2>/dev/null || true
 
@@ -447,21 +482,20 @@ fi
 # focus it, and stay alive for as long as it runs so the caller's session has
 # the same lifetime as a normal launch.
 EXISTING_BROWSER=""
-for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
-  [ -r "/proc/$pid/cmdline" ] || continue
-  # /proc/<pid>/exe is unreliable under PRoot (it can name the proot loader
-  # for a browser started from another session), which is exactly how a second
-  # Chromium used to take over the profile and raise "Something went wrong
-  # when opening your profile". The command-line identity does not lie.
-  argv0=""
-  IFS= read -r -d '' argv0 <"/proc/$pid/cmdline" 2>/dev/null || true
-  case "$argv0" in */chromium|*/chrome) ;; *) continue ;; esac
-  if tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '^--type='; then
-    continue
-  fi
-  EXISTING_BROWSER="$pid"
-  break
-done
+if [ "$OWNER_ALIVE" = 1 ]; then
+  EXISTING_BROWSER="$OWNER"
+  # Still starting? Wait for its window instead of racing it.
+  for _ in $(seq 1 480); do
+    case "$(cat "$STATE_FILE" 2>/dev/null)" in window|ready|exit*) break ;; esac
+    [ -z "$(xdotool search --onlyvisible --class chromium 2>/dev/null)" ] || break
+    kill -0 "$OWNER" 2>/dev/null || break
+    sleep 0.25
+  done
+else
+  for pid in $(pgrep -f 'user-data-dir=/home/microos-browser/.config/chromium' 2>/dev/null); do
+    if is_browser_process "$pid"; then EXISTING_BROWSER="$pid"; break; fi
+  done
+fi
 if [ -n "$EXISTING_BROWSER" ]; then
   echo "[microos] Chromium is already running (pid $EXISTING_BROWSER); focusing it"
   TARGET_URL=""
@@ -497,9 +531,33 @@ if [ -n "$EXISTING_BROWSER" ]; then
       fi
     fi
   fi
+  report ready
+  # The owner writes the final state itself.
   while kill -0 "$EXISTING_BROWSER" 2>/dev/null; do sleep 2; done
+  [ "$OWNER_ALIVE" = 1 ] || report "exit 0"
   exit 0
 fi
+
+# Follows the new browser until its page is on screen (see STATE_FILE).
+watch_browser_window() {
+  local window="" wid width title mapped=0
+  for _ in $(seq 1 1000); do
+    if [ -z "$window" ]; then
+      for wid in $(xdotool search --onlyvisible --class chromium 2>/dev/null); do
+        width="$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null | awk -F= '$1=="WIDTH"{print $2}' || true)"
+        if [ "${width:-0}" -ge 300 ]; then window="$wid"; report window; break; fi
+      done
+    else
+      mapped=$((mapped + 1))
+      title="$(xdotool getwindowname "$window" 2>/dev/null || true)"
+      case "$title" in
+        ''|Chromium|Untitled*) [ "$mapped" -lt 40 ] || { report ready; return; } ;;
+        *) report ready; return ;;
+      esac
+    fi
+    sleep 0.25
+  done
+}
 
 # TMPDIR moves the singleton socket out of Android's cache directory (which
 # the system is free to trim at any time) and into the guest's /tmp.
@@ -512,7 +570,10 @@ if [ -n "${SCREEN_WIDTH:-}" ] && [ "$SCREEN_WIDTH" -ge 320 ] && [ "$SCREEN_WIDTH
 else
   CHROMIUM_EXTRA_ARGS+=(--force-device-scale-factor=1)
 fi
-exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
+watch_browser_window &
+WATCHER=$!
+CODE=0
+runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_SERVER" DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" HOME="$BROWSER_HOME" TMPDIR=/tmp XDG_CONFIG_HOME="$BROWSER_HOME/.config" XDG_CACHE_HOME="$BROWSER_HOME/.cache" "$CHROMIUM_BIN" \
   "${CHROMIUM_EXTRA_ARGS[@]}" \
   --no-sandbox \
   --disable-gpu-sandbox \
@@ -533,7 +594,11 @@ exec runuser -u microos-browser -- env DISPLAY="$DISPLAY" PULSE_SERVER="$PULSE_S
   --disable-low-res-tiling \
   --disk-cache-size=67108864 --media-cache-size=16777216 \
   --start-maximized \
-  --user-data-dir="$BROWSER_HOME/.config/chromium" "$@"
+  --user-data-dir="$BROWSER_HOME/.config/chromium" "$@" || CODE=$?
+kill "$WATCHER" 2>/dev/null || true
+report "exit $CODE"
+echo "[microos] Chromium ended with code $CODE"
+exit "$CODE"
 BROWSER
 chmod 755 /usr/local/bin/start-browser.sh
 
@@ -597,6 +662,37 @@ cat > /usr/local/bin/microos-browse <<'BROWSER'
 exec /usr/local/bin/start-browser.sh "$@"
 BROWSER
 chmod 755 /usr/local/bin/microos-browse
+
+# Starts a Linux program and tells the app when its window is really there,
+# with the same states as the browser (see start-browser.sh).
+cat > /usr/local/bin/microos-app <<'RUN'
+#!/usr/bin/env bash
+set -u
+export DISPLAY="${DISPLAY:-:0}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/nonexistent}"
+STATE_FILE=/tmp/.microos/app.state
+mkdir -p /tmp/.microos
+report() { printf '%s\n' "$*" >"$STATE_FILE.new" 2>/dev/null && mv -f "$STATE_FILE.new" "$STATE_FILE" 2>/dev/null || true; }
+visible() { xdotool search --onlyvisible --name '.' 2>/dev/null | sort; }
+report starting
+BEFORE="$(visible)"
+(
+  for _ in $(seq 1 1000); do
+    for wid in $(comm -13 <(printf '%s\n' "$BEFORE") <(visible)); do
+      width="$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null | awk -F= '$1=="WIDTH"{print $2}' || true)"
+      if [ "${width:-0}" -ge 150 ]; then sleep 0.6; report ready; exit 0; fi
+    done
+    sleep 0.3
+  done
+) &
+WATCHER=$!
+"$@"
+CODE=$?
+kill "$WATCHER" 2>/dev/null
+report "exit $CODE"
+exit "$CODE"
+RUN
+chmod 755 /usr/local/bin/microos-app
 
 cat > /usr/local/bin/microos-browser-control <<'BROWSER'
 #!/usr/bin/env bash
@@ -960,10 +1056,13 @@ chmod 644 /root/.config/opencode/cli.json
 # screen on the first launch, and a failure when offline. Install it here, at
 # the bundled OpenCode's version, so the first start is instant and offline.
 oc_bin="$(command -v opencode 2>/dev/null || echo /root/.opencode/bin/opencode)"
-oc_version="$("$oc_bin" --version 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+# 1.x prints "1.19.6", 2.x prints "opencode v2.6.7".
+oc_version="$("$oc_bin" --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+# The SDK moved to a new npm name with 2.x.
+case "$oc_version" in 1.*) oc_sdk=@opencode-ai/plugin ;; *) oc_sdk=@opencode/plugin ;; esac
 if [ -n "$oc_version" ] && command -v npm >/dev/null 2>&1; then
   if ( cd /root/.config/opencode \
-      && printf '{\n  "dependencies": {\n    "@opencode-ai/plugin": "%s"\n  }\n}\n' "$oc_version" > package.json \
+      && printf '{\n  "dependencies": {\n    "%s": "%s"\n  }\n}\n' "$oc_sdk" "$oc_version" > package.json \
       && timeout 300 npm install --no-audit --no-fund --loglevel=error ); then
     log "OpenCode plugin SDK $oc_version preinstalled"
   else
@@ -1077,6 +1176,25 @@ git config --global credential.helper store
 git config --global user.name "MicroOS User" 2>/dev/null
 git config --global user.email "microos@localhost" 2>/dev/null
 
+# The prompt and greeting of a Mac's Terminal.
+mkdir -p /usr/local/share/misty
+cat > /usr/local/share/misty/prompt.sh <<'PROMPT'
+# Written by Misty OS and updated with the app. To change the prompt, set PS1
+# in ~/.bashrc after the line that reads this file.
+PS1='\u@misty \W % '
+case $- in
+  *i*)
+    if [ -z "$MISTY_GREETED" ] && [ -t 1 ]; then
+      export MISTY_GREETED=1
+      mkdir -p ~/.cache
+      [ -s ~/.cache/misty-last-login ] && printf 'Last login: %s on %s\n' "$(cat ~/.cache/misty-last-login)" "$(basename "$(tty)")"
+      date '+%a %b %e %H:%M:%S' > ~/.cache/misty-last-login
+    fi
+    ;;
+esac
+PROMPT
+chmod 644 /usr/local/share/misty/prompt.sh
+
 cat >> /root/.bashrc <<'EOF'
 
 # --- MicroOS ---------------------------------------------------------------
@@ -1089,15 +1207,10 @@ export CHROMIUM_BIN=/usr/local/bin/chrome
 export PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/chrome
 export XCURSOR_THEME=WhiteSur-cursors
 export XCURSOR_SIZE=24
-export PS1='\[\e[38;5;39m\]\u@microos\[\e[0m\]:\[\e[38;5;114m\]\w\[\e[0m\]\$ '
+. /usr/local/share/misty/prompt.sh
 command -v microos-mem >/dev/null && :
 alias ll='ls -alF'
 [ -d /mnt/android ] && alias phone='cd /mnt/android'
-[ -z "$MICROOS_BANNER_SHOWN" ] && [ -n "$PS1" ] && {
-  export MICROOS_BANNER_SHOWN=1
-  printf '\n  MicroOS · Ubuntu 24.04 · %s\n' "$(uname -m)"
-  printf '  /mnt/android = phone storage · opencode · gh · rustc · node\n\n'
-}
 EOF
 
 # -----------------------------------------------------------------------------
@@ -1217,40 +1330,44 @@ done
 # them with the old X server so a restarted desktop always gets a fresh window.
 pkill -9 -f 'user-data-dir=/home/microos-browser' 2>/dev/null || true
 pkill -9 -x firefox 2>/dev/null || true
-sleep 0.5
+for _ in $(seq 1 20); do pgrep -x Xvfb >/dev/null 2>&1 || break; sleep 0.05; done
 rm -f "$SOCKET" "$AUDIO_SOCKET" "$AUDIO_FIFO" /tmp/microos-pulse.sock
 rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
+
+# The X server starts first and loads while audio comes up.
+Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
+XVFB_PID=$!
 
 # Audio comes up first: the bridge creates the FIFO, then PulseAudio opens its
 # pipe sink. This order prevents the sink from blocking on a missing reader.
 if [ -x /usr/local/bin/microos-audio ]; then
   microos-audio --socket "$AUDIO_SOCKET" --fifo "$AUDIO_FIFO" >"$LOG/audio.log" 2>&1 &
   AUDIO_PID=$!
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 200); do
     [ -S "$AUDIO_SOCKET" ] && [ -p "$AUDIO_FIFO" ] && break
-    sleep 0.1
+    sleep 0.02
   done
 fi
 if command -v pulseaudio >/dev/null 2>&1; then
   pulseaudio -n -F /etc/pulse/microos.pa --daemonize=no --exit-idle-time=-1 \
     --disable-shm --log-target=stderr >"$LOG/pulse.log" 2>&1 &
   PULSE_PID=$!
-  for _ in $(seq 1 40); do
-    [ -S /tmp/microos-pulse.sock ] && break
-    sleep 0.1
-  done
-  if [ ! -S /tmp/microos-pulse.sock ]; then
-    echo "[microos] WARN: PulseAudio did not start; inspect $LOG/pulse.log" >&2
-  fi
 fi
-
-Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 >"$LOG/xvfb.log" 2>&1 &
-XVFB_PID=$!
 cleanup() {
   kill ${PULSE_PID:-} ${AUDIO_PID:-} ${BRIDGE_PID:-} ${OPENBOX_PID:-} ${PCMANFM_PID:-} "$XVFB_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
-wait_for_x() { for _ in $(seq 1 60); do xset -display "$DISPLAY" q >/dev/null 2>&1 && return 0; kill -0 "$XVFB_PID" 2>/dev/null || { cat "$LOG/xvfb.log" >&2 || true; return 1; }; sleep 0.2; done; return 1; }
+# Testing for the socket file is free; starting xset is not (each try is a new
+# process), so it only confirms once the socket is there.
+wait_for_x() {
+  for _ in $(seq 1 1200); do
+    if [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ] && xset -display "$DISPLAY" q >/dev/null 2>&1; then return 0; fi
+    kill -0 "$XVFB_PID" 2>/dev/null || { cat "$LOG/xvfb.log" >&2 || true; return 1; }
+    sleep 0.05
+  done
+  return 1
+}
 if ! wait_for_x; then echo "[microos] ERROR: Xvfb $DISPLAY did not become usable" >&2; exit 1; fi
 if [ -x /usr/local/bin/microos-resize ]; then
   /usr/local/bin/microos-resize "$DESKTOP_WIDTH" "$DESKTOP_HEIGHT" >"$LOG/resize.log" 2>&1 \
@@ -1299,11 +1416,6 @@ show_desktop=1
 show_wm_menu=1
 PCMANFM
 PCMANFM_PID=
-if command -v pcmanfm >/dev/null 2>&1; then
-  DISPLAY="$DISPLAY" pcmanfm --desktop --profile=default --wallpaper-mode=color \
-    >"$LOG/pcmanfm.log" 2>&1 &
-  PCMANFM_PID=$!
-fi
 if [ ! -x /usr/local/bin/microos-xbridge ]; then
   echo "[microos] ERROR: native X11 bridge is missing" >&2
   exit 1
@@ -1311,9 +1423,10 @@ fi
 microos-xbridge --display "$DISPLAY" --socket "$SOCKET" \
   --resize-helper /usr/local/bin/microos-resize >"$LOG/xbridge.log" 2>&1 &
 BRIDGE_PID=$!
-for _ in $(seq 1 80); do
-  [ -S "$SOCKET" ] && kill -0 "$BRIDGE_PID" 2>/dev/null && break
-  sleep 0.25
+for _ in $(seq 1 600); do
+  [ -S "$SOCKET" ] && break
+  kill -0 "$BRIDGE_PID" 2>/dev/null || break
+  sleep 0.05
 done
 if [ ! -S "$SOCKET" ] || ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
   echo "[microos] ERROR: native X11 bridge did not create $SOCKET" >&2
@@ -1332,6 +1445,16 @@ if [ "${MICROOS_AUTOSTART_CHROME:-0}" = "1" ] && ! pgrep -f 'user-data-dir=/home
   /usr/local/bin/start-browser.sh --new-window chrome://newtab/ >"$LOG/chromium.log" 2>&1 &
 fi
 announce_ready
+# Desktop icons are not needed to show an app, so they load after it is up.
+if command -v pcmanfm >/dev/null 2>&1; then
+  ( sleep 4; exec env DISPLAY="$DISPLAY" pcmanfm --desktop --profile=default --wallpaper-mode=color ) \
+    >"$LOG/pcmanfm.log" 2>&1 &
+  PCMANFM_PID=$!
+fi
+if [ -n "${PULSE_PID:-}" ] && [ ! -S /tmp/microos-pulse.sock ]; then
+  sleep 3
+  [ -S /tmp/microos-pulse.sock ] || echo "[microos] WARN: PulseAudio did not start; inspect $LOG/pulse.log" >&2
+fi
 while :; do
   if ! kill -0 "$XVFB_PID" 2>/dev/null || ! kill -0 "$OPENBOX_PID" 2>/dev/null; then
     break

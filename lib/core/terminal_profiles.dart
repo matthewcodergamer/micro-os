@@ -65,8 +65,9 @@ class TerminalProfile {
   }
 }
 
-/// macOS Terminal's default profile is Basic: black text on white.
-const String kDefaultTerminalProfile = 'basic';
+/// macOS Terminal's Basic profile as it looks in Dark Mode: white text on
+/// charcoal, a grey block cursor.
+const String kDefaultTerminalProfile = 'basic-dark';
 
 /// Terminal.app's standard ANSI palette (the one Basic, Homebrew and most
 /// built-in profiles share).
@@ -94,7 +95,7 @@ final List<TerminalProfile> kTerminalProfiles = [
   // cursor and the system's pale-blue selection.
   TerminalProfile(
     'basic',
-    'Basic',
+    'Basic Light',
     const Color(0xFFFFFFFF),
     const Color(0xFF000000),
     const Color(0xFF7F7F7F),
@@ -106,21 +107,21 @@ final List<TerminalProfile> kTerminalProfiles = [
   // Basic as macOS draws it in Dark Mode.
   TerminalProfile(
     'basic-dark',
-    'Basic Dark',
+    'Basic',
     const Color(0xFF1E1E1E),
-    const Color(0xFFF2F2F2),
-    const Color(0xFF8E8E8E),
+    const Color(0xFFFFFFFF),
+    const Color(0xFF9D9D9D),
     const Color(0x663D8EFF),
     const [
       Color(0xFF2C2C2E),
-      Color(0xFFFF5F57),
-      Color(0xFF28C840),
-      Color(0xFFFEBC2E),
-      Color(0xFF0A84FF),
-      Color(0xFFBF5AF2),
-      Color(0xFF5AC8FA),
-      Color(0xFFD0D0D0),
-      Color(0xFF808080),
+      Color(0xFFFF6B63),
+      Color(0xFF4CD964),
+      Color(0xFFFFCB3D),
+      Color(0xFF4AA3FF),
+      Color(0xFFCF7BFF),
+      Color(0xFF62D2FF),
+      Color(0xFFDADADA),
+      Color(0xFF8A8A8E),
       Color(0xFFFF5F57),
       Color(0xFF28C840),
       Color(0xFFFEBC2E),

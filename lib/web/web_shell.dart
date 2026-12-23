@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../platform/pty.dart';
+import 'linux_vm.dart';
+import 'web_fs.dart';
 
 /// Maps a guest path (`/root/Notes`) to the file system path that backs it.
 typedef GuestPathResolver = String? Function(String guestPath);
@@ -18,16 +20,17 @@ const String _blue = '$_esc[1;34m';
 const String _green = '$_esc[1;32m';
 const String _red = '$_esc[31m';
 
-/// Commands that need the real Ubuntu that only the Android app runs.
+/// Commands that need real Linux rather than this small shell.
 const Set<String> _linuxOnly = <String>{
   'opencode', 'claude', 'codex', 'gemini', 'apt', 'apt-get', 'sudo', 'python', 'python3', 'pip', 'pip3',
   'node', 'npm', 'npx', 'git', 'gh', 'vim', 'vi', 'nano', 'top', 'htop', 'bash', 'sh', 'make', 'gcc',
   'cargo', 'flutter', 'dart', 'ssh', 'curl', 'wget', 'chromium', 'blender', 'gimp',
 };
 
-/// The browser edition's Terminal: a small, honest shell over Misty's browser
-/// file system (the same files Finder and Notes show). It speaks the PTY
-/// interface, so the real Terminal app drives it unchanged.
+/// The browser edition's Terminal. It opens the tab's real Linux (see
+/// `linux_vm.dart`); where that cannot run, it is a small, honest shell over
+/// Misty's browser file system. It speaks the PTY interface, so the real
+/// Terminal app drives it unchanged.
 class WebShellPty implements Pty {
   WebShellPty({
     required GuestPathResolver hostPath,
@@ -69,10 +72,83 @@ class WebShellPty implements Pty {
   int get pid => 1;
 
   int _cols = 80;
+  int _rows = 24;
 
   @override
   void resize(int rows, int cols) {
     if (cols > 0) _cols = cols;
+    if (rows > 0) _rows = rows;
+    if (_inLinux) LinuxVm.resize(_linuxTerminal, _rows, _cols);
+  }
+
+  // ------------------------------------------------------ real Linux (VM)
+
+  /// True once this Terminal is attached to the tab's real x86-64 Linux:
+  /// keys go to the guest's console and its output comes back here.
+  bool _inLinux = false;
+  final List<void Function()> _linuxOff = <void Function()>[];
+
+  int _linuxTerminal = 0;
+
+  /// Coding agents that run in the browser's Linux, started there by its
+  /// `misty-agent` command (`web/linux/machine.mjs`).
+  static const Set<String> _agents = <String>{'opencode', 'claude'};
+
+  /// Attaches this Terminal to the tab's real Linux, starting it if needed.
+  /// [agent] is one of [_agents]: it needs the larger machine and is
+  /// started there.
+  void _enterLinux({String? agent}) {
+    if (!LinuxVm.available) {
+      _println('${_red}Real Linux did not load in this browser.$_reset');
+      return;
+    }
+    _inLinux = true;
+    final terminal = _linuxTerminal = LinuxVm.attach();
+    LinuxVm.resize(terminal, _rows, _cols);
+    _linuxOff.add(LinuxVm.onData(terminal, (text) {
+      if (!_out.isClosed) _out.add(Uint8List.fromList(text.codeUnits));
+    }));
+    _linuxOff.add(() => LinuxVm.detach(terminal));
+
+    if (LinuxVm.status == 'ready' && (agent == null || LinuxVm.kind == 'agents')) {
+      // Already running: show this Terminal's screen as it was left.
+      final screen = LinuxVm.screen(terminal);
+      if (screen.isNotEmpty) _out.add(Uint8List.fromList(screen.codeUnits));
+      if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
+      return;
+    }
+
+    if (agent != null) {
+      _println('${_dim}Linux is emulated inside this tab, so the agent needs minutes for each answer '
+          'and about 2 GB of memory. The Android app runs it at full speed.$_reset');
+    }
+    var waiting = true;
+    _linuxOff.add(LinuxVm.onStatus((status, detail) {
+      switch (status) {
+        case 'loading' when detail != null && detail.isNotEmpty:
+          _emit('\r$_esc[K${_dim}Getting Linux ready: $detail$_reset');
+        case 'booting':
+          _emit('\r$_esc[K${_dim}Starting Linux...$_reset');
+        case 'ready' when waiting:
+          waiting = false;
+          if (detail == 'offline') _println('\r\n${_red}Linux has no internet: the network proxy did not answer.$_reset');
+          if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
+        case 'failed':
+          _leaveLinux();
+          _println('\r\n${_red}Linux could not start: ${detail ?? 'unknown error'}$_reset');
+          _println('${_dim}This is Misty\'s small built-in shell. Type "linux" to try again.$_reset');
+          _emit(_prompt);
+      }
+    }));
+    unawaited(LinuxVm.start(agents: agent != null).catchError((Object _) {}));
+  }
+
+  void _leaveLinux() {
+    _inLinux = false;
+    for (final off in _linuxOff) {
+      off();
+    }
+    _linuxOff.clear();
   }
 
   @override
@@ -80,6 +156,7 @@ class WebShellPty implements Pty {
 
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    _leaveLinux();
     _finish(0);
     return true;
   }
@@ -104,12 +181,31 @@ class WebShellPty implements Pty {
     final agentAt = arguments.indexOf('misty-agent');
     if (agentAt >= 0 && arguments.length > agentAt + 2) {
       final command = arguments[agentAt + 2];
+      if (_agents.contains(command) && LinuxVm.available && LinuxVm.smallMemory) {
+        _println('$_bold$command in a browser needs 2 to 3 GB of memory.$_reset');
+        _println('A phone usually closes the tab before that, so it may reload. Your files are saved.');
+        _println('The Android app runs it properly.');
+        _println();
+        _println('${_dim}Type "$command" to try anyway, or "linux" for Linux with git, Python and Node.$_reset');
+        _emit(_prompt);
+        return;
+      }
+      if (_agents.contains(command) && LinuxVm.available) {
+        _enterLinux(agent: command);
+        return;
+      }
       _println('$_bold$command$_reset needs Misty\'s Ubuntu, which runs in the Android app.');
-      _println('${_dim}The browser edition has Misty\'s built-in shell instead. Type "help".$_reset');
+      _println('${_dim}This is Misty\'s small built-in shell instead. Type "help".$_reset');
       _println();
+    } else if (LinuxVm.available && !LinuxVm.crashedBefore) {
+      _enterLinux();
+      return;
     } else {
       _println('${_bold}Misty OS$_reset browser shell. Your files are saved in this browser.');
-      _println('${_dim}Type "help" for commands. Ubuntu, OpenCode and Claude Code run in the Android app.$_reset');
+      _println(LinuxVm.available
+          ? '${_dim}Linux did not finish starting last time (the browser may have run out of memory). '
+              'Close other tabs and type "linux" to try again.$_reset'
+          : '${_dim}Type "help" for commands.$_reset');
     }
     _emit(_prompt);
   }
@@ -118,6 +214,11 @@ class WebShellPty implements Pty {
 
   @override
   void write(Uint8List data) {
+    if (_inLinux) {
+      // Raw bytes, one char each: the serial line carries UTF-8 untouched.
+      LinuxVm.send(_linuxTerminal, String.fromCharCodes(data));
+      return;
+    }
     var text = _pendingEscape + utf8.decode(data, allowMalformed: true);
     _pendingEscape = '';
     // Bracketed paste markers: the text between them is plain input.
@@ -191,7 +292,7 @@ class WebShellPty implements Pty {
       }
       _historyAt = _history.length;
       _run(line);
-      if (!_exit.isCompleted) _emit(_prompt);
+      if (!_exit.isCompleted && !_inLinux) _emit(_prompt);
       return;
     }
     if (code == 127 || code == 8) {
@@ -414,6 +515,17 @@ class WebShellPty implements Pty {
     final flags = args.where((a) => a.startsWith('-') && a.length > 1).join();
     final paths = args.where((a) => !a.startsWith('-') || a == '-').toList();
     switch (name) {
+      case 'linux':
+        _enterLinux();
+        return true;
+      case 'opencode':
+      case 'claude':
+        if (LinuxVm.available) {
+          _enterLinux(agent: name);
+          return true;
+        }
+        out.writeln('$name: needs Linux, which did not load in this browser.');
+        return false;
       case 'help':
         out.writeln('${_bold}Misty browser shell$_reset — commands:');
         out.writeln('  ls [-la] [dir]   cd [dir]      pwd           cat FILE...');
@@ -421,7 +533,8 @@ class WebShellPty implements Pty {
         out.writeln('  mv FROM TO       cp FROM TO    head/tail F   wc FILE');
         out.writeln('  clear  date  whoami  uname  history  df  exit');
         out.writeln('  > and >> redirect output; ; and && chain commands; Tab completes.');
-        out.writeln('${_dim}Ubuntu, OpenCode, Claude Code and Linux apps run in the Android app.$_reset');
+        out.writeln('  linux            real 64-bit Linux (Alpine) in this tab: apk, git, python, node...');
+        out.writeln('  opencode, claude start Linux and run the real agent in it');
         return true;
       case 'pwd':
         out.writeln(_cwd);
@@ -561,7 +674,7 @@ class WebShellPty implements Pty {
         }
         return true;
       case 'df':
-        out.writeln('Browser storage: files are kept in this browser (IndexedDB), up to 64 MB.');
+        out.writeln('Browser storage: files are kept in this browser (IndexedDB), up to ${WebFileSystem.maxTotalBytes >> 20} MB.');
         return true;
       case 'exit':
       case 'logout':
@@ -569,7 +682,7 @@ class WebShellPty implements Pty {
         return true;
       default:
         if (_linuxOnly.contains(name)) {
-          out.writeln('$name: needs Misty\'s Ubuntu, which runs in the Android app.');
+          out.writeln('$name: runs in real Linux. Type "linux" to start it in this tab, then run $name there.');
         } else {
           out.writeln('$name: command not found (type "help")');
         }

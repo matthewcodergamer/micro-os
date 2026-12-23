@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -238,7 +239,10 @@ class _NotesAppState extends State<NotesApp> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 560;
+        // A short, tiled window keeps the list beside the text instead of
+        // stacking a strip that leaves no room to write.
+        final wide = constraints.maxWidth >= 560 ||
+            (constraints.maxHeight < 360 && constraints.maxWidth >= 380);
         final list = _NoteList(
           notes: _notes,
           current: _current,
@@ -253,7 +257,7 @@ class _NotesAppState extends State<NotesApp> {
         if (wide) {
           return Row(
             children: [
-              SizedBox(width: 230, child: list),
+              SizedBox(width: math.min(230.0, constraints.maxWidth * 0.38), child: list),
               Container(width: 0.8, color: MicroColors.hairline),
               Expanded(child: editor),
             ],

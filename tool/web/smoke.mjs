@@ -3,8 +3,10 @@
 // as a desktop window: waits for Flutter's first frame, unlocks with a touch
 // swipe, picks the experience, opens Terminal and types a command, checks
 // that the file it made is saved in IndexedDB and survives a reload, and
-// takes a screenshot at each step. Records console errors, timings and the
-// WebKit content-process memory. CI evidence, not a real-device test.
+// takes a screenshot at each step, opens every app, then soaks one long
+// session through all apps to catch memory that keeps growing. Records
+// console errors, timings and the WebKit content-process memory. CI
+// evidence, not a real-device test.
 //
 //   node tool/web/smoke.mjs URL OUT_DIR
 import fs from "node:fs"
@@ -141,7 +143,25 @@ async function run(name, context, { phone }) {
     }
     await page.waitForTimeout(1800)
   })
-  await step("open Terminal and run commands", async () => {
+  // The Terminal opens the tab's real x86-64 Linux: resumed from the saved
+  // machine, or booted from the ISO when this build has none.
+  const linux = { ok: null }
+  const linuxReady = async (what) => {
+    const begun = Date.now()
+    const status = await page.waitForFunction(
+      () => window.mistyLinux && ["ready", "failed"].includes(window.mistyLinux.status) && window.mistyLinux.status,
+      null, { timeout: 8 * 60e3, polling: 250 }).then((h) => h.jsonValue())
+    linux[what] = Math.round((Date.now() - begun) / 100) / 10
+    linux.status = status
+    linux.resumed = await page.evaluate(() => window.mistyLinux.resumed)
+    if (status !== "ready") throw new Error(`Linux status ${status}`)
+  }
+  const inLinux = async (command, expected, timeout = 120e3) => {
+    await page.keyboard.type(command, { delay: 20 })
+    await page.keyboard.press("Enter")
+    await page.waitForFunction((re) => new RegExp(re).test(window.mistyLinux.screen(0)), expected, { timeout, polling: 250 })
+  }
+  await step("open Terminal and run commands in real Linux", async () => {
     if (phone) {
       // The phone Dock has no labels: Files, Browser, Terminal, Claude.
       await touchTap(page, size.width * 0.61, size.height * 0.925)
@@ -150,17 +170,16 @@ async function run(name, context, { phone }) {
       await page.mouse.click(size.width * 0.456, size.height * 0.946)
     }
     await page.waitForTimeout(1800)
+    await linuxReady("firstStartSeconds")
     // Tap into the terminal so the browser focuses Flutter's text input.
     if (phone) await touchTap(page, size.width / 2, size.height * 0.35)
     else await page.mouse.click(size.width / 2, size.height * 0.45)
     await page.waitForTimeout(800)
-    await page.keyboard.type("mkdir saved-check && echo hello > saved-check/hi.txt && ls -l saved-check", { delay: 15 })
-    await page.keyboard.press("Enter")
-    await page.waitForTimeout(1500)
+    await inLinux("mkdir saved-check && echo hello > saved-check/hi.txt && echo MADE_$((6*7))", "MADE_42")
   })
   let saved = false
-  await step("files are saved in IndexedDB", async () => {
-    await page.waitForTimeout(1500)
+  await step("Linux files are saved in IndexedDB", async () => {
+    await page.waitForTimeout(5000)
     const paths = await savedPaths(page)
     saved = paths.includes("/misty/rootfs/root/saved-check/hi.txt")
     if (!saved) throw new Error(`not saved; ${paths.length} paths stored`)
@@ -201,8 +220,97 @@ async function run(name, context, { phone }) {
     steps.push({ step: `open ${app}`, ok: problems.length === 0, error: problems[0], shot: file })
   }
   const rssAfter = webkitRssMb()
+
+  // Soak: one long session that switches through every app several times
+  // with in-page links (#open=<app>, no reloads), the way a person uses it.
+  // WebKit's memory is sampled after each round; if it keeps climbing the
+  // tab would eventually be killed by iOS, so steady growth fails the run.
+  const soak = { rounds: [], problems: [] }
+  await page.goto(url, { waitUntil: "load" })
+  await firstFrame(page)
+  await page.waitForTimeout(2500)
+  soak.startMb = webkitRssMb()
+  const onSoakLog = (m) => {
+    if (/EXCEPTION CAUGHT|Another exception was thrown|was thrown while/i.test(m.text())) soak.problems.push(m.text().slice(0, 300))
+  }
+  const onSoakErr = (e) => soak.problems.push(String(e).slice(0, 300))
+  page.on("console", onSoakLog)
+  page.on("pageerror", onSoakErr)
+  // The agents replace the machine with a larger one, which would hide a leak
+  // in the apps themselves; the Terminal's Linux is running from the start.
+  await page.evaluate(() => { location.hash = "open=terminal" })
+  await step("Linux runs during the soak", async () => { await linuxReady("soakStartSeconds"); await page.waitForTimeout(3000) })
+  soak.startMb = webkitRssMb()
+  const soakApps = apps.filter((a) => !["desktop", "opencode", "claude"].includes(a))
+  for (let round = 1; round <= 4; round++) {
+    for (const app of soakApps) {
+      await page.evaluate((app) => { location.hash = `open=${app}` }, app)
+      await page.waitForTimeout(1200)
+    }
+    await page.waitForTimeout(1500)
+    soak.rounds.push(webkitRssMb())
+  }
+  page.off("console", onSoakLog)
+  page.off("pageerror", onSoakErr)
+  await shot("soak-end")
+  // Round 1 opens every app for the first time; later rounds only switch
+  // between them, so memory should level off after round 1.
+  const [first, , , last] = soak.rounds
+  soak.growthAfterFirstRoundMb = first != null && last != null ? last - first : null
+  soak.ok = soak.problems.length === 0 && (soak.growthAfterFirstRoundMb == null || soak.growthAfterFirstRoundMb < 150)
+  steps.push({ step: "soak: 4 rounds through every app", ok: soak.ok,
+    error: soak.ok ? undefined : `memory ${soak.rounds.join(" -> ")} MB; ${soak.problems[0] || ""}` })
+
+  // Linux as it is used: opened from a link, its tools, and a file made
+  // before two reloads.
+  await step("Linux opens again with its tools and files", async () => {
+    await page.goto(url + "?open=calculator", { waitUntil: "load" })
+    await firstFrame(page)
+    await page.waitForTimeout(2500)
+    linux.rssBeforeMb = webkitRssMb()
+    await page.evaluate(() => { location.hash = "open=terminal" })
+    await linuxReady("startSeconds")
+    await page.waitForTimeout(1500)
+    if (phone) await touchTap(page, size.width / 2, size.height * 0.35)
+    else await page.mouse.click(size.width / 2, size.height * 0.45)
+    await page.waitForTimeout(800)
+    linux.rssRunningMb = webkitRssMb()
+    const begun = Date.now()
+    await inLinux("cat saved-check/hi.txt; echo ARCH_$(uname -m)", "hello\\s+ARCH_x86_64")
+    linux.commandSeconds = Math.round((Date.now() - begun) / 100) / 10
+    if (linux.resumed) await inLinux("git --version && python3 -c 'print(6*7)' && node -p '\"node\"+7*6'", "git version[^]*42[^]*node42")
+    linux.ok = true
+    await shot("linux-terminal")
+    linux.internet = await inLinux("curl -sIo /dev/null -w 'WEB_%{http_code}' https://example.com; echo", "WEB_200", 60e3).then(() => true, () => false)
+  })
+  if (linux.ok !== true) linux.ok = false
+
+  // OpenCode's own screen on the larger machine: measured, not a gate (a real
+  // iPhone has less memory for a tab than this runner).
+  const agent = { ok: false }
+  if (phone) {
+    await page.goto(url + "?open=opencode", { waitUntil: "load" })
+    await firstFrame(page)
+    // A phone is warned first, and asked to type it.
+    await page.waitForTimeout(2500)
+    await shot("opencode-warning")
+    await touchTap(page, size.width / 2, size.height * 0.45)
+    await page.waitForTimeout(800)
+    await page.keyboard.type("opencode", { delay: 20 })
+    await page.keyboard.press("Enter")
+    const begun = Date.now()
+    agent.ok = await page.waitForFunction(() => /Ask anything|ctrl\+p|OpenCode Zen/i.test(window.mistyLinux?.screen(0) || ""), null, { timeout: 6 * 60e3, polling: 500 })
+      .then(() => true, () => false)
+    agent.seconds = Math.round((Date.now() - begun) / 1000)
+    agent.rssMb = webkitRssMb()
+    agent.tail = await page.evaluate(() => (window.mistyLinux?.screen(0) || "").slice(-600)).catch((e) => String(e))
+    await page.waitForTimeout(2000)
+    await shot("opencode-screen").catch(() => {})
+    steps.push({ step: "OpenCode opens in the browser's Linux (measured)", ok: agent.ok, ...agent })
+  }
+
   report.runs.push({ name, viewport: size, firstFrame: drawn, firstFrameMs, saved, survived, apps: appResults,
-    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, errors, steps })
+    webkitRssMbAtStart: rssAtStart, webkitRssMbAfter: rssAfter, soak, linux, agent, errors, steps })
   await page.close()
 }
 
@@ -217,19 +325,31 @@ function presetExperience(context, mode) {
   }, mode)
 }
 
-const browser = await webkit.launch()
-try {
-  const phone = await browser.newContext({ ...devices["iPhone 11"] })
-  await presetExperience(phone, "mobile")
-  await run("iphone11", phone, { phone: true })
-  await phone.close()
-  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  await presetExperience(desktop, "desktop")
-  await run("desktop", desktop, { phone: false })
-  await desktop.close()
-} finally {
-  await browser.close()
+// Each profile gets its own browser: memory is measured over all of WebKit's
+// processes, and the phone run ends with OpenCode's 2 to 3 GB machine.
+for (const [name, options, mode] of [
+  ["iphone11", { ...devices["iPhone 11"] }, "mobile"],
+  ["desktop", { viewport: { width: 1280, height: 800 } }, "desktop"],
+]) {
+  const browser = await webkit.launch()
+  try {
+    const context = await browser.newContext(options)
+    await presetExperience(context, mode)
+    await run(name, context, { phone: mode === "mobile" })
+    await context.close()
+  } finally {
+    await browser.close()
+  }
 }
 fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
 console.log(JSON.stringify(report, null, 2))
-process.exit(report.runs.every((r) => r.firstFrame) ? 0 : 1)
+const healthy = (r) => r.firstFrame && r.apps.every((a) => a.ok) && r.soak.ok && r.linux.ok
+for (const r of report.runs) {
+  console.log(`${r.name}: first frame ${r.firstFrameMs} ms, apps ${r.apps.filter((a) => a.ok).length}/${r.apps.length}, ` +
+    `soak memory ${r.soak.startMb} -> ${r.soak.rounds.join(" -> ")} MB` +
+    `, Linux ${r.linux.ok ? "" : "FAILED "}${r.linux.resumed ? "resumed" : "booted"} in ${r.linux.firstStartSeconds}/${r.linux.startSeconds} s ` +
+    `(${r.linux.rssBeforeMb} -> ${r.linux.rssRunningMb} MB), command ${r.linux.commandSeconds} s, internet ${r.linux.internet}` +
+    (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.rssMb} MB)` : "") +
+    `, ${healthy(r) ? "OK" : "FAILED"}`)
+}
+process.exit(report.runs.every(healthy) ? 0 : 1)

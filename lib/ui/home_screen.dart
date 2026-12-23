@@ -13,22 +13,24 @@ import '../services/file_ops.dart';
 import '../services/linux_runtime.dart';
 import '../services/system_stats.dart';
 import 'calendar_sheet.dart';
+import 'app_actions.dart';
+import 'desktop_icons.dart';
 import 'drag_payload.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
+import 'mac_menu.dart';
 import 'trash.dart';
 
 /// Everything behind the windows.
 ///
 /// The Desktop experience gets a macOS desktop: glass widgets on the left and
-/// folder icons on the right. The Mobile experience gets an iPhone-style home
+/// icons that can be moved anywhere from the right. The Mobile experience gets an iPhone-style home
 /// screen: widgets, a 4-column icon grid, a Linux apps page, a Search pill and
 /// a glass Dock.
 class HomeLayer extends StatelessWidget {
   const HomeLayer({
     super.key,
     required this.mobile,
-    required this.cursorMode,
     required this.topInset,
     required this.bottomInset,
     required this.stats,
@@ -42,7 +44,6 @@ class HomeLayer extends StatelessWidget {
   });
 
   final bool mobile;
-  final bool cursorMode;
   final double topInset;
   final double bottomInset;
   final SystemStats stats;
@@ -72,10 +73,11 @@ class HomeLayer extends StatelessWidget {
               onControlCenter: onControlCenter,
             )
           : _DesktopHome(
-              cursorMode: cursorMode,
               stats: stats,
               runtime: runtime,
               onOpenFolder: onOpenFolder,
+              onOpenApp: onOpenApp,
+              onOpenLinux: onOpenLinux,
               onControlCenter: onControlCenter,
             ),
     );
@@ -119,34 +121,21 @@ class _TickerState extends State<_Ticker> {
 
 // ============================================================= Desktop home
 
-class _DesktopFolder {
-  const _DesktopFolder(this.label, this.path, this.kind);
-
-  final String label;
-  final String path;
-  final FolderKind kind;
-}
-
-const _desktopFolders = <_DesktopFolder>[
-  _DesktopFolder('Home', '/root', FolderKind.home),
-  _DesktopFolder('Projects', '/root/Projects', FolderKind.projects),
-  _DesktopFolder('Downloads', '/root/Downloads', FolderKind.downloads),
-  _DesktopFolder('Phone', '/mnt/android', FolderKind.phone),
-];
-
 class _DesktopHome extends StatelessWidget {
   const _DesktopHome({
-    required this.cursorMode,
     required this.stats,
     required this.runtime,
     required this.onOpenFolder,
+    required this.onOpenApp,
+    required this.onOpenLinux,
     this.onControlCenter,
   });
 
-  final bool cursorMode;
   final SystemStats stats;
   final LinuxRuntime runtime;
   final ValueChanged<String> onOpenFolder;
+  final ValueChanged<AppId> onOpenApp;
+  final ValueChanged<LinuxApp> onOpenLinux;
   final VoidCallback? onControlCenter;
 
   @override
@@ -156,10 +145,23 @@ class _DesktopHome extends StatelessWidget {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
         final showWidgets = width >= 560 && height >= 300;
-        final iconSize = height < 360 ? 52.0 : 64.0;
         final widgetSize = math.min(170.0, (height - 40) / 2 - 8);
         return Stack(
           children: [
+            // Icons under the widgets: a widget never hides behind one.
+            Positioned.fill(
+              left: showWidgets ? widgetSize + 34 : 8,
+              top: 12,
+              right: 8,
+              bottom: 4,
+              child: DesktopIcons(
+                runtime: runtime,
+                settings: AppScope.of(context).settings,
+                onOpenFolder: onOpenFolder,
+                onOpenApp: onOpenApp,
+                onOpenLinux: onOpenLinux,
+              ),
+            ),
             if (showWidgets)
               Positioned(
                 left: 20,
@@ -175,136 +177,9 @@ class _DesktopHome extends StatelessWidget {
                   ],
                 ),
               ),
-            Positioned(
-              right: 14,
-              top: 14,
-              bottom: 8,
-              child: Wrap(
-                direction: Axis.vertical,
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final folder in _desktopFolders)
-                    // Files dragged from Finder onto a desktop folder move
-                    // into it.
-                    DragTarget<MistyDrag>(
-                      onWillAcceptWithDetails: (details) => details.data is FileDrag,
-                      onAcceptWithDetails: (details) async {
-                        dropFeedback();
-                        try {
-                          await FileOps.moveInto(
-                            AppScope.of(context).runtime,
-                            (details.data as FileDrag).paths,
-                            folder.path,
-                          );
-                        } catch (_) {}
-                      },
-                      builder: (context, candidates, _) => AnimatedScale(
-                        scale: candidates.isEmpty ? 1 : 1.12,
-                        duration: const Duration(milliseconds: 140),
-                        child: _DesktopIcon(
-                          folder: folder,
-                          iconSize: iconSize,
-                          cursorMode: cursorMode,
-                          onOpen: () => onOpenFolder(folder.path),
-                        ),
-                      ),
-                    ),
-                  // The Trash sits with the desktop icons: drop files or a
-                  // Dock app on it.
-                  SizedBox(
-                    width: iconSize + 30,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: TrashIcon(
-                        size: iconSize + 4,
-                        onOpen: () => onOpenFolder(FileOps.trashFiles),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         );
       },
-    );
-  }
-}
-
-class _DesktopIcon extends StatefulWidget {
-  const _DesktopIcon({
-    required this.folder,
-    required this.iconSize,
-    required this.cursorMode,
-    required this.onOpen,
-  });
-
-  final _DesktopFolder folder;
-  final double iconSize;
-  final bool cursorMode;
-  final VoidCallback onOpen;
-
-  @override
-  State<_DesktopIcon> createState() => _DesktopIconState();
-}
-
-class _DesktopIconState extends State<_DesktopIcon> {
-  bool _selected = false;
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final highlight = _selected || _hover;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        // With a mouse cursor a single click selects and a double click
-        // opens, like Finder; with direct touch one tap opens.
-        onTap: widget.cursorMode
-            ? () => setState(() => _selected = !_selected)
-            : widget.onOpen,
-        onDoubleTap: widget.cursorMode ? widget.onOpen : null,
-        child: SizedBox(
-          width: widget.iconSize + 30,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: highlight ? Colors.white.withValues(alpha: 0.16) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: MacFolderIcon(size: widget.iconSize, kind: widget.folder.kind),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: _selected ? const Color(0xFF0A64D6) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  widget.folder.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    shadows: _labelShadow,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -580,19 +455,13 @@ class _MobileHomeState extends State<MobileHome> {
 
   /// Hold an icon still to get its menu (Remove from Home Screen).
   Future<void> _showIconMenu(AppId app, Offset position) async {
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromCenter(center: position, width: 1, height: 1),
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem<String>(value: 'open', child: Text('Open ${app.shortTitle}')),
-        const PopupMenuItem<String>(
-          value: 'remove',
-          child: Text('Remove from Home Screen', style: TextStyle(color: Color(0xFFFF453A))),
-        ),
+    final choice = await showMacMenu<String>(
+      context,
+      position,
+      title: app.title,
+      const <MacMenuItem<String>>[
+        MacMenuItem('Open', 'open', icon: Icons.open_in_new_rounded),
+        MacMenuItem('Remove from Home Screen', 'remove', icon: Icons.remove_circle_outline_rounded, destructive: true),
       ],
     );
     if (!mounted) return;
@@ -930,6 +799,28 @@ class _HomePage extends StatelessWidget {
   }
 }
 
+/// The menu of a Linux program's icon: open it or delete it.
+Future<void> _linuxAppMenu(
+  BuildContext context,
+  LinuxApp app,
+  Offset position,
+  VoidCallback onOpen,
+) async {
+  final choice = await showMacMenu<String>(
+    context,
+    position,
+    title: app.title,
+    <MacMenuItem<String>>[
+      const MacMenuItem('Open', 'open', icon: Icons.open_in_new_rounded),
+      if (canDeleteLinuxApp(app))
+        const MacMenuItem('Delete App…', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+    ],
+  );
+  if (!context.mounted) return;
+  if (choice == 'open') onOpen();
+  if (choice == 'delete') await deleteLinuxApp(context, app);
+}
+
 /// The open Linux folder: its name above a frosted panel of app icons.
 class _LinuxFolderSheet extends StatelessWidget {
   const _LinuxFolderSheet({
@@ -1007,7 +898,9 @@ class _LinuxFolderSheet extends StatelessWidget {
                         iconSize: icon,
                         children: [
                           for (final app in kLinuxApps)
+                            if (linuxAppPresent(AppScope.of(context).runtime, app))
                             _HomeIcon(
+                              onMenu: (position) => _linuxAppMenu(context, app, position, () => onOpen(app)),
                               label: app.shortTitle,
                               size: icon,
                               onTap: () => onOpen(app),
@@ -1083,7 +976,9 @@ class _LinuxPage extends StatelessWidget {
             iconSize: iconSize,
             children: [
               for (final app in kLinuxApps)
+                if (linuxAppPresent(AppScope.of(context).runtime, app))
                 _HomeIcon(
+                  onMenu: (position) => _linuxAppMenu(context, app, position, () => onOpenLinux(app)),
                   label: app.shortTitle,
                   size: iconSize,
                   onTap: () => onOpenLinux(app),
@@ -1127,17 +1022,21 @@ class _IconGrid extends StatelessWidget {
 }
 
 class _HomeIcon extends StatelessWidget {
-  const _HomeIcon({required this.label, required this.size, required this.onTap, required this.child});
+  const _HomeIcon({required this.label, required this.size, required this.onTap, required this.child, this.onMenu});
 
   final String label;
   final double size;
   final VoidCallback onTap;
   final Widget child;
 
+  /// Held, or right-clicked.
+  final ValueChanged<Offset>? onMenu;
+
   @override
   Widget build(BuildContext context) {
     return _Pressable(
       onTap: onTap,
+      onMenu: onMenu,
       semanticsLabel: label,
       child: SizedBox(
         width: size + 22,
@@ -1252,9 +1151,10 @@ class _PagePill extends StatelessWidget {
 
 /// Shrinks slightly while pressed, like iOS springboard icons.
 class _Pressable extends StatefulWidget {
-  const _Pressable({required this.onTap, required this.child, required this.semanticsLabel});
+  const _Pressable({required this.onTap, required this.child, required this.semanticsLabel, this.onMenu});
 
   final VoidCallback onTap;
+  final ValueChanged<Offset>? onMenu;
   final Widget child;
   final String semanticsLabel;
 
@@ -1280,6 +1180,14 @@ class _PressableState extends State<_Pressable> {
         onTapUp: (_) => _set(false),
         onTapCancel: () => _set(false),
         onTap: widget.onTap,
+        onLongPressStart: widget.onMenu == null
+            ? null
+            : (details) {
+                _set(false);
+                HapticFeedback.mediumImpact();
+                widget.onMenu!(details.globalPosition);
+              },
+        onSecondaryTapUp: widget.onMenu == null ? null : (details) => widget.onMenu!(details.globalPosition),
         child: AnimatedScale(
           scale: _down ? 0.9 : 1,
           duration: const Duration(milliseconds: 110),

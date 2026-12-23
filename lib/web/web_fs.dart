@@ -31,7 +31,16 @@ class WebFileSystem {
   /// start-up uses it to save changes to IndexedDB.
   void Function(String path, bool deep)? onChange;
 
-  void _changed(String path, {bool deep = false}) => onChange?.call(absolute(path), deep);
+  /// Others that follow changes the same way (the folder shared with Linux).
+  final List<void Function(String path, bool deep)> listeners = <void Function(String path, bool deep)>[];
+
+  void _changed(String path, {bool deep = false}) {
+    final where = absolute(path);
+    onChange?.call(where, deep);
+    for (final listener in listeners) {
+      listener(where, deep);
+    }
+  }
 
   String get currentDirectory => _cwd;
 

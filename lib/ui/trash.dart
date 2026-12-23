@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../services/file_ops.dart';
+import 'app_actions.dart';
 import 'drag_payload.dart';
 
 /// The Trash, on the desktop and the home screen.
@@ -16,12 +17,17 @@ class TrashIcon extends StatefulWidget {
     required this.onOpen,
     this.labelStyle,
     this.showLabel = true,
+    this.interactive = true,
   });
 
   final double size;
   final VoidCallback onOpen;
   final TextStyle? labelStyle;
   final bool showLabel;
+
+  /// Off on the desktop, whose icons handle clicks themselves; drops still
+  /// land here.
+  final bool interactive;
 
   @override
   State<TrashIcon> createState() => _TrashIconState();
@@ -53,19 +59,27 @@ class _TrashIconState extends State<TrashIcon> {
   Future<void> _accept(MistyDrag data) async {
     dropFeedback();
     final scope = AppScope.of(context);
-    if (data is AppDrag) {
+    if (data is LinuxAppDrag && data.desktopId == null) {
+      await deleteLinuxApp(context, data.app);
+      return;
+    }
+    if (data is AppDrag && data.fromDock) {
       await scope.settings.removeFromDock(data.app.name);
       return;
     }
-    if (data is FileDrag) {
-      try {
-        await FileOps.moveToTrash(scope.runtime, data.paths);
-      } catch (error) {
-        if (!mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('Could not move to Trash: $error')),
-        );
-      }
+    if (data is! FileDrag) {
+      // A shortcut or a standard folder: only its icon goes.
+      final id = data.desktopId;
+      if (id != null) await scope.settings.removeFromDesktop(id);
+      return;
+    }
+    try {
+      await FileOps.moveToTrash(scope.runtime, data.paths);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not move to Trash: $error')),
+      );
     }
   }
 
@@ -75,7 +89,7 @@ class _TrashIconState extends State<TrashIcon> {
     return DragTarget<MistyDrag>(
       onWillAcceptWithDetails: (details) {
         final data = details.data;
-        return (data is AppDrag && data.fromDock) || data is FileDrag;
+        return data is FileDrag || data.desktopId != null || data is LinuxAppDrag || (data is AppDrag && data.fromDock);
       },
       onAcceptWithDetails: (details) => _accept(details.data),
       builder: (context, candidates, _) {
@@ -86,11 +100,11 @@ class _TrashIconState extends State<TrashIcon> {
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (_) => setState(() => _pressed = true),
-              onTapUp: (_) => setState(() => _pressed = false),
-              onTapCancel: () => setState(() => _pressed = false),
-              onTap: widget.onOpen,
+              behavior: widget.interactive ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
+              onTapDown: widget.interactive ? (_) => setState(() => _pressed = true) : null,
+              onTapUp: widget.interactive ? (_) => setState(() => _pressed = false) : null,
+              onTapCancel: widget.interactive ? () => setState(() => _pressed = false) : null,
+              onTap: widget.interactive ? widget.onOpen : null,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

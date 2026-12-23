@@ -64,7 +64,7 @@ class _StatusBarState extends State<StatusBar> {
     final focused = desktop.focused;
     final screen = MediaQuery.sizeOf(context);
     final wide = screen.width >= 720;
-    final appName = focused?.app.title ?? 'Files';
+    final appName = focused?.app.title ?? 'Finder';
 
     return Material(
       color: Colors.transparent,
@@ -224,6 +224,8 @@ class _StatusBarState extends State<StatusBar> {
           arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.left, screen)),
       _item('Tile Window to Right of Screen',
           arrangeable == null ? null : () => desktop.snap(arrangeable.id, SnapZone.right, screen)),
+      const PopupMenuDivider(),
+      _item('Show Desktop', desktop.windows.isEmpty ? null : desktop.toggleShowDesktop),
       if (desktop.windows.isNotEmpty) const PopupMenuDivider(),
       for (final window in desktop.ordered.reversed)
         CheckedPopupMenuItem<void>(

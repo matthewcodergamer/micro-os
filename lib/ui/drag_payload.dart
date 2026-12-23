@@ -1,6 +1,16 @@
+import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/gestures.dart' 
+    show
+        DelayedMultiDragGestureRecognizer,
+        GestureMultiDragStartCallback,
+        ImmediateMultiDragGestureRecognizer,
+        MultiDragGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/linux_apps.dart';
 import '../models/window_state.dart';
 import 'mac_icons.dart';
 
@@ -10,13 +20,29 @@ import 'mac_icons.dart';
 /// [Draggable]; drop targets (the Trash, folders, the Dock, Terminal) accept
 /// the kinds they understand.
 sealed class MistyDrag {
-  const MistyDrag();
+  const MistyDrag({this.desktopId});
+
+  /// Set when it was picked up from the desktop: the icon that was grabbed.
+  final String? desktopId;
+}
+
+/// A Linux program's icon.
+class LinuxAppDrag extends MistyDrag {
+  const LinuxAppDrag(this.app, {super.desktopId});
+
+  final LinuxApp app;
+}
+
+/// One of the desktop's standard folders (Home, Phone...): it moves around
+/// the desktop, and dropping it on the Trash only takes the icon away.
+class PlaceDrag extends MistyDrag {
+  const PlaceDrag({required super.desktopId});
 }
 
 /// An app icon. [fromDock] / [fromHome] say where it was picked up, which
 /// decides what dropping it on the Trash means (remove from Dock / Home).
 class AppDrag extends MistyDrag {
-  const AppDrag(this.app, {this.fromDock = false, this.fromHome = false});
+  const AppDrag(this.app, {this.fromDock = false, this.fromHome = false, super.desktopId});
 
   final AppId app;
   final bool fromDock;
@@ -25,7 +51,7 @@ class AppDrag extends MistyDrag {
 
 /// One or more files or folders, as absolute paths inside the Linux guest.
 class FileDrag extends MistyDrag {
-  const FileDrag(this.paths, {required this.label, this.isDirectory = false});
+  const FileDrag(this.paths, {required this.label, this.isDirectory = false, super.desktopId});
 
   final List<String> paths;
 
@@ -34,11 +60,53 @@ class FileDrag extends MistyDrag {
   final bool isDirectory;
 }
 
+/// A [Draggable] that only answers some pointers: a finger has to hold first
+/// (a quick swipe still scrolls), a mouse picks things up right away.
+class _KindDraggable extends Draggable<MistyDrag> {
+  const _KindDraggable({
+    required this.mouse,
+    this.delay = Duration.zero,
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.childWhenDragging,
+    super.onDragStarted,
+    super.onDragUpdate,
+    super.onDragEnd,
+  }) : super(dragAnchorStrategy: pointerDragAnchorStrategy);
+
+  final bool mouse;
+  final Duration delay;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) {
+    if (mouse) {
+      return ImmediateMultiDragGestureRecognizer(
+        supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse, PointerDeviceKind.trackpad},
+      )..onStart = onStart;
+    }
+    return DelayedMultiDragGestureRecognizer(
+      delay: delay,
+      supportedDevices: const <PointerDeviceKind>{
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.unknown,
+      },
+    )..onStart = (Offset position) {
+        final drag = onStart(position);
+        if (drag != null) HapticFeedback.selectionClick();
+        return drag;
+      };
+  }
+}
+
 /// Press-and-hold to pick something up, iOS and macOS style.
 ///
 /// Holding without moving and letting go opens [onMenu] (the item's context
 /// menu); holding and moving drags [data] to any [DragTarget<MistyDrag>].
-/// One gesture covers both, so long-press menus keep working everywhere.
+/// One gesture covers both, so long-press menus keep working everywhere. A
+/// mouse needs no hold: it drags at once and has the right button for menus.
 class MistyDraggable extends StatefulWidget {
   const MistyDraggable({
     super.key,
@@ -48,6 +116,7 @@ class MistyDraggable extends StatefulWidget {
     this.onMenu,
     this.onDragStarted,
     this.onDragEnded,
+    this.onMoved,
     this.delay = const Duration(milliseconds: 350),
   });
 
@@ -61,6 +130,9 @@ class MistyDraggable extends StatefulWidget {
   final ValueChanged<Offset>? onMenu;
   final VoidCallback? onDragStarted;
   final VoidCallback? onDragEnded;
+
+  /// Called once, when a picked-up item really starts to travel.
+  final VoidCallback? onMoved;
   final Duration delay;
 
   @override
@@ -73,39 +145,42 @@ class _MistyDraggableState extends State<MistyDraggable> {
 
   @override
   Widget build(BuildContext context) {
-    return LongPressDraggable<MistyDrag>(
-      data: widget.data,
-      delay: widget.delay,
-      hapticFeedbackOnStart: true,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Material(
-        type: MaterialType.transparency,
-        child: FractionalTranslation(
-          translation: const Offset(-0.5, -0.5),
-          child: Transform.scale(scale: 1.08, child: widget.feedback),
-        ),
+    final feedback = Material(
+      type: MaterialType.transparency,
+      child: FractionalTranslation(
+        translation: const Offset(-0.5, -0.5),
+        child: Transform.scale(scale: 1.08, child: widget.feedback),
       ),
-      childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
-      onDragStarted: () {
-        _travel = 0;
-        widget.onDragStarted?.call();
-      },
-      onDragUpdate: (details) {
-        _start ??= details.globalPosition;
-        _travel = (details.globalPosition - _start!).distance;
-      },
-      onDragEnd: (details) {
-        final start = _start;
-        final moved = _travel;
-        _start = null;
-        widget.onDragEnded?.call();
-        // Held still and released: that was a long press, not a drag.
-        if (!details.wasAccepted && moved < 14 && widget.onMenu != null) {
-          widget.onMenu!(start ?? details.offset);
-        }
-      },
-      child: widget.child,
     );
+    Widget draggable({required bool mouse, required Widget child}) => _KindDraggable(
+          mouse: mouse,
+          delay: widget.delay,
+          data: widget.data,
+          feedback: feedback,
+          childWhenDragging: Opacity(opacity: 0.35, child: widget.child),
+          onDragStarted: () {
+            _travel = 0;
+            widget.onDragStarted?.call();
+          },
+          onDragUpdate: (details) {
+            _start ??= details.globalPosition;
+            final before = _travel;
+            _travel = math.max(_travel, (details.globalPosition - _start!).distance);
+            if (before < 14 && _travel >= 14) widget.onMoved?.call();
+          },
+          onDragEnd: (details) {
+            final start = _start;
+            final moved = _travel;
+            _start = null;
+            widget.onDragEnded?.call();
+            // Held still and released: that was a long press, not a drag.
+            if (!mouse && !details.wasAccepted && moved < 14 && widget.onMenu != null) {
+              widget.onMenu!(start ?? details.offset);
+            }
+          },
+          child: child,
+        );
+    return draggable(mouse: true, child: draggable(mouse: false, child: widget.child));
   }
 }
 

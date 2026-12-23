@@ -55,6 +55,24 @@ bool resolveMobileShell(ShellMode mode, Size size) {
   };
 }
 
+/// How the Desktop experience arranges its bars.
+enum DesktopLayout {
+  mac('Mac', 'Menu bar and Dock'),
+  taskbar('Taskbar', 'Start menu, open windows and the clock in one bar');
+
+  const DesktopLayout(this.title, this.description);
+
+  final String title;
+  final String description;
+
+  static DesktopLayout fromStorage(String? value) {
+    for (final layout in values) {
+      if (layout.name == value) return layout;
+    }
+    return mac;
+  }
+}
+
 /// The two ways to use Misty OS, offered on first launch and switchable at
 /// any time from Control Center or System Settings.
 enum Experience { desktop, mobile }

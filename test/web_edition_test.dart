@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:micro_os/services/direct_file_ops.dart';
+import 'package:micro_os/web/linux_share.dart';
 import 'package:micro_os/web/web_fs.dart';
 import 'package:micro_os/web/web_runtime.dart';
 import 'package:micro_os/web/web_shell.dart';
@@ -73,6 +74,60 @@ void main() {
     return out.toString();
   }
 
+  test('Finder and the browser Linux share one folder', () async {
+    await inBrowserFs(() async {
+      Directory('/g/root/Documents').createSync(recursive: true);
+      Directory('/g/root/.local/share/Trash/files').createSync(recursive: true);
+      File('/g/root/Documents/plan.txt').writeAsStringSync('v1');
+      final saved = <String>[];
+      fs.onChange = (path, _) => saved.add(path);
+      final guest = _FakeGuest();
+      final share = LinuxShare(fs: fs, root: '/g/root', guest: guest);
+
+      await share.fill();
+      expect(guest.files.keys, unorderedEquals(<String>['Documents', 'Documents/plan.txt']));
+
+      // Misty to Linux: an edit, a new folder with a file, a move, a delete.
+      File('/g/root/Documents/plan.txt').writeAsStringSync('v2');
+      Directory('/g/root/site').createSync();
+      File('/g/root/site/index.html').writeAsStringSync('<h1>');
+      await share.sync();
+      expect(utf8.decode(guest.files['Documents/plan.txt']!), 'v2');
+      expect(guest.files, contains('site/index.html'));
+      Directory('/g/root/site').renameSync('/g/root/web');
+      File('/g/root/Documents/plan.txt').deleteSync();
+      await share.sync();
+      expect(guest.files.keys, unorderedEquals(<String>['Documents', 'web', 'web/index.html']));
+
+      // Linux to Misty: saved in the browser, and not sent back.
+      saved.clear();
+      guest.writes = 0;
+      guest.changes = <ShareChange>[
+        const ShareChange.directory('app'),
+        ShareChange.file('app/main.py', Uint8List.fromList(utf8.encode('print(1)'))),
+        const ShareChange.gone('web/index.html'),
+      ];
+      await share.sync();
+      await share.sync();
+      expect(File('/g/root/app/main.py').readAsStringSync(), 'print(1)');
+      expect(File('/g/root/web/index.html').existsSync(), isFalse);
+      expect(saved, contains('/g/root/app/main.py'));
+      expect(guest.writes, 0);
+
+      // Both sides changed one file: Misty's version stays.
+      File('/g/root/app/main.py').writeAsStringSync('print(2)');
+      guest.changes = <ShareChange>[ShareChange.file('app/main.py', Uint8List.fromList(utf8.encode('print(3)')))];
+      await share.sync();
+      expect(File('/g/root/app/main.py').readAsStringSync(), 'print(2)');
+      expect(utf8.decode(guest.files['app/main.py']!), 'print(2)');
+
+      // A file this browser cannot hold is reported, not fatal.
+      guest.changes = <ShareChange>[ShareChange.file('big.bin', Uint8List(WebFileSystem.maxFileBytes + 1))];
+      await share.sync();
+      expect(share.problem, contains('at most'));
+    });
+  });
+
   test('the browser shell runs file commands on the same files', () async {
     await inBrowserFs(() async {
       Directory('/g/root').createSync(recursive: true);
@@ -89,7 +144,8 @@ void main() {
       expect(out, contains('hi there'));
       expect(out, contains('site'));
       expect(out, contains('/root/projects/site'));
-      expect(out, contains('needs Misty\'s Ubuntu'));
+      // No browser in a unit test, so no in-tab Linux to run it in.
+      expect(out, contains('opencode: needs Linux, which did not load in this browser.'));
     });
   });
 
@@ -136,4 +192,26 @@ void main() {
       expect(() => DirectFileOps.mkdir(runtime, '/root/Documents/New'), throwsStateError);
     });
   });
+}
+
+class _FakeGuest implements ShareGuest {
+  final Map<String, Uint8List?> files = <String, Uint8List?>{};
+  List<ShareChange> changes = <ShareChange>[];
+  int writes = 0;
+
+  @override
+  Future<void> write(String path, Uint8List? data) async {
+    writes++;
+    files[path] = data;
+  }
+
+  @override
+  void remove(String path) => files.removeWhere((name, _) => name == path || name.startsWith('$path/'));
+
+  @override
+  Future<List<ShareChange>> poll() async {
+    final result = changes;
+    changes = <ShareChange>[];
+    return result;
+  }
 }

@@ -32,7 +32,8 @@ class OpenCodeThemeChoice {
   bool get followsTerminal => id == 'system';
 }
 
-const String kDefaultOpenCodeTheme = 'light';
+/// Dark, like the Terminal it runs in.
+const String kDefaultOpenCodeTheme = 'dark';
 
 const List<OpenCodeThemeChoice> kOpenCodeThemes = <OpenCodeThemeChoice>[
   OpenCodeThemeChoice(

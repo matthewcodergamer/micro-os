@@ -105,7 +105,7 @@ ThemeData buildMicroTheme() {
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: const Color(0xF22A2A2E),
+      color: const Color(0xFB2B2B30),
       surfaceTintColor: Colors.transparent,
       elevation: 12,
       shape: RoundedRectangleBorder(

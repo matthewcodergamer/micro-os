@@ -60,7 +60,8 @@ jobs:
           opencode run --help | head -40
           bash tool/evals/install_pack.sh
           # Same preinstall as the phone image: no 60 MB fetch mid-run.
-          (cd ~/.config/opencode && printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$(opencode --version | head -1)" > package.json && npm install --no-audit --no-fund --loglevel=error) || true
+          v="$(opencode --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"; case "$v" in 1.*) sdk=@opencode-ai/plugin ;; *) sdk=@opencode/plugin ;; esac
+          (cd ~/.config/opencode && printf '{"dependencies":{"%s":"%s"}}\n' "$sdk" "$v" > package.json && npm install --no-audit --no-fund --loglevel=error) || true
 
       - name: Run the tasks
         id: run

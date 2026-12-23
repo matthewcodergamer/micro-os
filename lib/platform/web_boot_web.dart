@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../services/linux_runtime.dart';
+import '../web/linux_share.dart';
+import '../web/linux_vm.dart';
 import '../web/web_fs.dart';
 import '../web/web_runtime.dart';
 
@@ -26,6 +28,7 @@ Future<LinuxRuntime> createWebRuntime() async {
   IOOverrides.global = WebIOOverrides(fs);
   store.attach(fs);
   final runtime = WebRuntime()..seed();
+  LinuxVm.share((guest) => LinuxShare(fs: fs, root: runtime.hostPathForGuest('/root')!, guest: guest));
   return runtime;
 }
 
@@ -183,4 +186,18 @@ Widget webIframe(String url) {
 /// Opens [url] in a new browser tab.
 void openInNewTab(String url) {
   web.window.open(url, '_blank');
+}
+
+/// In-page deep links: setting the hash to `#open=<app>` opens that app
+/// without reloading, so a bookmark, a script or the soak test can switch
+/// apps in one long session.
+void onOpenLink(void Function(String app) open) {
+  web.window.addEventListener(
+    'hashchange',
+    ((web.Event _) {
+      final hash = web.window.location.hash;
+      final match = RegExp(r'open=([A-Za-z]+)').firstMatch(hash);
+      if (match != null) open(match.group(1)!);
+    }).toJS,
+  );
 }

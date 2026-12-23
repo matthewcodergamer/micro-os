@@ -4,6 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../app_scope.dart';
 import '../../core/desktop_input.dart';
+import '../../core/display_scale.dart';
 import '../../core/macos_design.dart';
 import '../../core/opencode_themes.dart';
 import '../../core/shell_mode.dart';
@@ -340,6 +341,111 @@ class _PhoneBackBar extends StatelessWidget {
 // Pages
 // ---------------------------------------------------------------------------
 
+/// A drawing of the layout, its name, and what is where.
+class _LayoutOption extends StatelessWidget {
+  const _LayoutOption({required this.layout, required this.selected, required this.onTap});
+
+  final DesktopLayout layout;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${layout.title} layout',
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected ? Sequoia.blue.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.055),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? Sequoia.blue : Colors.white.withValues(alpha: 0.08),
+              width: selected ? 1.6 : 0.8,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 10,
+                child: CustomPaint(painter: _LayoutPainter(layout)),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                layout.title,
+                style: const TextStyle(color: Sequoia.label, fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                layout.description,
+                style: const TextStyle(color: Sequoia.labelSecondary, fontSize: 11.5, height: 1.3),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LayoutPainter extends CustomPainter {
+  const _LayoutPainter(this.layout);
+
+  final DesktopLayout layout;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final screen = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6));
+    canvas.save();
+    canvas.clipRRect(screen);
+    canvas.drawRRect(screen, Paint()..color = const Color(0xFF31465F));
+    final bar = Paint()..color = const Color(0xCC17171B);
+    final icon = Paint()..color = const Color(0xE6FFFFFF);
+    void dots(double y, double r, int count, double gap) {
+      final start = w / 2 - (count - 1) * gap / 2;
+      for (var i = 0; i < count; i++) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(start + i * gap, y), width: r * 2, height: r * 2),
+            Radius.circular(r * 0.5),
+          ),
+          icon,
+        );
+      }
+    }
+
+    // A window in the middle of either desktop.
+    final window = Rect.fromLTWH(w * 0.24, h * 0.2, w * 0.46, h * 0.42);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(window, const Radius.circular(3)),
+      Paint()..color = const Color(0xFF232327),
+    );
+    if (layout == DesktopLayout.mac) {
+      canvas.drawRect(Rect.fromLTWH(0, 0, w, h * 0.075), bar);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.24, h * 0.81, w * 0.52, h * 0.13), Radius.circular(h * 0.045)),
+        bar,
+      );
+      dots(h * 0.875, h * 0.034, 6, w * 0.078);
+    } else {
+      canvas.drawRect(Rect.fromLTWH(0, h * 0.88, w, h * 0.12), bar);
+      dots(h * 0.94, h * 0.028, 6, w * 0.062);
+      canvas.drawRect(Rect.fromLTWH(w * 0.86, h * 0.925, w * 0.1, h * 0.03), icon);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LayoutPainter oldDelegate) => oldDelegate.layout != layout;
+}
+
 class _DesktopPage extends StatelessWidget {
   const _DesktopPage({required this.settings});
 
@@ -409,6 +515,71 @@ class _DesktopPage extends StatelessWidget {
             ],
           ],
         ),
+        _Section(
+          title: 'Desktop layout',
+          caption: 'Where the bars go in the Desktop experience.',
+          children: [
+            Row(
+              children: [
+                for (final layout in DesktopLayout.values) ...[
+                  Expanded(
+                    child: _LayoutOption(
+                      layout: layout,
+                      selected: settings.desktopLayout == layout,
+                      onTap: () => settings.setDesktopLayout(layout),
+                    ),
+                  ),
+                  if (layout != DesktopLayout.values.last) const SizedBox(width: 10),
+                ],
+              ],
+            ),
+          ],
+        ),
+        if (settings.shellMode == ShellMode.desktop)
+          _Section(
+            title: 'Desktop on this phone',
+            caption: 'How much fits on the screen, like Displays on a Mac. Tablets '
+                'already have room and keep their own size.',
+            children: [
+              _ChoiceGroup<DesktopDensity>(
+                value: settings.desktopDensity,
+                options: [
+                  for (final density in DesktopDensity.values)
+                    _Choice(
+                      value: density,
+                      title: density.title,
+                      description: density.description,
+                      icon: switch (density) {
+                        DesktopDensity.larger => Icons.text_increase_rounded,
+                        DesktopDensity.standard => Icons.laptop_mac_rounded,
+                        DesktopDensity.moreSpace => Icons.desktop_windows_rounded,
+                      },
+                    ),
+                ],
+                onChanged: settings.setDesktopDensity,
+              ),
+              const SizedBox(height: 10),
+              _Card(
+                children: [
+                  _SwitchRow(
+                    icon: Icons.screen_rotation_rounded,
+                    iconColor: Sequoia.blue,
+                    title: 'Turn to landscape',
+                    subtitle: 'The Desktop experience opens sideways, like a laptop screen.',
+                    value: settings.desktopLandscape,
+                    onChanged: settings.setDesktopLandscape,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const _InfoNote(
+                icon: Icons.keyboard_rounded,
+                text: 'With a Bluetooth keyboard: Command or Ctrl+Alt with the arrow keys tiles '
+                'the window, D shows the desktop, E shows all windows, W closes, T opens a '
+                'Terminal. Alt+Tab switches windows. Drag a window to a side or corner to tile it.',
+              ),
+            ],
+          ),
         _Section(
           title: 'Window style',
           caption:
@@ -1495,6 +1666,15 @@ class _LinuxPage extends StatelessWidget {
                   title: 'Android storage access',
                   subtitle: 'Allow Linux apps to read shared folders.',
                   onTap: () => _requestStorage(context),
+                ),
+                _SwitchRow(
+                  icon: Icons.bolt_rounded,
+                  iconColor: Sequoia.green,
+                  title: 'Fast system calls',
+                  subtitle: 'Linux programs start about twice as fast. Misty tests this on '
+                      'your phone by itself; turn it off only if Linux programs crash.',
+                  value: runtime.fastTracing,
+                  onChanged: runtime.setFastTracing,
                 ),
                 _ActionRow(
                   icon: Icons.healing_rounded,

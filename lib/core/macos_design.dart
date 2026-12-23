@@ -67,6 +67,12 @@ class Sequoia {
   static const sidebarTint = Color(0xFF26262A);
   static const toolbarTint = Color(0xFF2C2C30);
 
+  /// Title bar of a dark window, in front and behind.
+  static const titleBar = Color(0xFF38373B);
+  static const titleBarInactive = Color(0xFF2A292D);
+  static const title = Color(0xFFC4C3C8);
+  static const titleInactive = Color(0xFF77767C);
+
   /// Translucent "material" used by the menu bar, Dock and panels.
   ///
   /// Flutter has no native macOS vibrancy; a [BackdropFilter] plus this tinted

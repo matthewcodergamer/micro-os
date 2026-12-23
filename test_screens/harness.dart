@@ -83,6 +83,16 @@ class DeviceProfile {
     bottomGesture: 14,
   );
 
+  /// The same landscape phone in the Desktop experience, on the larger canvas
+  /// Misty lays it out on (see desktopUiScale; the binding that does it is not
+  /// active in widget tests).
+  static const phoneDesktop = DeviceProfile(
+    name: 'phone-desktop',
+    size: Size(1110, 500),
+    pixelRatio: 1.648,
+    bottomGesture: 17,
+  );
+
   static const tablet = DeviceProfile(
     name: 'tablet',
     size: Size(1280, 800),
@@ -175,24 +185,23 @@ class FakePty implements Pty {
 }
 
 const String _esc = '\u001b';
-const String kPrompt =
-    '$_esc[1;32mroot@misty$_esc[0m:$_esc[1;34m~$_esc[0m\$ ';
+String _prompt(String folder) => 'root@misty $folder % ';
 
 /// A short, plainly illustrative shell session for terminal screenshots.
 String demoShellSession() {
   final b = StringBuffer()
-    ..write('\r\n  Misty OS · Ubuntu 24.04 · aarch64\r\n')
-    ..write('  /mnt/android = phone storage · opencode · gh · node\r\n\r\n')
-    ..write('${kPrompt}ls\r\n')
+    ..write('Last login: Tue Dec 22 21:34:05 on pts0\r\n')
+    ..write('${_prompt('~')}ls\r\n')
     ..write('$_esc[1;34mDesktop$_esc[0m  $_esc[1;34mDocuments$_esc[0m  '
         '$_esc[1;34mDownloads$_esc[0m  $_esc[1;34mProjects$_esc[0m\r\n')
-    ..write('${kPrompt}cd Projects/misty-site && git status -sb\r\n')
+    ..write('${_prompt('~')}cd Projects/misty-site\r\n')
+    ..write('${_prompt('misty-site')}git status -sb\r\n')
     ..write('## main...origin/main\r\n')
     ..write(' $_esc[31mM$_esc[0m index.html\r\n')
     ..write('$_esc[31m??$_esc[0m notes.md\r\n')
-    ..write('${kPrompt}node --version\r\n')
+    ..write('${_prompt('misty-site')}node --version\r\n')
     ..write('v22.11.0\r\n')
-    ..write(kPrompt);
+    ..write(_prompt('misty-site'));
   return b.toString();
 }
 
@@ -299,6 +308,8 @@ Directory createPreviewRootfs() {
   File('${home.path}/README.md').writeAsStringSync('# Misty OS\n' * 40);
   File('${home.path}/notes.txt').writeAsStringSync('todo\n' * 300);
   File('${home.path}/build.sh').writeAsStringSync('#!/bin/sh\necho hi\n');
+  File('${home.path}/Desktop/Plan.md').writeAsStringSync('# Plan\n');
+  Directory('${home.path}/Desktop/Invoices').createSync(recursive: true);
   File('${home.path}/Projects/misty-site/index.html')
       .writeAsStringSync('<h1>Misty</h1>');
   Directory('${base.path}/rootfs/etc').createSync(recursive: true);
