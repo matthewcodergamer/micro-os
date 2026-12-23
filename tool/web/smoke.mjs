@@ -325,18 +325,21 @@ function presetExperience(context, mode) {
   }, mode)
 }
 
-const browser = await webkit.launch()
-try {
-  const phone = await browser.newContext({ ...devices["iPhone 11"] })
-  await presetExperience(phone, "mobile")
-  await run("iphone11", phone, { phone: true })
-  await phone.close()
-  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  await presetExperience(desktop, "desktop")
-  await run("desktop", desktop, { phone: false })
-  await desktop.close()
-} finally {
-  await browser.close()
+// Each profile gets its own browser: memory is measured over all of WebKit's
+// processes, and the phone run ends with OpenCode's 2 to 3 GB machine.
+for (const [name, options, mode] of [
+  ["iphone11", { ...devices["iPhone 11"] }, "mobile"],
+  ["desktop", { viewport: { width: 1280, height: 800 } }, "desktop"],
+]) {
+  const browser = await webkit.launch()
+  try {
+    const context = await browser.newContext(options)
+    await presetExperience(context, mode)
+    await run(name, context, { phone: mode === "mobile" })
+    await context.close()
+  } finally {
+    await browser.close()
+  }
 }
 fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2))
 console.log(JSON.stringify(report, null, 2))
