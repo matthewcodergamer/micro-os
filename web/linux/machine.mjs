@@ -79,9 +79,13 @@ chmod +x /usr/local/bin/misty-tty`,
 ]
 export const TAKE_TTYS0 = "stty echo; exec misty-tty"
 
-/** Sets the clock and gets the machine online; prints MISTY_NET_OK or _FAILED. */
+/**
+ * Sets the clock, turns on loopback (nothing on 127.0.0.1 works without it,
+ * OpenCode's own server included) and gets the machine online; prints
+ * MISTY_NET_OK or _FAILED.
+ */
 export const online = () =>
-  `date -s @${Math.floor(Date.now() / 1000)} >/dev/null; ip link set eth0 down; ip link set eth0 up; ` +
+  `date -s @${Math.floor(Date.now() / 1000)} >/dev/null; ip link set lo up; ip link set eth0 down; ip link set eth0 up; ` +
   'if udhcpc -i eth0 -q -n -t 8 >/dev/null 2>&1; then echo MISTY_NET_""OK; else echo MISTY_NET_""FAILED; fi'
 
 /**

@@ -101,8 +101,8 @@ class WebShellPty implements Pty {
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
         'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1; }; '
         'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && '
-        // 2.x starts a background service first, which times out when emulated.
-        '{ opencode --help 2>&1 | grep -q -- --standalone && opencode --standalone || opencode; }',
+        // 2.x: one process instead of a background service beside it.
+        'if opencode --help 2>&1 | grep -q -- --standalone; then opencode --standalone; else opencode; fi',
     'claude': '${_bunTiers}export USE_BUILTIN_RIPGREP=0; '
         'command -v claude >/dev/null || { echo "Installing Claude Code..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
