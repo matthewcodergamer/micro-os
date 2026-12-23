@@ -1,0 +1,7 @@
+{
+ "id": "hard-template",
+ "title": "A small template engine",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Write render(template, data) in lib/template.js, without packages. It returns the text.\n\n- {{name}} prints a value with & < > \" ' escaped for HTML, {{{name}}} prints it as it is. Names can be paths: {{order.customer.name}}. Something missing or null prints nothing; 0 and false print as 0 and false.\n- {{#if path}}...{{else}}...{{/if}}: false, null, missing, \"\", 0 and an empty list count as no. The else part is optional.\n- {{#each path}}...{{else}}...{{/each}} repeats for every item of a list; the else part is for an empty or missing list. Inside, {{this}} is the item, {{@index}} counts from 0, a name is looked up on the item first and then outwards.\n- Blocks can be nested, and spaces just inside the braces mean nothing: {{ name }}, {{# if a }}, {{ / if }}.\n- Only the data's own fields count: {{constructor}} prints nothing unless the data has such a field.\n- A block that is never closed, closed by the wrong name or closed without being open throws an Error whose message contains \"line N\", the line of the tag that is wrong (for a block that is never closed: the line where it opens)."
+}

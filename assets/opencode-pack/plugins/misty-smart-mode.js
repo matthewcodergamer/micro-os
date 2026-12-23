@@ -12,15 +12,18 @@
 //    the few that fit (and the skills they depend on) are named, with the
 //    reviewer subagents to use, and complex requests get a work protocol.
 // 5. Self-check: when the agent stops after changing files on a request with
-//    several asks, it is asked once to prove each ask before it hands back.
+//    several asks, a repair or a list of rules, it is asked once to prove it
+//    before it hands back.
+// 6. Test gate: when files changed after the last passing test run, or no
+//    longer parse, the agent is told so instead of being believed.
 //
 // Installed by Misty OS Settings > Smart Mode and removed when it is turned
 // off. It only uses Node built-ins, and every hook swallows its own errors so
 // it can never break a tool call.
-import { execFile } from "node:child_process"
+import { execFile, spawnSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { isAbsolute, join, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve } from "node:path"
 
 const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i
 // Markdown links such as "- [Screenshot of viewport](.playwright-mcp/page.png)"
@@ -351,17 +354,56 @@ function routeNote(text, imageCount) {
 /** Requests that repair something: the fix must not break its neighbours. */
 const REPAIR = /\b(fix|fixes|bug|bugs|broken|wrong|incorrect|crash(es|ed)?|fails?|error|regression|security|vulnerab\w*|exploit|leak|does(n't| not) work|not working|stop(s|ped)? working)\b/i
 const WORDING = /\b(typos?|spelling|wording|grammar|readme|docs?|documentation)\b/i
-const isRepair = (text) => REPAIR.test(text) && !WORDING.test(text)
+/** Requests that must not change what comes out: same answers, better code. */
+const REWORK = /\b(too slow|slow|faster|speed(s|ed)? up|optimi[sz]e\w*|performance|refactor\w*|clean(s|ed)? up|simplif\w+|split|extract|rewrite|restructure|reorgani[sz]e)\b/i
+const isRepair = (text) => (REPAIR.test(text) || REWORK.test(text)) && !WORDING.test(text) && !isSpec(text)
+
+/** Requests to build something to exact rules: a format, a function, a command. */
+const BUILD = /\b(implement|write|add|create|build|make|support|parse|function|module|command|returns?)\b/i
+const ORDER = /^\W*(please\s+|now\s+|then\s+)?(implement|write|create|build|add)\b/i
+// "Implement X. A job that fails..." is a list of rules, not a repair.
+const isSpec = (text) =>
+  text.length > 250 && BUILD.test(text) && !WORDING.test(text) && (ORDER.test(text) || !(REPAIR.test(text) || REWORK.test(text)))
+
+/** More than a remark: worth a check even when no word gives its kind away. */
+const isReal = (text) => text.length > 90 && !WORDING.test(text)
 
 const COMPARE =
-  "Run the old version (git show HEAD:FILE, saved outside the project) and yours side by side on five inputs your checks did not cover and that were fine before: a record without a field you now read, unusual but valid forms, another alphabet, text next to what you changed. Apart from what was asked, both must give the same result. Where yours is stricter, crashes or differs, narrow the fix."
+  "Run the old version (git show HEAD:FILE, saved outside the project) and yours side by side on five inputs your checks did not cover and that were fine before: a record without a field you now read, unusual but valid forms, another alphabet, text next to what you changed. For a function of plain values, also on a few thousand random inputs. Apart from what was asked, both must give the same result. Where yours is stricter, crashes or differs, narrow the fix."
+
+const RULES = [
+  "Go through the request sentence by sentence. For every rule write two checks: an ordinary case and one at its edge (empty, first and last, nested, repeated, unusual but allowed, two rules meeting). Take each expected result from the words of the request, never from what your code prints.",
+  "Put them in one script outside the project (/tmp) and run it. Where a standard or an installed library defines the behaviour, compare with that on many inputs instead of trusting your memory.",
+  "For every difference reread that sentence, fix the code and not the check, and run them all again. Check too that wrong input gives the error that was asked for, that the caller's data is not changed, and that 100,000 items do not take minutes.",
+]
+
+/** Whether one of [files] already held real code in the last commit. */
+function changedExisting(files, root) {
+  for (const name of files ?? []) {
+    const file = isAbsolute(name) ? relative(root, name) : name
+    if (!/\.\w+$/.test(file) || file.startsWith("..") || /\.(md|txt|json|ya?ml|lock)$/i.test(file)) continue
+    const old = spawnSync("git", ["-C", root, "show", `HEAD:./${file}`], { encoding: "utf8", timeout: 5000, maxBuffer: 1 << 24 })
+    // A stub that only waits to be written is not old behaviour.
+    if (!old.status && old.stdout.trim().split("\n").length > 8) return true
+  }
+  return false
+}
 
 /**
- * Asked once after the agent stops on a request with several asks or a repair
- * in which it changed files: weaker models often stop with asks half done or
- * untested, or with a fix that also breaks input that was fine.
+ * Asked once after the agent stops on a request with several asks, a repair or
+ * a list of rules in which it changed files: weaker models often stop with
+ * asks half done or untested, with a fix that also breaks input that was fine,
+ * or with a rule they read and forgot.
  */
-function selfCheckPrompt(asks, complex = true) {
+function selfCheckPrompt(asks, complex = true, spec = false, existing = !spec) {
+  if (asks < 2 && !complex && spec) {
+    return [
+      "[Misty self-check] Before you hand this back, test it like someone who wants it to fail:",
+      ...RULES.map((rule, i) => `${i + 1}. ${rule}`),
+      ...(existing ? [`   What worked before must still work: ${COMPARE}`] : []),
+      "4. Then give the final report in at most 6 short lines: what you built, the proof, anything you could not check.",
+    ].join("\n")
+  }
   if (asks < 2 && !complex) {
     return [
       "[Misty self-check] Before you hand this back, try to break your own fix:",
@@ -373,6 +415,7 @@ function selfCheckPrompt(asks, complex = true) {
     "[Misty self-check] Before you hand this back:",
     `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
     "2. For anything not proven: run the real check now (tests, build, run the program on the user's example). Then try what users will: missing or empty fields, options in another order.",
+    ...(spec ? [`   Rules in the request: ${RULES[0]}`] : []),
     `3. If you changed how existing code behaves: ${COMPARE}`,
     "4. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
     "5. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
@@ -381,7 +424,107 @@ function selfCheckPrompt(asks, complex = true) {
 }
 
 /** Whether a request in which files changed gets the self-check. */
-const wantsSelfCheck = (request) => request && !request.checked && request.edited && (request.complex || request.asks >= 2 || request.repair)
+const wantsSelfCheck = (request) =>
+  request && !request.checked && request.edited && (request.complex || request.asks >= 2 || request.repair || request.spec || request.real)
+
+/** The self-check for what was asked and what was really changed. */
+function selfCheckFor(request, root) {
+  const existing = request.repair || changedExisting(request.files, root)
+  return selfCheckPrompt(request.asks, request.complex, request.spec || !existing, existing)
+}
+
+// --------------------------------------------------------------- test gate
+
+const TESTS = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(t|test)\b|\b(pytest|unittest|vitest|jest|mocha|tox|rspec|phpunit)\b|\bnode\s+--test\b|\b(cargo|go|flutter|dart|swift|mix|make|gradlew?|dotnet|composer)\s+(run\s+)?test\b/
+
+/** The command that runs the project's own tests, or null when it has none. */
+function testCommand(root) {
+  try {
+    const script = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts?.test
+    if (script && !/no test specified/.test(script)) return "npm test"
+  } catch {}
+  const has = (name) => existsSync(join(root, name))
+  if (has("Cargo.toml")) return "cargo test"
+  if (has("go.mod")) return "go test ./..."
+  for (const folder of [".", "tests", "test"]) {
+    try {
+      const files = readdirSync(join(root, folder)).filter((name) => /^test_.*\.py$|_test\.py$/.test(name))
+      if (!files.length) continue
+      const pytest = files.some((name) => /\bpytest\b|^def test_/m.test(readFileSync(join(root, folder, name), "utf8")))
+      return pytest ? "python3 -m pytest -q" : `python3 -m unittest discover${folder === "." ? "" : ` -s ${folder}`}`
+    } catch {}
+  }
+  return null
+}
+
+/** The first edited file that no longer parses: "FILE: error", or null. */
+function brokenFile(files, root) {
+  for (const name of files) {
+    const file = isAbsolute(name) ? name : resolve(root, name)
+    try {
+      if (!existsSync(file)) continue
+      if (/\.json$/.test(file)) {
+        // Settings files with comments (tsconfig, .vscode) are not plain JSON.
+        if (!/tsconfig|jsconfig|\.vscode|devcontainer/.test(file)) JSON.parse(readFileSync(file, "utf8"))
+        continue
+      }
+      if (/\.[cm]?js$/.test(file)) {
+        const code = readFileSync(file, "utf8")
+        if (/<\/|\/>|@flow/.test(code)) continue // JSX and Flow are not for node
+        // A .js file may be either kind, and node --check lets a broken
+        // module pass as "maybe the other kind": it has to parse as one.
+        const kinds = /\.mjs$/.test(file) ? ["module"] : /\.cjs$/.test(file) ? ["commonjs"] : ["module", "commonjs"]
+        const errors = []
+        for (const kind of kinds) {
+          const r = spawnSync("node", ["--check", `--input-type=${kind}`, "-"], { input: code, encoding: "utf8", timeout: 10000 })
+          if (!r.status) break
+          errors.push(String(r.stderr).split("\n").slice(0, 5).join("\n").slice(0, 400))
+        }
+        if (errors.length === kinds.length) return `${name}: ${errors[0]}`
+        continue
+      }
+      const check = /\.py$/.test(file) ? ["python3", "-c", "import ast,sys; ast.parse(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1])", file]
+        : /\.(ba)?sh$/.test(file) ? ["bash", "-n", file] : null
+      if (!check) continue
+      const r = spawnSync(check[0], check.slice(1), { encoding: "utf8", timeout: 10000 })
+      if (r.status) return `${name}: ${String(r.stderr).trim().split("\n").slice(-4).join(" ").slice(0, 400)}`
+    } catch (error) {
+      if (error instanceof SyntaxError) return `${name}: ${error.message}`
+    }
+  }
+  return null
+}
+
+/** Notes what a finished tool call did, for the self-check and the gate. */
+function track(request, name, input, result, status) {
+  if (!request) return
+  request.step = (request.step ?? 0) + 1
+  if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
+    request.edited = true
+    request.lastEdit = request.step
+    const file = input?.filePath ?? input?.path ?? input?.file_path
+    if (typeof file === "string") (request.files ??= new Set()).add(file)
+  } else if (/^(shell|bash)$/i.test(name) && TESTS.test(String(input?.command ?? ""))) {
+    const exit = result?.metadata?.exit ?? result?.output?.exitCode
+    // Piped into tail or grep, a failing run still exits with 0.
+    const text = JSON.stringify(result?.output?.output ?? result?.output ?? "").slice(-4000)
+    const failed = /\bnot ok\b|\b[1-9]\d* (failed|failing|failures?|errors?)\b|\bfail(ed)? [1-9]|FAILED|npm ERR!|Traceback/.test(text)
+    request.lastTest = { step: request.step, ok: (status ?? "completed") === "completed" && !exit && !failed }
+  }
+}
+
+/** What to tell an agent that stopped with broken or untested files, or "". */
+function gateMessage(request, root) {
+  if (!request?.edited || (request.gates ?? 0) >= 2) return ""
+  const broken = brokenFile(request.files ?? [], root)
+  if (broken) return `[Misty self-check] This file does not parse any more:\n${broken}\nFix it, run it, and then give your report again in at most 6 short lines.`
+  const command = testCommand(root)
+  if (!command) return ""
+  const test = request.lastTest
+  if (test?.ok && test.step > (request.lastEdit ?? 0)) return ""
+  const why = !test ? "You never ran the project's tests." : test.ok ? "You changed files after your last test run." : "Your last test run failed."
+  return `[Misty self-check] ${why} Run \`${command}\` now. If something fails because of your change, fix the code, not the test, and run it again until it passes. A test that failed before you started: say so. Then give your report again in at most 6 short lines.`
+}
 
 /**
  * A model that thinks a lot can spend its whole reply on it: the reply is cut
@@ -512,7 +655,7 @@ async function server(input) {
         if (call?.sessionID && (text.trim() || images)) {
           routes.set(call.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), edited: false, checked: false,
+          requests.set(call.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), spec: isSpec(text), real: isReal(text), edited: false, checked: false,
             effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
@@ -538,10 +681,13 @@ async function server(input) {
           if (last) logHistory(root, "agent", last)
           // Self-check, once per request (see selfCheckPrompt).
           const request = requests.get(props.sessionID)
-          if (wantsSelfCheck(request) && input?.client?.session?.prompt) {
-            request.checked = true
+          const wants = wantsSelfCheck(request)
+          const text = wants ? selfCheckFor(request, root) : gateMessage(request, root)
+          if (text && input?.client?.session?.prompt) {
+            if (wants) request.checked = true
+            else request.gates = (request.gates ?? 0) + 1
             input.client.session
-              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text: selfCheckPrompt(request.asks, request.complex) }] } })
+              .prompt({ path: { id: props.sessionID }, body: { parts: [{ type: "text", text }] } })
               .catch(() => {})
           }
         }
@@ -549,11 +695,7 @@ async function server(input) {
     },
     "tool.execute.after": async (call, result) => {
       try {
-        const name = String(call?.tool ?? "")
-        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
-          const request = requests.get(call?.sessionID)
-          if (request) request.edited = true
-        }
+        track(requests.get(call?.sessionID), String(call?.tool ?? ""), call?.args ?? result?.args, result)
       } catch {}
       try {
         if (!/screenshot/i.test(String(call?.tool ?? ""))) return
@@ -686,7 +828,7 @@ export default {
         if (event?.sessionID && (text.trim() || images)) {
           routes.set(event.sessionID, routeNote(text, images))
           const c = classify(text, images)
-          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), edited: false, checked: false,
+          requests.set(event.sessionID, { asks: c.asks, complex: c.complex, repair: isRepair(text), spec: isSpec(text), real: isReal(text), edited: false, checked: false,
             effort: effortFor(text, c) })
         }
         if (text.trim()) logHistory(root, "user", text)
@@ -695,14 +837,21 @@ export default {
 
     // Self-check: once per request, when the agent changed files on a request
     // with several asks or a repair, it is asked to prove it before it stops.
-    // Bounded to one extra turn, so it can never loop.
+    // Bounded to one check and two rounds of the gate, so it can
+    // never loop.
     const selfCheck = async (sessionID) => {
       try {
         const request = requests.get(sessionID)
-        if (!wantsSelfCheck(request)) return
+        if (!wantsSelfCheck(request)) {
+          const message = gateMessage(request, root)
+          if (!message) return
+          request.gates = (request.gates ?? 0) + 1
+          await ctx.session.synthetic({ sessionID, text: message })
+          return
+        }
         // Checking deserves a normal level again, also after a cut-off reply.
         Object.assign(request, { checked: true, cut: false, effort: request.complex ? "complex" : "work" })
-        await ctx.session.synthetic({ sessionID, text: selfCheckPrompt(request.asks, request.complex) })
+        await ctx.session.synthetic({ sessionID, text: selfCheckFor(request, root) })
       } catch {
         // Without the self-check the session simply ends as before.
       }
@@ -755,11 +904,7 @@ export default {
 
     await ctx.tool.hook("execute.after", async (event) => {
       try {
-        const name = String(event?.tool ?? "")
-        if (/(^|[._-])(edit|write|patch|multiedit|apply_patch)$/i.test(name) || /^(edit|write|patch)/i.test(name)) {
-          const request = requests.get(event?.sessionID)
-          if (request) request.edited = true
-        }
+        track(requests.get(event?.sessionID), String(event?.tool ?? ""), event?.input, event?.result, event?.status)
       } catch {}
       try {
         if (!/screenshot/i.test(String(event?.tool ?? ""))) return

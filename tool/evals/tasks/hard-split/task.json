@@ -1,0 +1,7 @@
+{
+ "id": "hard-split",
+ "title": "Split an amount to the last cent",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Write split(amount, weights, currency) in lib/split.js: it divides an amount of money over people by weight and returns one string per weight, whose sum is exactly the amount.\n\namount is a decimal string such as \"100.00\", \"-7.5\" or \"12\". weights are numbers or decimal strings, zero or more (\"33.3\", 0.1, 2). JPY, KRW, VND and CLP have no decimals, BHD, KWD, OMR, JOD and TND have three, every other currency two; results always show that many (\"0.50\", \"-3.00\", \"7\").\n\nEveryone first gets their exact share rounded towards zero to the smallest unit; the units that remain go one each to the largest lost fractions, the earlier one first when they are equal. A refund (negative amount) is split exactly like the same positive amount, with a minus sign; nobody gets \"-0.00\". A weight of zero gets zero.\n\nThe result must be exact for any size of amount and for weights like 0.1 and 0.2. RangeError for: no weights, weights that are all zero, a negative weight, an amount with more decimals than the currency has (\"1.005\" in USD; \"1.50\" in JPY), or anything that is not a plain decimal number."
+}

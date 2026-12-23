@@ -192,6 +192,77 @@ await test("OpenCode 1.x: thinking level follows the request, never over the use
   assert.equal(await level("e7", LONG, { model: { variants: { high: { reasoningEffort: "high" } } } }), "high")
 })
 
+const edit = (sessionID, path) =>
+  hooks.tool["execute.after"]({ tool: "edit", sessionID, status: "completed", input: { filePath: path }, result: {} })
+const shell = (sessionID, command, exit = 0, output = "") =>
+  hooks.tool["execute.after"]({ tool: "shell", sessionID, status: "completed", input: { command }, result: { output: { exitCode: exit, output }, metadata: { exit } } })
+const idle = (sessionID) => hooks.session["experimental.idle"]({ sessionID, background: [] })
+
+const SPEC = "Implement runJobs(jobs, limit) in lib/jobs.js. A job starts when everything it needs has succeeded. A job that fails does not stop the others. " +
+  "The promise resolves to one entry per id in the order of the list. Reject with an Error that names the ids for a duplicate id or a cycle."
+
+await test("something built to a list of rules is tested rule by rule, also when the rules speak of failures", async () => {
+  synthetic.length = 0
+  await noteFor("spec", SPEC)
+  await edit("spec", "lib/jobs.js")
+  await idle("spec")
+  assert.equal(synthetic.length, 1)
+  assert.match(synthetic[0].text, /sentence by sentence/)
+  assert.doesNotMatch(synthetic[0].text, /git show HEAD:FILE/)
+  synthetic.length = 0
+  await noteFor("slow", "The report takes minutes on real data. Make it faster.")
+  await noteFor("slow", "Speed up report() in report.py, it is too slow.")
+  await edit("slow", "report.py")
+  await idle("slow")
+  assert.match(synthetic[0].text, /few thousand random inputs/)
+})
+
+await test("what was changed decides the check when the words do not: old code is compared, new code is tested by its rules", async () => {
+  const git = (...args) => spawnSync("git", ["-C", project, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" })
+  fs.rmSync(path.join(project, ".git"), { recursive: true, force: true })
+  git("init", "-q")
+  fs.writeFileSync(path.join(project, "old.py"), Array.from({ length: 12 }, (_, i) => `a${i} = ${i}`).join("\n"))
+  fs.writeFileSync(path.join(project, "stub.py"), "def f(x):\n    raise NotImplementedError\n")
+  git("add", "-A"); git("commit", "-qm", "start")
+  const words = "Searching the notes should also find words when I type them with an accent, like cafe and café, because customers type both of them."
+  for (const [file, expected] of [["old.py", /git show HEAD:FILE/], ["stub.py", /sentence by sentence/], ["fresh.py", /sentence by sentence/]]) {
+    synthetic.length = 0
+    await noteFor("w" + file, words)
+    await edit("w" + file, path.join(project, file))
+    await idle("w" + file)
+    assert.match(synthetic[0].text, expected, file)
+  }
+  for (const f of ["old.py", "stub.py"]) fs.rmSync(path.join(project, f))
+})
+
+await test("the test gate: broken files and tests that were not run, or failed, go back; twice at most", async () => {
+  const pack = path.join(project, "package.json")
+  const file = path.join(project, "gate.js")
+  fs.writeFileSync(file, "export const a = 1\n")
+  const ask = async (id) => { synthetic.length = 0; await noteFor(id, "rename the variable in gate.js") }
+  // No tests in the project: nothing to insist on.
+  await ask("g0"); await edit("g0", file); await idle("g0")
+  assert.equal(synthetic.length, 0)
+  fs.writeFileSync(pack, JSON.stringify({ scripts: { test: "node --test" } }))
+  try {
+    await ask("g1"); await edit("g1", file); await shell("g1", "npm test 2>&1 | tail -5", 0, "# pass 4\n# fail 0"); await idle("g1")
+    assert.equal(synthetic.length, 0, "passing tests after the last edit are enough")
+    await edit("g1", file); await idle("g1")
+    assert.match(synthetic[0].text, /changed files after your last test run\. Run `npm test`/)
+    await shell("g1", "npm test | tail -5", 0, "# pass 3\n# fail 1"); await idle("g1")
+    assert.match(synthetic[1].text, /last test run failed/, "a pipe hides the exit code, not the output")
+    await idle("g1")
+    assert.equal(synthetic.length, 2, "never more than two rounds")
+    await ask("g2"); await edit("g2", file); await idle("g2")
+    assert.match(synthetic[0].text, /never ran the project's tests/)
+    fs.writeFileSync(file, "export const a = (\n")
+    await ask("g3"); await edit("g3", file); await shell("g3", "npm test"); await idle("g3")
+    assert.match(synthetic[0].text, /does not parse any more/)
+  } finally {
+    fs.rmSync(pack); fs.rmSync(file)
+  }
+})
+
 await test("a reply lost to thinking makes the model write first and think less, for that request only", async () => {
   const model = { providerID: "p", id: "thinker" }
   const level = async (variant) => {

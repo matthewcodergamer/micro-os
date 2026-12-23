@@ -34,7 +34,7 @@ final class KeyboardTests: XCTestCase {
 
     /// Safari's own first-run tips lie over the page.
     private func dismissTips() {
-        for name in ["Close", "Not Now", "Continue"] {
+        for name in ["Close", "close", "Dismiss", "xmark", "Not Now", "Continue"] {
             let button = safari.buttons[name]
             if button.exists && button.isHittable { button.tap(); Thread.sleep(forTimeInterval: 1) }
         }
@@ -73,6 +73,15 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(first, "\(name): one tap did not open the keyboard")
     }
 
+    /// The first visit downloads everything and meets Safari's own tips.
+    func test0WarmUp() {
+        open("calculator", wait: 60)
+        shot("warm-up-1")
+        note("tips: \(safari.buttons.allElementsBoundByIndex.prefix(20).map { $0.label })")
+        dismissTips()
+        shot("warm-up-2")
+    }
+
     func test1Terminal() {
         open("terminal", wait: 45)
         check("terminal", tapAt: (0.5, 0.45), type: "ls\n")
@@ -94,7 +103,10 @@ final class KeyboardTests: XCTestCase {
         Thread.sleep(forTimeInterval: 15)
         shot("opencode-4-later")
         // Send it, as a person would, and see the answer.
-        safari.keyboards.buttons["Return"].tap()
+        for name in ["Send", "send", "Return", "return"] where safari.keyboards.buttons[name].exists {
+            safari.keyboards.buttons[name].tap()
+            break
+        }
         for i in 1...6 {
             Thread.sleep(forTimeInterval: 25)
             shot("opencode-5-answer-\(i * 25)s")

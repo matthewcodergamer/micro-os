@@ -1,0 +1,7 @@
+{
+ "id": "hard-recurring",
+ "title": "Recurring meetings across daylight saving time",
+ "category": "hard",
+ "timeout": 900,
+ "prompt": "Write occurrences(rule, start, end) in recur.py with the standard library (Python 3.11). It returns, in order, the times a recurring meeting takes place that overlap the window from start (included) to end (excluded), two aware datetimes. A meeting that began before the window and is still going counts. Each result is a pair of aware UTC datetimes (begin, finish).\n\nrule is a dict:\n- \"start\": local wall time of the first meeting, \"2026-03-02T09:00\"\n- \"tz\": an IANA zone such as \"America/New_York\"\n- \"minutes\": how long it really lasts\n- \"every\": \"day\", \"week\" or \"month\"; \"interval\" (default 1): every 2nd week and so on\n- \"days\" (only for \"week\"): [\"mo\", \"we\"]; without it, the weekday of the start. Weeks begin on Monday, and the interval counts from the week of the start. Days before the start do not count.\n- \"until\" (optional): the last local date on which it may begin, included\n- \"except\" (optional): local dates on which it does not take place\n\nThe meeting stays at the same wall time when the clocks change. A wall time that is skipped that day moves later by the length of the gap (02:30 becomes 03:30); one that happens twice is the first of the two. A monthly meeting on a day a month does not have is left out that month."
+}

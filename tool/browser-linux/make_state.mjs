@@ -112,12 +112,21 @@ if (AGENT) {
   }
   prologue = [...modes].map(([mode, value]) => `\x1b[?${mode}${value}`).join("") + "\x1b[0m"
 }
-for (let i = 0, open = 1; open && i < 6; i++) {
-  open = config.closeConnections(vm)
-  if (open) console.log(`[${secs()}s] closed ${open} connection(s) to the internet`)
-  await sleep(open ? 1500 : 0)
+/**
+ * Ends every connection to the internet, and waits until none comes back. A
+ * request that was on its way when the machine was saved never gets an answer
+ * on the phone, and OpenCode waits for it: that cost minutes, or for ever.
+ */
+async function hangUp() {
+  for (let i = 0, quiet = 0; quiet < 4 && i < 40; i++) {
+    const open = config.closeConnections(vm)
+    if (open) console.log(`[${secs()}s] closed ${open} connection(s) to the internet`)
+    quiet = open ? 0 : quiet + 1
+    await sleep(1000)
+  }
 }
-console.log(await sh("awk 'NR > 1 && $4 == \"01\" {print \"still open:\", $2, $3}' /proc/net/tcp; sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
+await hangUp()
+console.log(await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
 if (AGENT) {
   // Without its files' pages the program cannot even draw: a phone that just
   // downloaded the machine would fetch another 25 MB in a hundred requests,
@@ -146,7 +155,14 @@ if (AGENT) {
   console.log(`[${secs()}s] ${AGENT} was used a little: ${pieces.size} pieces of the disk`)
   console.log(await sh("free -m"))
 }
+// Using it opened new ones. Without its network card nothing can start in the
+// last moment either; waking up brings the card back.
+await hangUp()
+await sh("ip link set eth0 down")
+config.closeConnections(vm)
 await sleep(1500)
+const left = await sh("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4 != \"0A\" && $2 ~ /:/ && $3 !~ /^0100007F|^0+:/ {print \"left open:\", $2, $3, $4}'")
+console.log(left || "no connection to the internet is left")
 
 await vm.stop()
 const { state, memory } = await config.saveMachine(vm)

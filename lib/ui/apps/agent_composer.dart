@@ -86,8 +86,13 @@ class _AgentComposerState extends State<AgentComposer> {
                   maxLines: 5,
                   readOnly: _waiting,
                   textCapitalization: TextCapitalization.sentences,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
+                  // Return sends, as the blue key of the keyboard says; a
+                  // pasted text keeps its lines.
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                  // Without this the keyboard would go after every message.
+                  onEditingComplete: () {},
                   cursorColor: const Color(0xFF0A84FF),
                   style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.3),
                   decoration: InputDecoration(

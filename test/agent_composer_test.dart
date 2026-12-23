@@ -20,6 +20,12 @@ void main() {
     await tester.pump();
     expect(sent, <String>['Print "hello"\nand it\'s done']);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    // Return sends as well, and the keyboard stays.
+    await tester.enterText(find.byType(TextField), 'next');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    expect(sent.last, 'next');
+    expect(tester.testTextInput.isVisible, isTrue);
     // Nothing written: Return alone, to confirm a choice on the screen.
     await tester.tap(find.bySemanticsLabel('Send'));
     await tester.pump();
