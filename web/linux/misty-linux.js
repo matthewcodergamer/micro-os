@@ -19,6 +19,7 @@
 //   onData(terminal, fn) -> unsubscribe    output, one char per byte
 //   send(terminal, text) / resize(terminal, rows, cols) / run(terminal, command)
 //   screen(terminal)           what it printed so far
+//   smallMemory                a phone or tablet: ask before starting "agents"
 //   status, kind, resumed      "off" | "loading" | "booting" | "ready" | "failed"
 //   onStatus(fn) -> unsubscribe   fn(status, detail); loading's detail is "42% of 61 MB"
 //   shareWrite / shareRemove / sharePoll   the shared folder (see below)
@@ -314,6 +315,8 @@
     get kind() { return kindNow },
     get resumed() { return resumed },
     get crashedBefore() { return crashedBefore },
+    // Phones and iPads close a tab long before the agents' 2 to 3 GB.
+    get smallMemory() { return /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) },
     set beforeRun(fn) { beforeRun = fn },
     start(options = {}) {
       if (starting && !(options.kind === "agents" && kindNow === "base")) return starting

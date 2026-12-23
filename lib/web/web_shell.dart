@@ -100,7 +100,9 @@ class WebShellPty implements Pty {
     'opencode': '${_bunTiers}command -v opencode >/dev/null || { echo "Installing OpenCode..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
         'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1; }; '
-        'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && opencode',
+        'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && '
+        // 2.x starts a background service first, which times out when emulated.
+        '{ opencode --help 2>&1 | grep -q -- --standalone && opencode --standalone || opencode; }',
     'claude': '${_bunTiers}export USE_BUILTIN_RIPGREP=0; '
         'command -v claude >/dev/null || { echo "Installing Claude Code..."; '
         'apk add -q bash curl libgcc libstdc++ ripgrep git && '
@@ -195,6 +197,15 @@ class WebShellPty implements Pty {
     final agentAt = arguments.indexOf('misty-agent');
     if (agentAt >= 0 && arguments.length > agentAt + 2) {
       final command = arguments[agentAt + 2];
+      if (_agentScripts.containsKey(command) && LinuxVm.available && LinuxVm.smallMemory) {
+        _println('$_bold$command in a browser needs 2 to 3 GB of memory.$_reset');
+        _println('A phone usually closes the tab before that, so it may reload. Your files are saved.');
+        _println('The Android app runs it properly.');
+        _println();
+        _println('${_dim}Type "$command" to try anyway, or "linux" for Linux with git, Python and Node.$_reset');
+        _emit(_prompt);
+        return;
+      }
       if (_agentScripts.containsKey(command) && LinuxVm.available) {
         _enterLinux(agent: command);
         return;

@@ -106,8 +106,14 @@ export function saveLongMode(vm) {
     state[SLOT] = block().slice()
     return state
   }
+  // Restoring first writes zeros over all of the guest's memory, which makes
+  // the browser hold all of it. A machine that never ran only has its BIOS in
+  // the first megabytes, and the rest is still untouched.
+  const zero = cpu.zero_memory
+  const fresh = !vm.is_running()
   cpu.set_state = (state) => {
-    set(state)
+    if (fresh) cpu.zero_memory = (address, size) => zero(address, Math.min(size, 4 << 20))
+    try { set(state) } finally { cpu.zero_memory = zero }
     if (!state[SLOT]) return
     block().set(state[SLOT])
     cpu.update_state_flags()

@@ -291,6 +291,13 @@ async function run(name, context, { phone }) {
   if (phone) {
     await page.goto(url + "?open=opencode", { waitUntil: "load" })
     await firstFrame(page)
+    // A phone is warned first, and asked to type it.
+    await page.waitForTimeout(2500)
+    await shot("opencode-warning")
+    await touchTap(page, size.width / 2, size.height * 0.45)
+    await page.waitForTimeout(800)
+    await page.keyboard.type("opencode", { delay: 20 })
+    await page.keyboard.press("Enter")
     const begun = Date.now()
     agent.ok = await page.waitForFunction(() => /Ask anything|ctrl\+p|OpenCode Zen/i.test(window.mistyLinux?.screen(0) || ""), null, { timeout: 6 * 60e3, polling: 500 })
       .then(() => true, () => false)

@@ -17,6 +17,7 @@ extension type _MistyLinux._(JSObject _) implements JSObject {
   external String get kind;
   external bool get resumed;
   external bool get crashedBefore;
+  external bool get smallMemory;
   external set beforeRun(JSFunction fn);
   external JSPromise<JSAny?> start(JSAny? options);
   external int attach();
@@ -65,6 +66,10 @@ abstract final class LinuxVm {
   /// The last start in this browser never finished: most likely the tab ran
   /// out of memory. Linux then waits to be asked for.
   static bool get crashedBefore => _mistyLinux?.crashedBefore ?? false;
+
+  /// A phone or tablet, whose browser closes a tab long before the agents'
+  /// machine has the memory it needs.
+  static bool get smallMemory => _mistyLinux?.smallMemory ?? false;
 
   /// "off", "loading", "booting", "ready" or "failed".
   static String get status => _mistyLinux?.status ?? 'off';

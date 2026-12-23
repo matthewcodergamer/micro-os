@@ -4,6 +4,7 @@ import 'linux_share.dart';
 abstract final class LinuxVm {
   static bool get available => false;
   static bool get crashedBefore => false;
+  static bool get smallMemory => false;
   static String get status => 'off';
   static String get kind => '';
   static bool get resumed => false;
