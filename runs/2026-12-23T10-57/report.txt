@@ -1,0 +1,7 @@
+Run 2026-12-23T10-56-40-082 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart         3/3   100%      62s      34k   $0.000     13
+
+task                        category      smart   
+keep-guest-orders           feature       3/3     
