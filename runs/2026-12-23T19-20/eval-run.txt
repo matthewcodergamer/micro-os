@@ -1,0 +1,3 @@
+Misty Eval Lab · 33 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T19-20-32-823.json
+[1/66] algo-merge-intervals       smart … PASS     9.4s   5.7k tok  3 tools
+[2/66] algo-merge-intervals       plain … 
