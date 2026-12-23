@@ -50,15 +50,24 @@ jobs:
       - name: Cache the emulator build
         uses: actions/cache@v4
         with:
-          path: third_party/v86_64/build
-          key: v86_64-${{ hashFiles('.gitmodules') }}-${{ github.sha }}
-          restore-keys: v86_64-${{ hashFiles('.gitmodules') }}-
+          path: |
+            third_party/v86_64/build
+            third_party/v86_64/closure-compiler
+          key: v86_64-2-${{ hashFiles('.gitmodules') }}-${{ github.sha }}
+          restore-keys: v86_64-2-${{ hashFiles('.gitmodules') }}-
 
       - name: Add the in-tab Linux (v86_64 + Alpine Linux x86_64)
         run: |
           rustup toolchain install stable --profile minimal
           rustup target add wasm32-unknown-unknown
-          make -C third_party/v86_64 build/libv86.mjs build/v86.wasm
+          # Its compiler comes from Maven, which sometimes answers "too many
+          # requests"; a failed download leaves an empty file behind.
+          for try in 1 2 3 4; do
+            find third_party/v86_64/closure-compiler -name compiler.jar -empty -delete 2>/dev/null || true
+            make -C third_party/v86_64 build/libv86.mjs build/v86.wasm && break
+            [ "$try" = 4 ] && exit 1
+            sleep $((try * 30))
+          done
           L=build/web/linux
           mkdir -p $L/v86 $L/alpine
           cp third_party/v86_64/build/libv86.mjs third_party/v86_64/build/v86.wasm $L/v86/
