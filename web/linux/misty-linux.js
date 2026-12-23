@@ -150,7 +150,20 @@
     }
   }
 
-  const gunzip = (blob) => blob.stream().pipeThrough(new DecompressionStream("gzip"))
+  // Everything here is kept as plain bytes, not as Blobs: WebKit backs those
+  // with files, and now and then cannot read one back.
+  async function gunzip(bytes) {
+    const unpack = new DecompressionStream("gzip")
+    const writer = unpack.writable.getWriter()
+    writer.write(bytes).catch(() => {}) // the reading side reports it
+    writer.close().catch(() => {})
+    return new Uint8Array(await new Response(unpack.readable).arrayBuffer())
+  }
+  /** What the browser kept of [url], or null: gone or unreadable is the same. */
+  const cached = (store, url) => !store ? Promise.resolve(null)
+    : within(10000, store.match(url).then((r) => r && r.arrayBuffer()), "The cache")
+      .then((bytes) => bytes && bytes.byteLength ? new Uint8Array(bytes) : null)
+      .catch(() => null)
 
   /**
    * The saved machine in [folder], or null when this site has none: its
@@ -174,12 +187,12 @@
     } catch (_) {}
     async function part(file, onProgress) {
       const url = `${base}${folder}/${file}?${encodeURIComponent(manifest.built)}`
-      const kept = store && await within(10000, store.match(url), "The cache").then((r) => r && r.blob()).catch(() => null)
-      if (kept && kept.size) return kept
-      const blob = new Blob([await download(url, onProgress)])
+      const kept = await cached(store, url)
+      if (kept) return kept
+      const bytes = await download(url, onProgress)
       // Kept for next time; starting does not wait for it.
-      if (store) store.put(url, new Response(blob)).catch(() => {})
-      return blob
+      if (store) store.put(url, new Response(bytes)).catch(() => {})
+      return bytes
     }
     async function memory(write) {
       const unpack = new DecompressionStream("gzip")
@@ -197,27 +210,22 @@
       const size = `${Math.max(1, Math.round(manifest.bytes / 1e6))} MB`
       const got = manifest.parts.map(() => 0)
       const get = (i) => {
-        const blob = part(manifest.parts[i], (bytes) => {
-          got[i] = bytes
+        const bytes = part(manifest.parts[i], (count) => {
+          got[i] = count
           setStatus("loading", `${Math.floor(got.reduce((a, b) => a + b) * 100 / manifest.bytes)}% of ${size}`)
         })
-        blob.catch(() => {}) // reported when its turn comes
-        return blob
+        bytes.catch(() => {}) // reported when its turn comes
+        return bytes
       }
       // Small parts, three at a time: little to hold, and no waiting between.
       const queue = []
       let at = 0
       for (let i = 0; i < manifest.parts.length; i++) {
         while (queue.length < 3 && i + queue.length < manifest.parts.length) queue.push(get(i + queue.length))
-        const blob = await queue.shift()
-        const reader = blob.stream().getReader()
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          await packed.write(value)
-        }
-        got[i] = blob.size
-        at += blob.size
+        const bytes = await queue.shift()
+        for (let from = 0; from < bytes.length; from += 256 * 1024) await packed.write(bytes.subarray(from, from + 256 * 1024))
+        got[i] = bytes.length
+        at += bytes.length
       }
       setStatus("loading", `100% of ${size}`)
       if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
@@ -225,7 +233,7 @@
       await unpacked
       if (missing !== 0) throw new Error("Linux download is damaged")
     }
-    const devices = new Uint8Array(await new Response(gunzip(await part(manifest.devices))).arrayBuffer())
+    const devices = await gunzip(await part(manifest.devices))
     return { manifest, devices, memory }
   }
 
@@ -247,20 +255,21 @@
 
     async function load(i) {
       const url = base + "disk/" + files[i]
-      const kept = store && await within(10000, store.match(url), "The cache").catch(() => null)
-      let packed = kept && await kept.blob().catch(() => null)
-      if (!packed || !packed.size) {
-        // The guest waits for its disk however long that takes: a phone that
-        // was offline for a minute goes on where it was.
-        for (let attempt = 1; ; attempt++) {
-          try { packed = new Blob([await download(url)]); break } catch (e) {
-            if (/\(404\)/.test(e.message)) { setStatus("failed", "Misty was updated. Reload this page."); throw e }
-            await new Promise((r) => setTimeout(r, Math.min(attempt, 10) * 1000))
-          }
+      const kept = await cached(store, url)
+      if (kept) try { return await gunzip(kept) } catch (_) { /* damaged: fetched again */ }
+      // The guest waits for its disk however long that takes: a phone that was
+      // offline for a minute goes on where it was.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const packed = await download(url)
+          const bytes = await gunzip(packed)
+          if (store) store.put(url, new Response(packed)).catch(() => {})
+          return bytes
+        } catch (e) {
+          if (/\(404\)/.test(e.message)) { setStatus("failed", "Misty was updated. Reload this page."); throw e }
+          await new Promise((r) => setTimeout(r, Math.min(attempt, 10) * 1000))
         }
-        if (store) store.put(url, new Response(packed)).catch(() => {})
       }
-      return new Uint8Array(await new Response(gunzip(packed)).arrayBuffer())
     }
     function piece(i) {
       let found = recent.get(i)

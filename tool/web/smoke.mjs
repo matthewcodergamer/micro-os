@@ -341,9 +341,11 @@ async function run(name, context, { phone }) {
     await shot("opencode-screen").catch(() => {})
     // The processor time OpenCode takes while nobody uses it, right after it
     // resumed and a minute later: a phone's battery pays for it.
+    let samples = 0
     const idle = async (seconds) => {
-      await page.evaluate((s) => { window.mistyLinux.run(0, `clear; top -b -d ${s} -n 2 | grep '[o]pencode' | tail -2; echo TOP""_END`) }, seconds)
-      await page.waitForFunction(() => /TOP_END/.test(window.mistyLinux.screen(0).split("\x1b[2J").pop()), null, { timeout: 90e3, polling: 500 }).catch(() => {})
+      const end = `TOP_END_${++samples}`
+      await page.evaluate(([s, n]) => window.mistyLinux.run(0, `clear; top -b -d ${s} -n 2 | grep '[o]pencode' | tail -2; echo TOP""_END_${n}`), [seconds, samples])
+      await page.waitForFunction((end) => window.mistyLinux.screen(0).includes(end), end, { timeout: 90e3, polling: 500 }).catch(() => {})
       const lines = await page.evaluate(() => window.mistyLinux.screen(0).split("\x1b[2J").pop())
       return [...lines.matchAll(/(\d+)% (\S*opencode \S+)/g)].map((m) => `${m[2]} ${m[1]}%`).join(", ")
     }
