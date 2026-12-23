@@ -8,7 +8,7 @@
       "name": "cpu",
       "cmd": "uname -m; grep -o -w -E 'sse4_2|avx|avx2|bmi2' /proc/cpuinfo | sort -u | tr '\\n' ' '; free -m | head -2",
       "code": 0,
-      "output": "x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:           1966          42        1869          10          54        1818",
+      "output": "x86_64\nsse4_2               total        used        free      shared  buff/cache   available\nMem:           1966          39        1873          10          54        1821",
       "seconds": 0.2
     },
     {
@@ -23,21 +23,21 @@
       "cmd": "printf 'https://dl-cdn.alpinelinux.org/alpine/v3.19/main\\nhttps://dl-cdn.alpinelinux.org/alpine/v3.19/community\\n' > /etc/apk/repositories && apk update -q",
       "code": 0,
       "output": "",
-      "seconds": 8.4
+      "seconds": 11.9
     },
     {
       "name": "apk add tools",
       "cmd": "apk add -q bash curl libgcc libstdc++ ripgrep git ca-certificates",
       "code": 0,
       "output": "",
-      "seconds": 11.6
+      "seconds": 15.9
     },
     {
       "name": "https works",
       "cmd": "curl -sS -o /dev/null -w '%{http_code}' https://opencode.ai/",
       "code": 0,
       "output": "200",
-      "seconds": 1
+      "seconds": 1.4
     },
     {
       "name": "grow root",
@@ -50,32 +50,32 @@
       "name": "install opencode",
       "cmd": "timeout -s KILL 900 sh -c 'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path 2>&1 | tail -2; ls -la ~/.opencode/bin'",
       "code": 0,
-      "output": "total 263784\ndrwxr-xr-x    2 root     root            80 Dec 22 23:52 .\ndrwxr-xr-x    3 root     root            60 Dec 22 23:51 ..\n-rwxr-xr-x    1 root     root     270108072 Oct 26  1985 opencode\n-rwxr-xr-x    1 root     root            47 Dec 22 23:52 opencode2",
-      "seconds": 86.3
+      "output": "total 263784\ndrwxr-xr-x    2 root     root            80 Dec 23 01:02 .\ndrwxr-xr-x    3 root     root            60 Dec 23 01:00 ..\n-rwxr-xr-x    1 root     root     270108072 Oct 26  1985 opencode\n-rwxr-xr-x    1 root     root            47 Dec 23 01:02 opencode2",
+      "seconds": 122.4
     },
     {
       "name": "opencode --version (default JIT)",
       "cmd": "time timeout -s KILL 600 sh -c '~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "opencode v2.6.7\nreal\t0m 20.42s\nuser\t0m 17.94s\nsys\t0m 1.73s",
-      "seconds": 20.7
+      "output": "opencode v2.6.7\nreal\t0m 28.72s\nuser\t0m 24.64s\nsys\t0m 3.08s",
+      "seconds": 28.8
     },
     {
       "name": "opencode --version (baseline JIT only)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "opencode v2.6.7\nreal\t0m 10.21s\nuser\t0m 8.59s\nsys\t0m 1.18s",
-      "seconds": 10.3
+      "output": "opencode v2.6.7\nreal\t0m 15.08s\nuser\t0m 12.52s\nsys\t0m 1.86s",
+      "seconds": 15.1
     },
     {
       "name": "opencode --version (no JIT)",
       "cmd": "time timeout -s KILL 600 sh -c 'env BUN_JSC_useJIT=0 ~/.opencode/bin/opencode --version'",
       "code": 0,
-      "output": "opencode v2.6.7\nreal\t0m 6.09s\nuser\t0m 5.11s\nsys\t0m 0.77s",
-      "seconds": 6.3
+      "output": "opencode v2.6.7\nreal\t0m 8.17s\nuser\t0m 7.04s\nsys\t0m 0.86s",
+      "seconds": 8.3
     }
   ],
-  "started": "2026-12-22T23:50:09.257Z",
-  "loginPromptSeconds": 40.4,
-  "shellSeconds": 40.6
+  "started": "2026-12-23T00:59:12.144Z",
+  "loginPromptSeconds": 57.9,
+  "shellSeconds": 58.1
 }
