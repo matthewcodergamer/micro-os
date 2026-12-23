@@ -1,0 +1,4 @@
+[filter] 60 syscalls blocked the Android way
+[microos] native display :0 ready (1280x720 of 2560x2560, Openbox, socket /tmp/microos-x11.sock, audio /tmp/microos-audio.sock)
+/root/.microos/start-desktop.sh: line 232:  2963 Killed                  Xvfb "$DISPLAY" -screen 0 "${MAX_GEOMETRY}x24" -nolisten tcp -ac -noreset -dpi 96 > "$LOG/xvfb.log" 2>&1
+/root/.microos/start-desktop.sh: line 233:  3848 Bad system call         (core dumped) rm -f "$STATE"

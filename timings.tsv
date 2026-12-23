@@ -1,0 +1,64 @@
+trace-all	true	11 ms
+trace-all	bash-login	25 ms
+trace-all	python	119 ms
+trace-all	git-200-files	428 ms
+trace-all	opencode-version	214 ms
+trace-all	claude-version	66 ms
+trace-all	desktop-ready	1627 ms
+trace-all	chromium-window	2275 ms
+trace-all	chromium-page	3675 ms [Google - Chromium]
+trace-all	browser-state	ready
+trace-all	memory-one-page	460 MB in 9 processes
+trace-all	sound-before	no audio: TimeoutError timed out
+trace-all	sound-tone	peak 50% over 4.0 s of audio
+trace-all	memory-youtube	742 MB in 11 processes
+trace-all	video	Video 1.4s in 11.5s, 295/295 frames, h264 yes, vp9 yes, av1 yes, opus yes - Chromium
+trace-all	sound-video	peak 12% over 5.0 s of audio
+trace-all	memory-four-tabs	704 MB in 12 processes
+trace-all	chromium-browsers	1
+trace-all	guest-processes	28
+trace-all	state-after-kill	exit 137
+filtered	true	9 ms
+filtered	bash-login	15 ms
+filtered	python	89 ms
+filtered	git-200-files	207 ms
+filtered	opencode-version	119 ms
+filtered	claude-version	30 ms
+filtered	opencode-update	412 ms
+filtered	opencode-now	opencode v2.6.7
+filtered	opencode-screen	opened
+filtered	prompt	[?2004hroot@misty ~ % exit
+filtered	desktop-ready	712 ms
+filtered	chromium-window	816 ms
+filtered	chromium-page	1554 ms [Google - Chromium]
+filtered	browser-state	ready
+filtered	memory-one-page	464 MB in 9 processes
+filtered	sound-before	no audio: TimeoutError timed out
+filtered	sound-tone	peak 50% over 4.0 s of audio
+filtered	memory-youtube	705 MB in 10 processes
+filtered	video	Video 1.9s in 12.0s, 311/311 frames, h264 yes, vp9 yes, av1 yes, opus yes - Chromium
+filtered	sound-video	peak 60% over 5.0 s of audio
+filtered	memory-four-tabs	692 MB in 11 processes
+filtered	chromium-browsers	1
+filtered	guest-processes	28
+filtered	state-after-kill	exit 137
+small-phone	true	10 ms
+small-phone	bash-login	17 ms
+small-phone	python	90 ms
+small-phone	git-200-files	214 ms
+small-phone	opencode-version	147 ms
+small-phone	claude-version	36 ms
+small-phone	desktop-ready	2844 ms
+small-phone	chromium-window	839 ms
+small-phone	chromium-page	1698 ms [Google - Chromium]
+small-phone	browser-state	ready
+small-phone	memory-one-page	482 MB in 8 processes
+small-phone	sound-before	no audio: TimeoutError timed out
+small-phone	sound-tone	peak 50% over 4.0 s of audio
+small-phone	memory-youtube	660 MB in 10 processes
+small-phone	video	Video 1.9s in 12.0s, 311/311 frames, h264 yes, vp9 yes, av1 yes, opus yes - Chromium
+small-phone	sound-video	peak 60% over 5.0 s of audio
+small-phone	memory-four-tabs	677 MB in 11 processes
+small-phone	chromium-browsers	1
+small-phone	guest-processes	33
+small-phone	state-after-kill	exit 137

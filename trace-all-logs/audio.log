@@ -1,0 +1,5 @@
+audio bridge: FIFO /tmp/microos-audio.pcm
+audio bridge: socket /tmp/microos-audio.sock, 48 kHz stereo s16le
+audio client connected
+audio client connected
+audio client connected

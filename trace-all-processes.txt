@@ -1,0 +1,45 @@
+    PID    PPID   RSS ELAPSED     TIME COMMAND
+   3486    3084 353944     36 00:00:08 /usr/lib/chromium/chromium --type=renderer --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=/home/microos-browser/.config/chromium --
+   3051    3047 253556     65 00:00:04 /usr/lib/chromium/chromium --show-component-extension-options --enable-gpu-rasterization --no-default-browser-check --disable-pings --media-router=0 --enable-remote-extensions --loa
+   1625       1 233092    140 00:00:02 /opt/hca/hosted-compute-agent
+   3184    3084 179812     64 00:00:02 /usr/lib/chromium/chromium --type=renderer --top-chrome-webui --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=/home/microos-browser/
+   3199    3084 174428     64 00:00:01 /usr/lib/chromium/chromium --type=renderer --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=/home/microos-browser/.config/chromium --
+   2055    2040 149092    123 00:00:03 /home/runner/extracted/bin/Runner.Worker spawnclient 142 145
+   3645    3084 142416     18 00:00:01 /usr/lib/chromium/chromium --type=renderer --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=/home/microos-browser/.config/chromium --
+   3130    3051 120928     64 00:00:01 /usr/lib/chromium/chromium --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --enable-quic
+   3129    3051 116976     64 00:00:06 /usr/lib/chromium/chromium --type=gpu-process --gpu-recent-crash-count=0 --disable-gpu-sandbox --no-sandbox --disable-dev-shm-usage --enable-gpu-rasterization --ozone-platform=x11 -
+   3504    3084 116820     35 00:00:00 /usr/lib/chromium/chromium --type=renderer --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=/home/microos-browser/.config/chromium --
+   2040    1625 100236    125 00:00:01 /home/runner/extracted/bin/Runner.Listener run
+   2963    2930 95132      66 00:00:01 Xvfb :0 -screen 0 2560x2560x24 -nolisten tcp -ac -noreset -dpi 96
+   3405    3051 94648      49 00:00:00 /usr/lib/chromium/chromium --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --enable-quic --c
+   3016    2930 86476      66 00:00:00 pcmanfm --desktop --profile=default --wallpaper-mode=color
+   3084    3051 84808      65 00:00:00 /usr/lib/chromium/chromium --type=zygote --no-sandbox --force-device-scale-factor=1 --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 LTS --user-data-dir=
+   3083    3051 84612      65 00:00:00 /usr/lib/chromium/chromium --type=zygote --no-zygote-sandbox --no-sandbox --force-device-scale-factor=1 --crashpad-handler-pid=3073 --enable-crash-reporter=,built on Ubuntu 24.04.5 
+   3154    3084 41964      64 00:00:00 /usr/lib/chromium/chromium --type=utility --utility-sub-type=storage.mojom.StorageService --lang=en-US --service-sandbox-type=utility --no-sandbox --disable-dev-shm-usage --enable-q
+   2992    2930 20916      66 00:00:00 openbox --sm-disable
+   1404       1 10740     140 00:00:00 /usr/lib/systemd/systemd --user
+   2966    2930  7748      66 00:00:00 pulseaudio -n -F /etc/pulse/microos.pa --daemonize=no --exit-idle-time=-1 --disable-shm --log-target=stderr
+   3073       1  5736      65 00:00:00 /usr/lib/chromium/chrome_crashpad_handler --monitor-self --monitor-self-annotation=ptype=crashpad-handler --user-stream-region=4,65568 --database=/home/microos-browser/.config/chrom
+   3075       1  5684      65 00:00:00 /usr/lib/chromium/chrome_crashpad_handler --no-periodic-tasks --monitor-self-annotation=ptype=crashpad-handler --database=/home/microos-browser/.config/chromium/Crash Reports --anno
+   3827    2847  3840       0 00:00:00 ps -u 1001 -o pid,ppid,rss,etimes,time,args --sort=-rss
+   3004    2847  3756      66 00:00:09 /home/runner/work/_temp/base/proot/proot --link2symlink -0 -r /home/runner/work/_temp/base/rootfs -b /dev -b /proc -b /sys -b /home/runner/work/_temp/base/tmp-trace-all.ifZKTA:/tmp 
+   2930    2926  3704      67 00:00:00 bash /root/.microos/start-desktop.sh
+   3347    3344  3608      51 00:00:00 bash /usr/local/bin/start-browser.sh file:///tmp/tone.html
+   3440    3437  3608      38 00:00:00 bash /usr/local/bin/start-browser.sh https://www.youtube.com/watch?v=jNQXAC9IVRw
+   3602    3599  3608      19 00:00:00 bash /usr/local/bin/start-browser.sh file:///tmp/video.html
+   3010    3004  3588      66 00:00:00 bash /usr/local/bin/start-browser.sh https://www.google.com
+   2926    2847  3452      67 00:00:03 /home/runner/work/_temp/base/proot/proot --link2symlink -0 -r /home/runner/work/_temp/base/rootfs -b /dev -b /proc -b /sys -b /home/runner/work/_temp/base/tmp-trace-all.ifZKTA:/tmp 
+   2847    2846  3392      68 00:00:00 bash tool/proot-test/run.sh /home/runner/work/_temp/base trace-all out
+   1421    1404  3372     140 00:00:00 (sd-pam)
+   3599    2847  3324      19 00:00:00 /home/runner/work/_temp/base/proot/proot --link2symlink -0 -r /home/runner/work/_temp/base/rootfs -b /dev -b /proc -b /sys -b /home/runner/work/_temp/base/tmp-trace-all.ifZKTA:/tmp 
+   3437    2847  3284      38 00:00:00 /home/runner/work/_temp/base/proot/proot --link2symlink -0 -r /home/runner/work/_temp/base/rootfs -b /dev -b /proc -b /sys -b /home/runner/work/_temp/base/tmp-trace-all.ifZKTA:/tmp 
+   3344    2847  3204      51 00:00:00 /home/runner/work/_temp/base/proot/proot --link2symlink -0 -r /home/runner/work/_temp/base/rootfs -b /dev -b /proc -b /sys -b /home/runner/work/_temp/base/tmp-trace-all.ifZKTA:/tmp 
+   3047    3010  3144      65 00:00:00 runuser -u microos-browser -- env DISPLAY=:0 PULSE_SERVER=unix:/tmp/microos-pulse.sock DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent HOME=/home/microos-browser TMPDIR=/tmp XDG_CON
+   2846    2055  3132      68 00:00:00 /usr/bin/bash -e /home/runner/work/_temp/469b65a1-cc6e-42b5-8d34-dccd2b77e547.sh
+   2995    2930  2560      66 00:00:00 microos-xbridge --display :0 --socket /tmp/microos-x11.sock --resize-helper /usr/local/bin/microos-resize
+   3755    3347  1924       1 00:00:00 sleep 2
+   3756    2930  1924       1 00:00:00 sleep 2
+   3809    3602  1924       0 00:00:00 sleep 2
+   3810    3440  1920       0 00:00:00 sleep 2
+   3828    2847  1716       0 00:00:00 cut -c1-220
+   2964    2930  1216      66 00:00:00 microos-audio --socket /tmp/microos-audio.sock --fifo /tmp/microos-audio.pcm

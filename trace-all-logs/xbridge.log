@@ -1,0 +1,1 @@
+native X11 bridge: display :0, 1280x720, socket /tmp/microos-x11.sock
