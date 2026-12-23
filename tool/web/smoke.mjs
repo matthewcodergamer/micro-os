@@ -177,6 +177,7 @@ async function run(name, context, { phone }) {
       opened = await page.waitForFunction(() => window.mistyLinux && window.mistyLinux.status !== "off", null, { timeout: 8000, polling: 100 })
         .then(() => true, () => false)
     }
+    if (await page.evaluate(() => !window.mistyLinux || window.mistyLinux.status === "off")) throw new Error("the Terminal did not open")
     if (linux.dockClicks > 1) console.log(`${name}: the Dock needed ${linux.dockClicks} clicks`)
     await linuxReady("firstStartSeconds")
     // Tap into the terminal so the browser focuses Flutter's text input.

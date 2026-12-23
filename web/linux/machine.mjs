@@ -90,39 +90,85 @@ export function randomSeed() {
 }
 
 /**
- * Makes saved states work for a 64-bit guest. The emulator's own state format
- * predates its long mode: it stores the low half of the descriptor-table
- * addresses and none of the 64-bit registers beside them (LSTAR, GS base,
- * TSS base, CR3's high half...), so a resumed 64-bit kernel triple-faults on
- * its first interrupt. They all live in one block of the emulator's memory
+ * Makes saving and resuming work for a 64-bit guest, and light enough for a
+ * phone. Call it before saveMachine and before resumeMachine.
+ *
+ * Registers: the emulator's own state format predates its long mode. It
+ * stores the low half of the descriptor-table addresses and none of the
+ * 64-bit registers beside them (LSTAR, GS base, TSS base, CR3's high
+ * half...), so a resumed 64-bit kernel triple-faults on its first interrupt.
+ * They all live in one block of the emulator's memory
  * (src/rust/cpu/global_pointers.rs, 256..512), saved here as one more entry.
- * Call it before save_state and before restore_state.
+ *
+ * Memory: the emulator would hold the guest's memory three times while it
+ * resumes. Here it is kept out of the state, as the plain contents of the
+ * pages that are not empty, and goes straight to its place in pieces.
  */
-export function saveLongMode(vm) {
+function extendState(vm) {
   const cpu = vm.v86.cpu
-  if (cpu.mistyLongMode) return
-  cpu.mistyLongMode = true
+  if (cpu.mistyState) return cpu.mistyState
+  const extra = cpu.mistyState = { memory: null, pages: null }
   const SLOT = 120
   const block = () => new Uint8Array(cpu.wasm_memory.buffer, 256, 256)
   const get = cpu.get_state.bind(cpu)
   const set = cpu.set_state.bind(cpu)
+  const pack = cpu.pack_memory.bind(cpu)
+  cpu.pack_memory = () => {
+    const packed = pack()
+    extra.memory = packed.packed_memory
+    return { bitmap: packed.bitmap, packed_memory: new Uint8Array(0) }
+  }
+  cpu.unpack_memory = (bitmap) => {
+    // A machine that never ran only has its BIOS in the first megabytes;
+    // zeroing the rest would make the browser hold all of it.
+    cpu.zero_memory(0, Math.min(cpu.memory_size[0], 4 << 20))
+    extra.pages = []
+    for (let page = 0; page < cpu.memory_size[0] / 4096; page++) if (bitmap.get(page)) extra.pages.push(page)
+  }
   cpu.get_state = () => {
     const state = get()
     state[SLOT] = block().slice()
     return state
   }
-  // Restoring first writes zeros over all of the guest's memory, which makes
-  // the browser hold all of it. A machine that never ran only has its BIOS in
-  // the first megabytes, and the rest is still untouched.
-  const zero = cpu.zero_memory
-  const fresh = !vm.is_running()
   cpu.set_state = (state) => {
-    if (fresh) cpu.zero_memory = (address, size) => zero(address, Math.min(size, 4 << 20))
-    try { set(state) } finally { cpu.zero_memory = zero }
+    set(state)
     if (!state[SLOT]) return
     block().set(state[SLOT])
     cpu.update_state_flags()
     cpu.full_clear_tlb()
     cpu.jit_clear_cache()
+  }
+  return extra
+}
+
+/** A stopped machine as { state, memory }: its devices, and its used pages. */
+export async function saveMachine(vm) {
+  const extra = extendState(vm)
+  const state = new Uint8Array(await vm.save_state())
+  return { state, memory: extra.memory }
+}
+
+/**
+ * Resumes [state] on a machine that never ran. Its memory still has to be
+ * written: pass it, in order and in pieces of any size, to the function this
+ * returns, which gives the number of bytes still missing.
+ */
+export async function resumeMachine(vm, state) {
+  const extra = extendState(vm)
+  await vm.restore_state(state.buffer)
+  const cpu = vm.v86.cpu
+  const { pages } = extra
+  let at = 0
+  return (bytes) => {
+    cpu.check_mem_views()
+    for (let from = 0; from < bytes.length;) {
+      if (at >= pages.length * 4096) throw new Error("This saved machine has too much memory")
+      const within = at % 4096
+      const piece = bytes.subarray(from, from + 4096 - within)
+      cpu.mem8.set(piece, pages[Math.floor(at / 4096)] * 4096 + within)
+      from += piece.length
+      at += piece.length
+    }
+    return pages.length * 4096 - at
   }
 }

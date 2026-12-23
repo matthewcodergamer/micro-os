@@ -115,7 +115,13 @@
     }
   }
 
-  /** The saved machine as one buffer, or null when this site has none. */
+  const gunzip = (blob) => blob.stream().pipeThrough(new DecompressionStream("gzip"))
+
+  /**
+   * The saved machine in [folder], or null when this site has none: its
+   * manifest, its devices' state, and [memory], which passes the guest's
+   * memory on in pieces as it arrives.
+   */
   async function savedState(folder) {
     let manifest
     try {
@@ -131,40 +137,49 @@
       for (const key of await caches.keys()) if (key.startsWith(`misty-linux-${folder}-2`) && key !== name) await caches.delete(key)
       store = await caches.open(name)
     } catch (_) {}
-    const whole = new Uint8Array(manifest.rawBytes)
-    const unpack = new DecompressionStream("gzip")
-    const unpacked = (async () => {
-      const reader = unpack.readable.getReader()
-      let filled = 0
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) return filled
-        whole.set(value, filled)
-        filled += value.length
-      }
-    })()
-    unpacked.catch(() => {}) // reported below, once the download is over
-    const packed = unpack.writable.getWriter()
-    const size = `${Math.max(1, Math.round(manifest.bytes / 1e6))} MB`
-    let at = 0
-    for (const part of manifest.parts) {
-      const url = `${base}${folder}/${part}`
-      const progress = (got) => setStatus("loading", `${Math.floor((at + got) * 100 / manifest.bytes)}% of ${size}`)
-      const kept = store && await within(10000, store.match(url), "The cache").catch(() => null)
-      let bytes = kept && new Uint8Array(await kept.arrayBuffer().catch(() => new ArrayBuffer(0)))
-      if (!bytes || !bytes.length) {
-        bytes = await download(url, progress)
-        // Kept for next time; starting does not wait for it.
-        if (store) store.put(url, new Response(new Blob([bytes]))).catch(() => {})
-      }
-      await packed.write(bytes)
-      at += bytes.length
-      progress(0)
+    async function part(file, onProgress) {
+      const url = `${base}${folder}/${file}?${encodeURIComponent(manifest.built)}`
+      const kept = store && await within(10000, store.match(url), "The cache").then((r) => r && r.blob()).catch(() => null)
+      if (kept && kept.size) return kept
+      const blob = new Blob([await download(url, onProgress)])
+      // Kept for next time; starting does not wait for it.
+      if (store) store.put(url, new Response(blob)).catch(() => {})
+      return blob
     }
-    if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
-    await packed.close()
-    if (await unpacked !== manifest.rawBytes) throw new Error("Linux download is damaged")
-    return { memoryMb: manifest.memoryMb, agent: manifest.agent, prologue: manifest.prologue, buffer: whole.buffer }
+    async function memory(write) {
+      const unpack = new DecompressionStream("gzip")
+      let missing = -1
+      const unpacked = (async () => {
+        const reader = unpack.readable.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) return
+          missing = write(value)
+        }
+      })()
+      unpacked.catch(() => {}) // reported below, once the download is over
+      const packed = unpack.writable.getWriter()
+      const size = `${Math.max(1, Math.round(manifest.bytes / 1e6))} MB`
+      let at = 0
+      for (const file of manifest.parts) {
+        const progress = (got) => setStatus("loading", `${Math.floor((at + got) * 100 / manifest.bytes)}% of ${size}`)
+        const blob = await part(file, progress)
+        const reader = blob.stream().getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          await packed.write(value)
+        }
+        at += blob.size
+        progress(0)
+      }
+      if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
+      await packed.close()
+      await unpacked
+      if (missing !== 0) throw new Error("Linux download is damaged")
+    }
+    const devices = new Uint8Array(await new Response(gunzip(await part(manifest.devices))).arrayBuffer())
+    return { manifest, devices, memory }
   }
 
   // ---------------------------------------------------------- software disk
@@ -198,7 +213,7 @@
         }
         if (store) store.put(url, new Response(packed)).catch(() => {})
       }
-      return new Uint8Array(await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
+      return new Uint8Array(await new Response(gunzip(packed)).arrayBuffer())
     }
     function piece(i) {
       let found = recent.get(i)
@@ -253,10 +268,10 @@
       savedState(MACHINES[kind].state).catch((e) => { console.warn("Misty Linux:", e); return null }),
     ])
     control = parts.CONTROL
-    setStatus("booting")
+    if (!saved) setStatus("booting")
     resumed = !!saved
     const next = new V86({
-      ...parts.machine({ base, memoryMb: saved ? saved.memoryMb : MACHINES[kind].memoryMb, wisp, diskBytes: disk.bytes }),
+      ...parts.machine({ base, memoryMb: saved ? saved.manifest.memoryMb : MACHINES[kind].memoryMb, wisp, diskBytes: disk.bytes }),
       wasm_path: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })),
       bios: { buffer: bios.buffer },
       vga_bios: { buffer: vgaBios.buffer },
@@ -279,13 +294,12 @@
     vm = next
     parts.streamDisk(vm, disk.read)
     if (saved) {
-      parts.saveLongMode(vm)
-      await vm.restore_state(saved.buffer)
-      saved.buffer = null
-      if (saved.agent) {
+      await saved.memory(await parts.resumeMachine(vm, saved.devices))
+      setStatus("booting")
+      if (saved.manifest.agent) {
         const t = terminals[parts.AGENT_TERMINAL]
-        t.program = saved.agent
-        t.modes = saved.prologue
+        t.program = saved.manifest.agent
+        t.modes = saved.manifest.prologue
         emit(t, t.modes)
       }
     }

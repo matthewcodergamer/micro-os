@@ -87,26 +87,32 @@ if (AGENT) {
   console.log(`[${secs()}s] ${AGENT} is idle`)
   // The modes it switched its terminal to (alternate screen, mouse...), for
   // the Terminal window that is attached to it later.
-  prologue = (out[config.AGENT_TERMINAL].slice(from).match(/\x1b\[(\?[\d;]+[hl]|[<>=][\d;]*[um])/g) || [])
-    .filter((mode) => !/\?2026/.test(mode)).join("")
+  // Only the DEC modes: a terminal that lacks the newer keyboard ones can take
+  // them for something else ("CSI > 4 ; 1 m" for underlined text).
+  const modes = new Map()
+  for (const [, numbers, value] of out[config.AGENT_TERMINAL].slice(from).matchAll(/\x1b\[\?([\d;]+)([hl])/g)) {
+    for (const mode of numbers.split(";")) if (mode !== "2026") modes.set(mode, value)
+  }
+  prologue = [...modes].map(([mode, value]) => `\x1b[?${mode}${value}`).join("") + "\x1b[0m"
 }
 console.log(await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
 await sleep(1500)
 
 await vm.stop()
-config.saveLongMode(vm)
-const state = Buffer.from(await vm.save_state())
+const { state, memory } = await config.saveMachine(vm)
 fs.mkdirSync(OUT, { recursive: true })
 // gzip, which the browser unpacks itself: the emulator's own zstd would
 // unpack inside its memory, which then stays that much larger for good.
-const packed = zlib.gzipSync(state, { level: Number(arg("--level", 9)) })
+const level = Number(arg("--level", 9))
+fs.writeFileSync(path.join(OUT, "devices.bin"), zlib.gzipSync(state, { level }))
+const packed = zlib.gzipSync(memory, { level })
 const parts = []
 for (let i = 0; i < packed.length; i += PART) {
-  const name = `state.${String(parts.length).padStart(2, "0")}.bin`
+  const name = `memory.${String(parts.length).padStart(2, "0")}.bin`
   fs.writeFileSync(path.join(OUT, name), packed.subarray(i, i + PART))
   parts.push(name)
 }
-const manifest = { memoryMb: MEM, bytes: packed.length, rawBytes: state.length, parts, agent: AGENT, prologue, built: new Date().toISOString() }
+const manifest = { memoryMb: MEM, devices: "devices.bin", bytes: packed.length, rawBytes: memory.length, parts, agent: AGENT, prologue, built: new Date().toISOString() }
 fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 1))
-console.log(`[${secs()}s] state ${(state.length / 1e6).toFixed(0)} MB -> ${(packed.length / 1e6).toFixed(0)} MB in ${parts.length} part(s)`)
+console.log(`[${secs()}s] devices ${(state.length / 1e6).toFixed(1)} MB, memory ${(memory.length / 1e6).toFixed(0)} MB -> ${(packed.length / 1e6).toFixed(0)} MB in ${parts.length} part(s)`)
 process.exit(0)

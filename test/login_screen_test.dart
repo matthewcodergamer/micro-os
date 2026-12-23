@@ -31,6 +31,41 @@ void main() {
     },
   );
 
+  testWidgets('a swipe that arrives as one big move unlocks', (tester) async {
+    final settings = SettingsStore();
+    var unlocked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(settings: settings, onUnlock: () => unlocked = true),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final finger = await tester.startGesture(Offset(size.width / 2, size.height * 0.95));
+    await finger.moveBy(Offset(0, -size.height * 0.6));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(unlocked, isTrue);
+
+    // A small slip does not.
+    unlocked = false;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(settings: settings, onUnlock: () => unlocked = true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final slip = await tester.startGesture(Offset(size.width / 2, size.height * 0.95));
+    await slip.moveBy(Offset(0, -size.height * 0.08));
+    await tester.pump(const Duration(milliseconds: 300));
+    await slip.up();
+    await tester.pumpAndSettle();
+    expect(unlocked, isFalse);
+    settings.dispose();
+  });
+
   testWidgets('password field is shown right away, like macOS', (
     tester,
   ) async {
