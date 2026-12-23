@@ -1,0 +1,1 @@
+opencode/deepseek-v4.1-flash-free smart 73eae4dc2aff0fbd1b66d5b2d9dd81ac3e897f67 claude/misty-fast

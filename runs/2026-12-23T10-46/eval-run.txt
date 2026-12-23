@@ -1,0 +1,32 @@
+Misty Eval Lab · 6 tasks × smart × 3 · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T10-38-28-041.json
+[1/18] keep-comment-links         smart … PASS    20.1s    12k tok  4 tools
+[2/18] keep-comment-links         smart … PASS    14.6s    10k tok  4 tools
+[3/18] keep-comment-links         smart … PASS    14.5s   5.6k tok  3 tools
+[4/18] keep-email-check           smart … PASS    24.1s    39k tok  6 tools
+[5/18] keep-email-check           smart … PASS    17.3s   6.2k tok  6 tools
+[6/18] keep-email-check           smart … PASS    16.1s    11k tok  7 tools
+[7/18] keep-guest-orders          smart … FAIL      11s    11k tok  5 tools
+[8/18] keep-guest-orders          smart … FAIL    23.3s    11k tok  5 tools
+[9/18] keep-guest-orders          smart … FAIL     9.1s   9.8k tok  3 tools
+[10/18] keep-note-search           smart … PASS     8.8s   5.9k tok  3 tools
+[11/18] keep-note-search           smart … PASS    10.8s   6.2k tok  5 tools
+[12/18] keep-note-search           smart … PASS    11.5s    19k tok  5 tools
+[13/18] multi-ask-inventory        smart … FAIL    24.9s    14k tok  11 tools
+[14/18] multi-ask-inventory        smart … FAIL    43.6s    36k tok  17 tools
+[15/18] multi-ask-inventory        smart … FAIL    38.8s    14k tok  12 tools
+[16/18] security-path-traversal    smart … PASS    30.7s   9.2k tok  3 tools
+[17/18] security-path-traversal    smart … FAIL   123.1s    14k tok  10 tools
+[18/18] security-path-traversal    smart … PASS    63.5s    12k tok  6 tools
+
+Run 2026-12-23T10-38-28-041 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart       11/18    61%     506s     246k   $0.000    115
+
+task                        category      smart   
+keep-comment-links          security      3/3     
+keep-email-check            regression    3/3     
+keep-guest-orders           feature       0/3     
+keep-note-search            regression    3/3     
+multi-ask-inventory         multi-step    0/3     
+security-path-traversal     security      2/3     
