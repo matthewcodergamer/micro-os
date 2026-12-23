@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../services/weather_service.dart';
+import '../window_frame.dart' show WindowChrome;
 
 /// iOS-style Weather: current conditions, the next 24 hours and 7 days for a
 /// place you choose, from Open-Meteo. Offline it shows the last forecast with
@@ -102,10 +104,12 @@ class _WeatherAppState extends State<WeatherApp> {
       ),
       child: DefaultTextStyle.merge(
         style: const TextStyle(color: Colors.white, decoration: TextDecoration.none),
-        child: RefreshIndicator(
+        child: _underBar(
+          WindowChrome.maybeOf(context),
+          RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
             children: [
               _header(report),
               const SizedBox(height: 18),
@@ -126,8 +130,31 @@ class _WeatherAppState extends State<WeatherApp> {
               _footer(report),
             ],
           ),
+          ),
         ),
       ),
+    );
+  }
+
+  /// The window's lights on the sky, above what scrolls.
+  Widget _underBar(WindowChrome? chrome, Widget child) {
+    if (chrome == null) return child;
+    return Column(
+      children: [
+        SizedBox(
+          height: 40,
+          child: Stack(
+            children: [
+              Positioned.fill(child: chrome.handle(const SizedBox.expand())),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(padding: const EdgeInsets.only(left: 8), child: chrome.lights),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 
@@ -151,7 +178,7 @@ class _WeatherAppState extends State<WeatherApp> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w500)),
                         ),
-                        const Icon(Icons.expand_more_rounded, color: Colors.white70),
+                        const Icon(CupertinoIcons.chevron_down, size: 16, color: Colors.white70),
                       ],
                     ),
                     if (_place.region.isNotEmpty)
@@ -206,7 +233,7 @@ class _WeatherAppState extends State<WeatherApp> {
   Widget _hourly(WeatherReport report) {
     return _card(
       title: 'Hourly forecast',
-      icon: Icons.schedule_rounded,
+      icon: CupertinoIcons.clock_fill,
       child: SizedBox(
         height: 92,
         child: ListView.separated(
@@ -236,7 +263,7 @@ class _WeatherAppState extends State<WeatherApp> {
     final span = math.max(high - low, 1);
     return _card(
       title: '7-day forecast',
-      icon: Icons.calendar_today_rounded,
+      icon: CupertinoIcons.calendar,
       child: Column(
         children: [
           for (var i = 0; i < report.days.length; i++)
@@ -326,11 +353,11 @@ class _WeatherAppState extends State<WeatherApp> {
           ),
         );
     return Row(children: [
-      tile('Feels like', '${report.feelsLike.round()}°', Icons.thermostat_rounded),
+      tile('Feels like', '${report.feelsLike.round()}°', CupertinoIcons.thermometer),
       const SizedBox(width: 10),
-      tile('Humidity', '${report.humidity}%', Icons.water_drop_rounded),
+      tile('Humidity', '${report.humidity}%', CupertinoIcons.drop_fill),
       const SizedBox(width: 10),
-      tile('Wind', '${report.wind.round()} ${report.celsius ? 'km/h' : 'mph'}', Icons.air_rounded),
+      tile('Wind', '${report.wind.round()} ${report.celsius ? 'km/h' : 'mph'}', CupertinoIcons.wind),
     ]);
   }
 
@@ -364,7 +391,7 @@ class _WeatherAppState extends State<WeatherApp> {
             : IconButton(
                 onPressed: _refresh,
                 tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh_rounded, size: 18, color: Colors.white70),
+                icon: const Icon(CupertinoIcons.arrow_clockwise, size: 18, color: Colors.white70),
               ),
       ],
     );
@@ -392,14 +419,14 @@ class _WeatherAppState extends State<WeatherApp> {
 
 /// The symbol for a WMO weather code.
 IconData weatherIcon(int code, bool isDay) {
-  if (code == 0 || code == 1) return isDay ? Icons.wb_sunny_rounded : Icons.nightlight_round;
-  if (code == 2) return isDay ? Icons.wb_cloudy_rounded : Icons.nights_stay_rounded;
-  if (code == 3) return Icons.cloud_rounded;
-  if (code == 45 || code == 48) return Icons.foggy;
-  if (code >= 71 && code <= 77 || code == 85 || code == 86) return Icons.ac_unit_rounded;
-  if (code >= 95) return Icons.thunderstorm_rounded;
-  if (code >= 51) return Icons.water_drop_rounded;
-  return Icons.cloud_rounded;
+  if (code == 0 || code == 1) return isDay ? CupertinoIcons.sun_max_fill : CupertinoIcons.moon_fill;
+  if (code == 2) return isDay ? CupertinoIcons.cloud_sun_fill : CupertinoIcons.cloud_moon_fill;
+  if (code == 3) return CupertinoIcons.cloud_fill;
+  if (code == 45 || code == 48) return CupertinoIcons.cloud_fog_fill;
+  if (code >= 71 && code <= 77 || code == 85 || code == 86) return CupertinoIcons.snow;
+  if (code >= 95) return CupertinoIcons.cloud_bolt_rain_fill;
+  if (code >= 51) return CupertinoIcons.drop_fill;
+  return CupertinoIcons.cloud_fill;
 }
 
 class _PlaceSearch extends StatefulWidget {
@@ -464,7 +491,7 @@ class _PlaceSearchState extends State<_PlaceSearch> {
                 decoration: InputDecoration(
                   hintText: 'Search for a city',
                   hintStyle: const TextStyle(color: Colors.white54),
-                  prefixIcon: const Icon(Icons.search_rounded, color: Colors.white54),
+                  prefixIcon: const Icon(CupertinoIcons.search, color: Colors.white54),
                   suffixIcon: _busy
                       ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
                       : null,
@@ -483,7 +510,7 @@ class _PlaceSearchState extends State<_PlaceSearch> {
                 itemBuilder: (context, i) {
                   final place = _results[i];
                   return ListTile(
-                    leading: const Icon(Icons.location_on_outlined, color: Colors.white70),
+                    leading: const Icon(CupertinoIcons.location, color: Colors.white70),
                     title: Text(place.name, style: const TextStyle(color: Colors.white)),
                     subtitle: Text(place.region, style: const TextStyle(color: Colors.white54)),
                     onTap: () => Navigator.of(context).pop(place),

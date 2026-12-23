@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -227,7 +228,7 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       alignment: Alignment.center,
       child: initial.isEmpty
-          ? Icon(Icons.person_rounded, color: Colors.white, size: size * 0.56)
+          ? Icon(CupertinoIcons.person_fill, color: Colors.white, size: size * 0.56)
           : Text(
               initial,
               style: TextStyle(
@@ -341,7 +342,7 @@ class _LoginScreenState extends State<LoginScreen>
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Icon(
-                              _obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                              _obscure ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
                               color: Colors.white70,
                               size: 16,
                             ),
@@ -365,7 +366,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                Icons.arrow_forward_rounded,
+                                CupertinoIcons.arrow_right,
                                 color: hasText ? const Color(0xFF3A3A3C) : Colors.white,
                                 size: 17,
                               ),
@@ -470,11 +471,11 @@ class _LoginScreenState extends State<LoginScreen>
     final buttons = widget.shortcuts ??
         [
           LockShortcut(
-            icon: _torch ? Icons.flashlight_on_rounded : Icons.flashlight_off_rounded,
+            icon: Icons.flashlight_on_rounded,
             label: 'Flashlight',
             onTap: () => unawaited(_toggleTorch()),
           ),
-          LockShortcut(icon: Icons.photo_camera_rounded, label: 'Camera', onTap: () => unawaited(_controls.openCamera())),
+          LockShortcut(icon: CupertinoIcons.camera_fill, label: 'Camera', onTap: () => unawaited(_controls.openCamera())),
         ];
     return Column(
       children: [
@@ -563,7 +564,7 @@ class _LoginScreenState extends State<LoginScreen>
                       color: Colors.white.withValues(alpha: 0.9),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.arrow_forward_rounded, size: 17, color: Color(0xFF3A3A3C)),
+                    child: const Icon(CupertinoIcons.arrow_right, size: 17, color: Color(0xFF3A3A3C)),
                   ),
                 ],
               ),
@@ -658,7 +659,7 @@ class _LoginScreenState extends State<LoginScreen>
                                     if (!short)
                                       const Padding(
                                         padding: EdgeInsets.only(bottom: 8),
-                                        child: Icon(Icons.lock_rounded, color: Colors.white, size: 17),
+                                        child: Icon(CupertinoIcons.lock_fill, color: Colors.white, size: 17),
                                       ),
                                     Text(
                                       // macOS: "Sun Nov 29" above the clock.

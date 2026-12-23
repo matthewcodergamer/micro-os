@@ -34,4 +34,21 @@ void main() {
     expect(run(['5', '÷', '0', '=']), 'Error');
     expect(run(['5', '÷', '0', '=', '3']), '3');
   });
+
+  test('the line above the number shows the sum, with separators', () {
+    final engine = CalculatorEngine();
+    for (final key in ['1', '2', '0', '0', '×']) {
+      engine.input(key);
+    }
+    expect(engine.expression, '1,200 ×');
+    engine.input('3');
+    engine.input('=');
+    expect(engine.display, '3600');
+    expect(engine.expression, '1,200 × 3');
+    expect(CalculatorEngine.grouped(engine.display), '3,600');
+    expect(CalculatorEngine.grouped('-1234567.25'), '-1,234,567.25');
+    expect(CalculatorEngine.grouped('Error'), 'Error');
+    engine.input('7');
+    expect(engine.expression, isEmpty);
+  });
 }

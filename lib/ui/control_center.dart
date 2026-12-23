@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -162,7 +163,7 @@ class ControlCenterOverlay extends StatelessWidget {
                       if (settings != null)
                         _CircleCell(
                           size: cell,
-                          icon: Icons.ads_click_rounded,
+                          icon: CupertinoIcons.cursor_rays,
                           label: 'Trackpad cursor',
                           active: settings!.cursorMode,
                           onTap: () => settings!.setCursorMode(!settings!.cursorMode),
@@ -184,13 +185,13 @@ class ControlCenterOverlay extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         if (onOpenSettings != null)
-          _CircleCell(size: cell, icon: Icons.settings_rounded, label: 'Settings', caption: 'Settings', onTap: onOpenSettings!),
+          _CircleCell(size: cell, icon: CupertinoIcons.gear_alt_fill, label: 'Settings', caption: 'Settings', onTap: onOpenSettings!),
         if (onOpenDesktop != null)
-          _CircleCell(size: cell, icon: Icons.desktop_windows_rounded, label: 'Linux desktop', caption: 'Linux', onTap: onOpenDesktop!),
+          _CircleCell(size: cell, icon: CupertinoIcons.device_desktop, label: 'Linux desktop', caption: 'Linux', onTap: onOpenDesktop!),
         if (onShowWindows != null)
-          _CircleCell(size: cell, icon: Icons.view_carousel_rounded, label: 'Open apps', caption: 'Apps', onTap: onShowWindows!),
+          _CircleCell(size: cell, icon: CupertinoIcons.rectangle_stack_fill, label: 'Open apps', caption: 'Apps', onTap: onShowWindows!),
         if (onLock != null)
-          _CircleCell(size: cell, icon: Icons.lock_rounded, label: 'Lock', caption: 'Lock', onTap: onLock!),
+          _CircleCell(size: cell, icon: CupertinoIcons.lock_fill, label: 'Lock', caption: 'Lock', onTap: onLock!),
       ],
     );
     if (sideBySide) {
@@ -247,7 +248,7 @@ class _ConnectivitySquareState extends State<_ConnectivitySquare> {
         final bt = c.bluetoothEnabled;
         final cells = <Widget>[
           _RoundToggle(
-            icon: wifiOn ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+            icon: wifiOn ? CupertinoIcons.wifi : CupertinoIcons.wifi_slash,
             active: wifiOn,
             color: Sequoia.blue,
             label: 'Wi-Fi',
@@ -256,7 +257,7 @@ class _ConnectivitySquareState extends State<_ConnectivitySquare> {
           ),
           if (live)
             _RoundToggle(
-              icon: bt == true ? Icons.bluetooth_rounded : Icons.bluetooth_disabled_rounded,
+              icon: bt == true ? CupertinoIcons.bluetooth : Icons.bluetooth_disabled_rounded,
               active: bt == true,
               color: Sequoia.blue,
               label: 'Bluetooth',
@@ -267,7 +268,7 @@ class _ConnectivitySquareState extends State<_ConnectivitySquare> {
             )
           else
             _RoundToggle(
-              icon: online ? Icons.public_rounded : Icons.public_off_rounded,
+              icon: online ? CupertinoIcons.globe : Icons.public_off_rounded,
               active: online,
               color: Sequoia.green,
               label: online ? 'Online' : 'Offline',
@@ -411,7 +412,7 @@ class _ExperienceSwitch extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        experience == Experience.desktop ? Icons.laptop_mac_rounded : Icons.phone_iphone_rounded,
+                        experience == Experience.desktop ? CupertinoIcons.device_laptop : CupertinoIcons.device_phone_portrait,
                         size: 20,
                         color: current == experience ? const Color(0xFF1C1C1E) : Colors.white,
                       ),
@@ -452,7 +453,7 @@ class _LinuxSoundCellState extends State<_LinuxSoundCell> {
   Widget build(BuildContext context) {
     return _CircleCell(
       size: widget.size,
-      icon: _on ? Icons.music_note_rounded : Icons.music_off_rounded,
+      icon: _on ? CupertinoIcons.music_note : CupertinoIcons.speaker_slash_fill,
       label: 'Linux sound',
       active: _on,
       onTap: () async {
@@ -484,7 +485,7 @@ class _Sliders extends StatelessWidget {
             Expanded(
               child: _TallSlider(
                 value: c.brightness,
-                icon: c.brightnessIsSystem ? Icons.brightness_auto_rounded : Icons.light_mode_rounded,
+                icon: c.brightnessIsSystem ? CupertinoIcons.circle_lefthalf_fill : CupertinoIcons.sun_max_fill,
                 label: 'Brightness',
                 onChanged: c.setBrightness,
                 onLongPress: c.useSystemBrightness,
@@ -495,10 +496,10 @@ class _Sliders extends StatelessWidget {
               child: _TallSlider(
                 value: c.volume,
                 icon: c.volume <= 0.001
-                    ? Icons.volume_off_rounded
+                    ? CupertinoIcons.speaker_slash_fill
                     : c.volume < 0.5
-                        ? Icons.volume_down_rounded
-                        : Icons.volume_up_rounded,
+                        ? CupertinoIcons.speaker_1_fill
+                        : CupertinoIcons.speaker_2_fill,
                 label: 'Volume',
                 onChanged: c.setVolume,
                 onLongPress: () => c.openPanel('volume'),

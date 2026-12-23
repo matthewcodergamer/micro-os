@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/theme.dart';
@@ -58,12 +59,12 @@ class _TorrentsAppState extends State<TorrentsApp> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           color: const Color(0xFF171E2A),
           child: Row(children: [
-            const Icon(Icons.downloading_rounded, color: Color(0xFF55D6C2), size: 18),
+            const Icon(CupertinoIcons.arrow_down_circle, color: Color(0xFF55D6C2), size: 18),
             const SizedBox(width: 9),
             Expanded(child: Text(_status, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: MicroColors.subtle, fontSize: 11))),
             IconButton(visualDensity: VisualDensity.compact, onPressed: controller?.reload,
-              icon: const Icon(Icons.refresh_rounded, size: 17), color: MicroColors.subtle),
+              icon: const Icon(CupertinoIcons.arrow_clockwise, size: 17), color: MicroColors.subtle),
           ]),
         ),
         Expanded(child: controller != null && !_failed
@@ -71,7 +72,7 @@ class _TorrentsAppState extends State<TorrentsApp> {
           : Center(child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(_failed ? Icons.cloud_off_rounded : Icons.downloading_rounded,
+                Icon(_failed ? Icons.cloud_off_rounded : CupertinoIcons.arrow_down_circle,
                   color: _failed ? MicroColors.red : const Color(0xFF55D6C2), size: 34),
                 const SizedBox(height: 12),
                 Text(_status, textAlign: TextAlign.center,

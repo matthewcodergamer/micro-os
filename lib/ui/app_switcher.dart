@@ -1,87 +1,148 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
 import 'glass.dart';
 import 'mac_icons.dart';
+import 'window_snapshots.dart';
 
 /// iPhone-style app switcher for the Mobile experience.
 ///
-/// Open apps are cards in a horizontal row, most recent on the right. Tap a
-/// card to jump back into it, swipe it up to quit it, tap empty space to go
-/// back. Opened by touching and holding the home indicator.
-class AppSwitcherOverlay extends StatelessWidget {
+/// Open apps are overlapping cards that show the apps as they were left, the
+/// most recent on the right. Tap a card to jump back into it, swipe it up to
+/// quit it, tap empty space to go back. Opened by touching and holding the
+/// home indicator.
+class AppSwitcherOverlay extends StatefulWidget {
   const AppSwitcherOverlay({super.key, required this.desktop, required this.onDismiss});
 
   final DesktopState desktop;
   final VoidCallback onDismiss;
 
   @override
+  State<AppSwitcherOverlay> createState() => _AppSwitcherOverlayState();
+}
+
+class _AppSwitcherOverlayState extends State<AppSwitcherOverlay> with SingleTickerProviderStateMixin {
+  /// Which card is in the middle: 0 is the most recent app.
+  late final AnimationController _at = AnimationController.unbounded(vsync: this);
+
+  /// The order when the switcher opened; focusing apps must not shuffle it.
+  late final List<int> _order;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final window in widget.desktop.windows) {
+      if (!window.minimized) WindowSnapshots.capture(window.id);
+    }
+    _order = [for (final window in widget.desktop.ordered.reversed) window.id];
+    // The last app rests at the right and the one before it is in the
+    // middle, one tap away.
+    if (_order.length > 1) _settle(1);
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  void _settle(double velocity, [int? count]) {
+    final last = (count ?? _order.length) - 1;
+    final target = (_at.value + velocity * 0.32).round().clamp(0, math.max(0, last)).toDouble();
+    _at.animateWith(
+      SpringSimulation(const SpringDescription(mass: 1, stiffness: 190, damping: 25), _at.value, target, velocity),
+    );
+  }
+
+  void _quit(ManagedWindow window) {
+    HapticFeedback.mediumImpact();
+    _order.remove(window.id);
+    widget.desktop.close(window.id);
+    _settle(0);
+  }
+
+  /// Where a card stands, in card widths from the middle: newer cards slide
+  /// off to the right, older ones tuck in behind on the left.
+  static double _place(double distance) {
+    if (distance <= 0) return -distance * 0.8;
+    return -0.26 * (1 - math.exp(-distance * 0.75));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: desktop,
+      listenable: widget.desktop,
       builder: (context, _) {
-        final windows = desktop.ordered;
+        final byId = {for (final window in widget.desktop.windows) window.id: window};
+        final windows = [for (final id in _order) ?byId[id]];
         return Material(
           color: Colors.transparent,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onDismiss,
-            child: FrostedWallpaper(
-              tint: const Color(0x80000000),
-              child: SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Narrow enough that the neighbouring apps peek in from
-                    // the sides, like the iPhone switcher.
-                    final cardWidth = (constraints.maxWidth * 0.58).clamp(180.0, 320.0).toDouble();
-                    final cardHeight = (constraints.maxHeight * 0.56).clamp(200.0, 520.0).toDouble();
-                    if (windows.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'No Open Apps',
-                          style: TextStyle(color: Colors.white70, fontSize: 17, fontWeight: FontWeight.w600),
-                        ),
-                      );
-                    }
-                    return Center(
-                      child: SizedBox(
-                        height: cardHeight + 70,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          reverse: true,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: (constraints.maxWidth - cardWidth) / 2,
-                          ),
-                          itemCount: windows.length,
-                          separatorBuilder: (context, index) => const SizedBox(width: 14),
-                          itemBuilder: (context, index) {
-                            // reverse: true puts index 0 on the right, so the
-                            // most recent (highest z) window comes first.
-                            final window = windows[windows.length - 1 - index];
-                            return _SwitcherCard(
-                              key: ValueKey<int>(window.id),
-                              window: window,
-                              width: cardWidth,
-                              height: cardHeight,
-                              onOpen: () {
-                                HapticFeedback.selectionClick();
-                                desktop.focus(window.id);
-                                onDismiss();
-                              },
-                              onQuit: () {
-                                HapticFeedback.mediumImpact();
-                                desktop.close(window.id);
-                              },
-                            );
-                          },
-                        ),
+          child: FrostedWallpaper(
+            tint: const Color(0x8C000000),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (windows.isEmpty) {
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onDismiss,
+                    child: const Center(
+                      child: Text(
+                        'No Recent Apps',
+                        style: TextStyle(color: Colors.white70, fontSize: 17, fontWeight: FontWeight.w600),
                       ),
-                    );
+                    ),
+                  );
+                }
+                final screen = constraints.biggest;
+                // Shaped like the screen the apps fill.
+                final height = math.min(screen.height * 0.7, screen.height - 150);
+                final width = math.min(screen.width * 0.7, height * screen.width / screen.height);
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onDismiss,
+                  onHorizontalDragStart: (_) => _at.stop(),
+                  onHorizontalDragUpdate: (details) {
+                    final past = _at.value < 0 || _at.value > windows.length - 1;
+                    _at.value += details.delta.dx / (width * (past ? 2.4 : 0.8));
                   },
-                ),
-              ),
+                  onHorizontalDragEnd: (details) => _settle((details.primaryVelocity ?? 0) / (width * 0.8)),
+                  child: AnimatedBuilder(
+                    animation: _at,
+                    builder: (context, _) => Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // Oldest first: newer cards lie on top.
+                        for (var i = windows.length - 1; i >= 0; i--)
+                          if (i - _at.value < 4.5 && i - _at.value > -1.6)
+                            Positioned(
+                              key: ValueKey<int>(windows[i].id),
+                              left: (screen.width - width) / 2 + _place(i - _at.value) * width,
+                              top: (screen.height - height) / 2 - 22,
+                              width: width,
+                              height: height + 44,
+                              child: _SwitcherCard(
+                                window: windows[i],
+                                // A name hidden behind the next card fades.
+                                label: (1 - (i - _at.value) * 1.6).clamp(0.0, 1.0).toDouble(),
+                                shade: ((i - _at.value) * 0.14).clamp(0.0, 0.4).toDouble(),
+                                onOpen: () {
+                                  HapticFeedback.selectionClick();
+                                  widget.desktop.focus(windows[i].id);
+                                  widget.onDismiss();
+                                },
+                                onQuit: () => _quit(windows[i]),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -92,95 +153,90 @@ class AppSwitcherOverlay extends StatelessWidget {
 
 class _SwitcherCard extends StatelessWidget {
   const _SwitcherCard({
-    super.key,
     required this.window,
-    required this.width,
-    required this.height,
+    required this.label,
+    required this.shade,
     required this.onOpen,
     required this.onQuit,
   });
 
   final ManagedWindow window;
-  final double width;
-  final double height;
+  final double label;
+  final double shade;
   final VoidCallback onOpen;
   final VoidCallback onQuit;
 
   @override
   Widget build(BuildContext context) {
-    return Dismissible(
-      key: ValueKey<String>('switcher-${window.id}'),
-      direction: DismissDirection.up,
-      onDismissed: (_) => onQuit(),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+    final radius = BorderRadius.circular(34);
+    // Android and the browser draw these themselves; there is no picture.
+    final drawn = window.app != AppId.desktop && window.app != AppId.browser;
+    final image = drawn ? WindowSnapshots.of(window.id) : null;
+    return Semantics(
+      button: true,
+      label: window.app.shortTitle,
+      onDismiss: onQuit,
+      child: Dismissible(
+        key: ValueKey<String>('switcher-${window.id}'),
+        direction: DismissDirection.up,
+        resizeDuration: null,
+        dismissThresholds: const <DismissDirection, double>{DismissDirection.up: 0.22},
+        onDismissed: (_) => onQuit(),
+        child: GestureDetector(
+          onTap: onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MacAppIcon(app: window.app, size: 30),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width - 50),
-                child: Text(
-                  window.app.shortTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+              SizedBox(
+                height: 44,
+                child: Opacity(
+                  opacity: label,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 22, bottom: 10),
+                    child: Row(
+                      children: [
+                        MacAppIcon(app: window.app, size: 28),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            window.app.shortTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111113),
+                    borderRadius: radius,
+                    boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 28, offset: Offset(0, 10))],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: shade),
+                    borderRadius: radius,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 0.8),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: image == null
+                      ? Center(child: MacAppIcon(app: window.app, size: 84))
+                      : RawImage(
+                          image: image,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          filterQuality: FilterQuality.medium,
+                        ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: onOpen,
-            child: Container(
-              width: width,
-              height: height,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1C1C1E),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 0.8),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 14)),
-                ],
-              ),
-              child: Column(
-                children: [
-                  // The app's title bar, as it looks when open.
-                  Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2C2C2E),
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                      border: Border(
-                        bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 0.6),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      window.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFE5E5EA), fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Expanded(
-                    child: Center(child: MacAppIcon(app: window.app, size: 84)),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 18),
-                    child: Text(
-                      'Swipe up to quit',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

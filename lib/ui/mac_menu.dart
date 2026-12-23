@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -88,7 +89,7 @@ Future<T?> showMacMenu<T>(
                     if (hasChecks)
                       SizedBox(
                         width: 20,
-                        child: item.checked == true ? Icon(Icons.check_rounded, size: 14, color: ink) : null,
+                        child: item.checked == true ? Icon(CupertinoIcons.checkmark_alt, size: 14, color: ink) : null,
                       ),
                     if (hasIcons)
                       SizedBox(

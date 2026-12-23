@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -22,6 +22,7 @@ import '../glass.dart';
 import '../mac_icons.dart';
 import '../mac_menu.dart';
 import '../window_frame.dart' show WindowChrome;
+import 'phone_chrome.dart';
 import 'terminal_images.dart';
 
 const Color _accent = Color(0xFF0A84FF);
@@ -100,18 +101,18 @@ class _FilesAppState extends State<FilesApp> {
   final List<String> _forward = <String>[];
 
   static const _favorites = <_Place>[
-    _Place('Home', '/root', Icons.home_outlined, 'home'),
-    _Place('Desktop', '/root/Desktop', Icons.desktop_mac_outlined, 'folder'),
-    _Place('Documents', '/root/Documents', Icons.description_outlined, 'folder'),
-    _Place('Downloads', '/root/Downloads', Icons.download_for_offline_outlined, 'downloads'),
-    _Place('Projects', '/root/Projects', Icons.code_rounded, 'folder'),
-    _Place('Pictures', '/root/Pictures', Icons.photo_outlined, 'folder'),
+    _Place('Home', '/root', CupertinoIcons.house, 'home'),
+    _Place('Desktop', '/root/Desktop', CupertinoIcons.device_desktop, 'folder'),
+    _Place('Documents', '/root/Documents', CupertinoIcons.doc_text, 'folder'),
+    _Place('Downloads', '/root/Downloads', CupertinoIcons.arrow_down_circle, 'downloads'),
+    _Place('Projects', '/root/Projects', CupertinoIcons.chevron_left_slash_chevron_right, 'folder'),
+    _Place('Pictures', '/root/Pictures', CupertinoIcons.photo, 'folder'),
   ];
 
   static const _locations = <_Place>[
-    _Place('Phone', '/mnt/android', Icons.phone_iphone_rounded, 'phone'),
-    _Place('Linux', '/', Icons.dns_outlined, 'drive'),
-    _Place('Trash', FileOps.trashFiles, Icons.delete_outline_rounded, 'trash'),
+    _Place('Phone', '/mnt/android', CupertinoIcons.device_phone_portrait, 'phone'),
+    _Place('Linux', '/', CupertinoIcons.square_stack_3d_up, 'drive'),
+    _Place('Trash', FileOps.trashFiles, CupertinoIcons.trash, 'trash'),
   ];
 
   bool get _inTrash => _page == _Page.folder && _path == FileOps.trashFiles;
@@ -717,22 +718,22 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       position,
       title: group ? '${_selected.length} items' : entry.name,
       <MacMenuItem<String>>[
-        if (trash) const MacMenuItem('Put Back', 'restore', icon: Icons.restore_rounded),
+        if (trash) const MacMenuItem('Put Back', 'restore', icon: CupertinoIcons.arrow_uturn_left),
         if (!trash && !group)
-          MacMenuItem('Open', 'open', icon: entry.isDirectory ? Icons.folder_open_rounded : Icons.open_in_new_rounded),
+          MacMenuItem('Open', 'open', icon: entry.isDirectory ? CupertinoIcons.folder : CupertinoIcons.arrow_up_right_square),
         if (!trash && !group && entry.isDirectory && widget.onOpenTerminal != null)
           const MacMenuItem('Open in Terminal', 'terminal', icon: Icons.terminal_rounded),
-        if (!group) const MacMenuItem('Get Info', 'info', icon: Icons.info_outline_rounded),
+        if (!group) const MacMenuItem('Get Info', 'info', icon: CupertinoIcons.info_circle),
         const MacMenuItem.divider(),
-        if (!trash && !group) const MacMenuItem('Rename', 'rename', icon: Icons.drive_file_rename_outline_rounded),
+        if (!trash && !group) const MacMenuItem('Rename', 'rename', icon: CupertinoIcons.pencil),
         if (!trash && !group && !entry.isDirectory && _isImage(entry.name))
-          const MacMenuItem('Copy Image', 'copy-image', icon: Icons.image_outlined),
-        if (!group) const MacMenuItem('Copy Path', 'copy', icon: Icons.copy_rounded),
+          const MacMenuItem('Copy Image', 'copy-image', icon: CupertinoIcons.photo),
+        if (!group) const MacMenuItem('Copy Path', 'copy', icon: CupertinoIcons.doc_on_doc),
         const MacMenuItem.divider(),
         if (trash)
-          const MacMenuItem('Delete Immediately', 'destroy', icon: Icons.delete_outline_rounded, destructive: true)
+          const MacMenuItem('Delete Immediately', 'destroy', icon: CupertinoIcons.trash, destructive: true)
         else
-          const MacMenuItem('Move to Trash', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+          const MacMenuItem('Move to Trash', 'delete', icon: CupertinoIcons.trash, destructive: true),
       ],
     );
     if (mounted && !_selecting && action != 'open') setState(_selected.clear);
@@ -1298,7 +1299,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   Widget _menuButton() {
     return Builder(
       builder: (context) => _ToolButton(
-        icon: Icons.more_horiz_rounded,
+        icon: CupertinoIcons.ellipsis,
         tooltip: 'More',
         iconSize: 20,
         onTap: () {
@@ -1318,15 +1319,15 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         child: Row(
           children: [
             _ToolButton(
-              icon: Icons.chevron_left_rounded,
+              icon: CupertinoIcons.chevron_left,
               tooltip: 'Back',
-              iconSize: 25,
+              iconSize: 18,
               onTap: _back.isEmpty ? null : _goBack,
             ),
             _ToolButton(
-              icon: Icons.chevron_right_rounded,
+              icon: CupertinoIcons.chevron_right,
               tooltip: 'Forward',
-              iconSize: 25,
+              iconSize: 16.5,
               onTap: _forward.isEmpty ? null : _goForward,
             ),
             const SizedBox(width: 6),
@@ -1368,9 +1369,9 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
             if (chrome != null) ...[chrome.lights, const SizedBox(width: 4)],
             if (_back.isNotEmpty || parent != null)
               _ToolButton(
-                icon: Icons.chevron_left_rounded,
+                icon: CupertinoIcons.chevron_left,
                 tooltip: 'Back',
-                iconSize: 26,
+                iconSize: 18.7,
                 onTap: _back.isNotEmpty ? _goBack : () => _navigate(parent!.path),
               )
             else
@@ -1388,13 +1389,13 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
               )
             else ...[
               _ToolButton(
-                icon: _listView ? Icons.grid_view_rounded : Icons.format_list_bulleted_rounded,
+                icon: _listView ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet,
                 tooltip: _listView ? 'as Icons' : 'as List',
                 iconSize: 19,
                 onTap: () => setState(() => _listView = !_listView),
               ),
               _ToolButton(
-                icon: Icons.search_rounded,
+                icon: CupertinoIcons.search,
                 tooltip: 'Search',
                 iconSize: 20,
                 onTap: () => setState(() {
@@ -1414,7 +1415,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Widget _sidebarButton() => _ToolButton(
-        icon: Icons.view_sidebar_outlined,
+        icon: CupertinoIcons.sidebar_left,
         // Material draws the bar on the right; Finder's is on the left.
         flip: true,
         tooltip: 'Show Sidebar',
@@ -1445,7 +1446,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                       if (i > 0)
                         const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 1),
-                          child: Icon(Icons.chevron_right_rounded, size: 14, color: _tertiary),
+                          child: Icon(CupertinoIcons.chevron_right, size: 9.2, color: _tertiary),
                         ),
                       InkWell(
                         borderRadius: BorderRadius.circular(4),
@@ -1497,7 +1498,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         decoration: InputDecoration(
           hintText: 'Search',
           hintStyle: const TextStyle(color: _secondary, fontSize: 13),
-          prefixIcon: const Icon(Icons.search_rounded, size: 16, color: _secondary),
+          prefixIcon: const Icon(CupertinoIcons.search, size: 16, color: _secondary),
           prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 30),
           suffixIconConstraints: const BoxConstraints(minWidth: 26, minHeight: 30),
           suffixIcon: _search.isEmpty
@@ -1507,7 +1508,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                     _searchController.clear();
                     setState(() => _search = '');
                   },
-                  child: const Icon(Icons.cancel_rounded, size: 15, color: _secondary),
+                  child: const Icon(CupertinoIcons.xmark_circle_fill, size: 15, color: _secondary),
                 ),
           isDense: true,
           isCollapsed: true,
@@ -1577,7 +1578,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
         message: error,
         action: OutlinedButton.icon(
           onPressed: _load,
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(CupertinoIcons.arrow_clockwise),
           label: const Text('Try Again'),
         ),
       );
@@ -1593,7 +1594,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
       }
       if (_page == _Page.recents) {
         return const _Placeholder(
-          icon: Icon(Icons.schedule_rounded, color: _secondary, size: 54),
+          icon: Icon(CupertinoIcons.clock_fill, color: _secondary, size: 54),
           title: 'No Recents',
           message: 'Files you make or change appear here.',
         );
@@ -1799,11 +1800,11 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                 ),
               ),
               if (entry.isDirectory && !_inTrash)
-                const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 22)
+                const Icon(CupertinoIcons.chevron_right, color: _tertiary, size: 14.5)
               else
                 Builder(
                   builder: (context) => _ToolButton(
-                    icon: Icons.more_horiz_rounded,
+                    icon: CupertinoIcons.ellipsis,
                     tooltip: 'Actions',
                     color: _secondary,
                     iconSize: 20,
@@ -1861,7 +1862,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           )
         else ...[
           SliverToBoxAdapter(
-            child: Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 10), child: _touchSearchField()),
+            child: Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 10), child: PhoneSearchField(controller: _searchController, onChanged: (value) => setState(() => _search = value))),
           ),
           if (instead != null)
             SliverFillRemaining(
@@ -1920,123 +1921,66 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
     final crumbs = _crumbs(_path);
     final parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
     final folder = _page == _Page.folder;
-    return SizedBox(
-      height: 58,
-      child: Stack(
-        children: [
-          Positioned.fill(child: chrome.handle(const SizedBox.expand())),
-          Padding(
-            padding: const EdgeInsets.only(left: 8, right: 12),
-            child: Row(
+    return PhoneBar(
+      chrome: chrome,
+      leading: !folder
+          ? null
+          : BarPill(
               children: [
-                chrome.lights,
-                const SizedBox(width: 6),
-                if (folder)
-                  _BarPill(
-                    children: [
-                      _BarPill.button(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        tooltip: 'Back',
-                        onTap: _back.isNotEmpty
-                            ? _goBack
-                            : parent != null
-                            ? () => _navigate(parent.path)
-                            : () => setState(() => _page = _Page.places),
-                      ),
-                      _BarPill.button(
-                        icon: Icons.arrow_forward_ios_rounded,
-                        tooltip: 'Forward',
-                        onTap: _forward.isEmpty ? null : _goForward,
-                      ),
-                    ],
-                  ),
-                const Spacer(),
-                if (_inTrash) ...[
-                  _PillButton(
-                    label: 'Empty',
-                    destructive: true,
-                    onTap: _loading || _entries.isEmpty ? null : _emptyTrash,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (_selecting) ...[
-                  if (_selected.isNotEmpty)
-                    _BarPill(
-                      children: [
-                        _BarPill.button(
-                          icon: Icons.delete_outline_rounded,
-                          tooltip: _inTrash ? 'Delete' : 'Move to Trash',
-                          onTap: () => unawaited(_groupAction(_inTrash ? 'destroy' : 'delete', _selected.toList())),
-                        ),
-                      ],
-                    ),
-                  const SizedBox(width: 8),
-                  _PillButton(
-                    label: 'Done',
-                    onTap: () => setState(() {
-                      _selecting = false;
-                      _selected.clear();
-                    }),
-                  ),
-                ] else if (folder)
-                  Builder(
-                    builder: (context) => _BarPill(
-                      children: [
-                        _BarPill.button(
-                          icon: Icons.more_horiz_rounded,
-                          tooltip: 'More',
-                          size: 24,
-                          onTap: () {
-                            final box = context.findRenderObject()! as RenderBox;
-                            _folderMenu(box.localToGlobal(Offset(box.size.width, box.size.height + 4)));
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+                BarButton(
+                  icon: CupertinoIcons.chevron_left,
+                  tooltip: 'Back',
+                  onTap: _back.isNotEmpty
+                      ? _goBack
+                      : parent != null
+                      ? () => _navigate(parent.path)
+                      : () => setState(() => _page = _Page.places),
+                ),
+                BarButton(
+                  icon: CupertinoIcons.chevron_right,
+                  tooltip: 'Forward',
+                  onTap: _forward.isEmpty ? null : _goForward,
+                ),
+              ],
+            ),
+      trailing: [
+        if (_inTrash)
+          _PillButton(label: 'Empty', destructive: true, onTap: _loading || _entries.isEmpty ? null : _emptyTrash),
+        if (_selecting) ...[
+          if (_selected.isNotEmpty)
+            BarPill(
+              children: [
+                BarButton(
+                  icon: CupertinoIcons.trash,
+                  tooltip: _inTrash ? 'Delete' : 'Move to Trash',
+                  onTap: () => unawaited(_groupAction(_inTrash ? 'destroy' : 'delete', _selected.toList())),
+                ),
+              ],
+            ),
+          _PillButton(
+            label: 'Done',
+            onTap: () => setState(() {
+              _selecting = false;
+              _selected.clear();
+            }),
+          ),
+        ] else if (folder)
+          Builder(
+            builder: (context) => BarPill(
+              children: [
+                BarButton(
+                  icon: CupertinoIcons.ellipsis,
+                  tooltip: 'More',
+                  size: 21,
+                  onTap: () {
+                    final box = context.findRenderObject()! as RenderBox;
+                    _folderMenu(box.localToGlobal(Offset(box.size.width, box.size.height + 4)));
+                  },
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _touchSearchField() {
-    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none);
-    return SizedBox(
-      height: 44,
-      child: TextField(
-        controller: _searchController,
-        onChanged: (value) => setState(() => _search = value),
-        style: const TextStyle(color: Colors.white, fontSize: 17),
-        cursorColor: _accent,
-        textAlignVertical: TextAlignVertical.center,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search',
-          hintStyle: const TextStyle(color: _secondary, fontSize: 17),
-          prefixIcon: const Icon(Icons.search_rounded, size: 22, color: Color(0xCCEBEBF5)),
-          prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 44),
-          suffixIcon: _search.isEmpty
-              ? null
-              : GestureDetector(
-                  onTap: () {
-                    _searchController.clear();
-                    setState(() => _search = '');
-                  },
-                  child: const Icon(Icons.cancel_rounded, size: 18, color: _secondary),
-                ),
-          isDense: true,
-          isCollapsed: true,
-          contentPadding: EdgeInsets.zero,
-          filled: true,
-          fillColor: const Color(0xFF1C1C1E),
-          border: border,
-          enabledBorder: border,
-          focusedBorder: border,
-        ),
-      ),
+      ],
     );
   }
 
@@ -2091,7 +2035,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                       right: -4,
                       bottom: -2,
                       child: Icon(
-                        selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                        selected ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
                         color: selected ? _accent : _secondary,
                         size: 24,
                       ),
@@ -2129,7 +2073,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           ),
         ),
         Material(
-          color: const Color(0xFF1C1C1E),
+          color: kPhoneGroup,
           borderRadius: BorderRadius.circular(22),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -2159,7 +2103,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
                               style: const TextStyle(color: Colors.white, fontSize: 17),
                             ),
                           ),
-                          const Icon(Icons.chevron_right_rounded, color: _tertiary, size: 23),
+                          const Icon(CupertinoIcons.chevron_right, color: _tertiary, size: 15.2),
                         ],
                       ),
                     ),
@@ -2230,56 +2174,17 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              tab('Recents', Icons.schedule_rounded, _page == _Page.recents, () => show(_Page.recents)),
-              tab('Home', Icons.home_rounded, home, () => home && _path == '/root' ? null : _navigate('/root')),
+              tab('Recents', CupertinoIcons.clock_fill, _page == _Page.recents, () => show(_Page.recents)),
+              tab('Home', CupertinoIcons.house_fill, home, () => home && _path == '/root' ? null : _navigate('/root')),
               tab(
                 'Browse',
-                Icons.folder_rounded,
+                CupertinoIcons.folder_fill,
                 _page == _Page.places || (_page == _Page.folder && !home),
                 () => show(_Page.places),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A round dark-glass button, or several in one pill, as at the top of the
-/// iPhone's Files app.
-class _BarPill extends StatelessWidget {
-  const _BarPill({required this.children});
-
-  final List<Widget> children;
-
-  static Widget button({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onTap,
-    double size = 19,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 42,
-          height: 40,
-          child: Icon(icon, size: size, color: onTap == null ? _tertiary : Colors.white),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(color: const Color(0xFF1C1C1E), borderRadius: BorderRadius.circular(20)),
-      child: CustomPaint(
-        foregroundPainter: GlassRimPainter(BorderRadius.circular(20), strength: 0.6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );
   }
@@ -2486,8 +2391,8 @@ class _ViewSwitch extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          segment(Icons.grid_view_rounded, false, 'as Icons'),
-          segment(Icons.format_list_bulleted_rounded, true, 'as List'),
+          segment(CupertinoIcons.square_grid_2x2, false, 'as Icons'),
+          segment(CupertinoIcons.list_bullet, true, 'as List'),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/linux_apps.dart';
@@ -172,14 +173,14 @@ class FinderItemIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     if (size <= 22) {
       final glyph = switch (kind) {
-        'home' => Icons.home_rounded,
-        'downloads' => Icons.download_for_offline_rounded,
-        'phone' => Icons.phone_iphone_rounded,
-        'drive' => Icons.storage_rounded,
-        'trash' => Icons.delete_outline_rounded,
-        'folder' => Icons.folder_rounded,
-        'link' => Icons.link_rounded,
-        _ => Icons.insert_drive_file_rounded,
+        'home' => CupertinoIcons.house_fill,
+        'downloads' => CupertinoIcons.arrow_down_circle_fill,
+        'phone' => CupertinoIcons.device_phone_portrait,
+        'drive' => CupertinoIcons.square_stack_3d_up_fill,
+        'trash' => CupertinoIcons.trash,
+        'folder' => CupertinoIcons.folder_fill,
+        'link' => CupertinoIcons.link,
+        _ => CupertinoIcons.doc_fill,
       };
       return Icon(glyph, size: size, color: const Color(0xFF3B9EFF));
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
@@ -179,12 +180,12 @@ class _MonthView extends StatelessWidget {
               IconButton(
                 tooltip: 'Previous month',
                 onPressed: onPrevious,
-                icon: const Icon(Icons.chevron_left_rounded, color: Color(0xFFFF6961)),
+                icon: const Icon(CupertinoIcons.chevron_left, size: 17, color: Color(0xFFFF6961)),
               ),
               IconButton(
                 tooltip: 'Next month',
                 onPressed: onNext,
-                icon: const Icon(Icons.chevron_right_rounded, color: Color(0xFFFF6961)),
+                icon: const Icon(CupertinoIcons.chevron_right, size: 16, color: Color(0xFFFF6961)),
               ),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -120,11 +121,11 @@ class _NetworkGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = switch (connection) {
-      'wifi' => Icons.wifi_rounded,
+      'wifi' => CupertinoIcons.wifi,
       'mobile' => Icons.signal_cellular_alt_rounded,
       'ethernet' => Icons.settings_ethernet_rounded,
-      'offline' => Icons.wifi_off_rounded,
-      _ => Icons.wifi_rounded,
+      'offline' => CupertinoIcons.wifi_slash,
+      _ => CupertinoIcons.wifi,
     };
     return Icon(
       icon,

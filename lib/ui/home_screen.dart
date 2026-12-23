@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -84,9 +85,28 @@ class HomeLayer extends StatelessWidget {
   }
 }
 
+/// A tight shadow for the edges of the letters and a wide one that darkens
+/// what is behind them, so names stay readable over snow and clouds.
 const _labelShadow = [
-  Shadow(color: Color(0x99000000), blurRadius: 6, offset: Offset(0, 1)),
+  Shadow(color: Color(0x8C000000), blurRadius: 2, offset: Offset(0, 0.5)),
+  Shadow(color: Color(0xB3000000), blurRadius: 9, offset: Offset(0, 1)),
 ];
+
+/// The name under a Home Screen widget.
+class _WidgetLabel extends StatelessWidget {
+  const _WidgetLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: Text(
+          text,
+          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500, shadows: _labelShadow),
+        ),
+      );
+}
 
 /// Rebuilds its child every 20 seconds so clocks stay current.
 class _Ticker extends StatefulWidget {
@@ -196,7 +216,7 @@ class CalendarWidget extends StatelessWidget {
       onTap: () => showCalendarSheet(context),
       semanticsLabel: 'Calendar',
       child: Glass(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(28),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: _Ticker(
           builder: (context, now) => LayoutBuilder(
@@ -256,7 +276,7 @@ class SystemWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final widget = Glass(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(28),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       child: ListenableBuilder(
         listenable: Listenable.merge([stats, runtime]),
@@ -279,7 +299,7 @@ class SystemWidget extends StatelessWidget {
                         size: ring,
                         value: battery / 100,
                         color: battery <= 20 ? const Color(0xFFFF453A) : const Color(0xFF32D74B),
-                        icon: stats.charging ? Icons.bolt_rounded : Icons.battery_full_rounded,
+                        icon: stats.charging ? CupertinoIcons.bolt_fill : Icons.battery_full_rounded,
                       ),
                       _Ring(
                         size: ring,
@@ -460,8 +480,8 @@ class _MobileHomeState extends State<MobileHome> {
       position,
       title: app.title,
       const <MacMenuItem<String>>[
-        MacMenuItem('Open', 'open', icon: Icons.open_in_new_rounded),
-        MacMenuItem('Remove from Home Screen', 'remove', icon: Icons.remove_circle_outline_rounded, destructive: true),
+        MacMenuItem('Open', 'open', icon: CupertinoIcons.arrow_up_right_square),
+        MacMenuItem('Remove from Home Screen', 'remove', icon: CupertinoIcons.minus_circle, destructive: true),
       ],
     );
     if (!mounted) return;
@@ -615,8 +635,8 @@ class _MobileHomeState extends State<MobileHome> {
             Padding(
               padding: EdgeInsets.fromLTRB(landscape ? width * 0.18 : 12, 0, landscape ? width * 0.18 : 12, 8),
               child: Glass(
-                borderRadius: BorderRadius.circular(dockHeight * 0.36),
-                tint: GlassTint.dark,
+                borderRadius: BorderRadius.circular(dockHeight * 0.4),
+                tint: const Color(0x24FFFFFF),
                 child: SizedBox(
                   height: dockHeight,
                   child: Row(
@@ -780,15 +800,25 @@ class _HomePage extends StatelessWidget {
               if (showWidgets) ...[
                 Row(
                   children: [
-                    SizedBox.square(dimension: widgetSide, child: const CalendarWidget()),
-                    SizedBox(width: gap),
-                    SizedBox.square(
-                      dimension: widgetSide,
-                      child: SystemWidget(stats: stats, runtime: runtime, onTap: onControlCenter),
+                    Column(
+                      children: [
+                        SizedBox.square(dimension: widgetSide, child: const CalendarWidget()),
+                        const _WidgetLabel('Calendar'),
+                      ],
+                    ),
+                    const SizedBox(width: gap),
+                    Column(
+                      children: [
+                        SizedBox.square(
+                          dimension: widgetSide,
+                          child: SystemWidget(stats: stats, runtime: runtime, onTap: onControlCenter),
+                        ),
+                        const _WidgetLabel('Battery'),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 22),
               ],
               _IconGrid(columns: columns, iconSize: iconSize, children: icons),
             ],
@@ -811,9 +841,9 @@ Future<void> _linuxAppMenu(
     position,
     title: app.title,
     <MacMenuItem<String>>[
-      const MacMenuItem('Open', 'open', icon: Icons.open_in_new_rounded),
+      const MacMenuItem('Open', 'open', icon: CupertinoIcons.arrow_up_right_square),
       if (canDeleteLinuxApp(app))
-        const MacMenuItem('Delete App…', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+        const MacMenuItem('Delete App…', 'delete', icon: CupertinoIcons.trash, destructive: true),
     ],
   );
   if (!context.mounted) return;
@@ -1115,12 +1145,12 @@ class _PagePill extends StatelessWidget {
           semanticsLabel: 'Search',
           child: Glass(
             borderRadius: BorderRadius.circular(16),
-            tint: GlassTint.dark,
+            tint: const Color(0x24FFFFFF),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.search_rounded, color: Colors.white, size: 15),
+                const Icon(CupertinoIcons.search, color: Colors.white, size: 15),
                 const SizedBox(width: 5),
                 const Text(
                   'Search',

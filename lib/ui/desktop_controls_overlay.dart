@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -229,7 +230,7 @@ class _DesktopControlsOverlayState extends State<DesktopControlsOverlay> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _ControlAction(
-              icon: Icons.keyboard_rounded,
+              icon: CupertinoIcons.keyboard,
               label: 'Keyboard',
               onTap: widget.onKeyboard,
             ),
@@ -244,7 +245,7 @@ class _DesktopControlsOverlayState extends State<DesktopControlsOverlay> {
               onTap: widget.onCyclePointerMode,
             ),
             _ControlAction(
-              icon: Icons.dialpad_rounded,
+              icon: CupertinoIcons.circle_grid_3x3_fill,
               label: null,
               tint: widget.keyBarVisible ? MicroColors.accent : null,
               onTap: widget.onToggleKeyBar,
@@ -255,7 +256,7 @@ class _DesktopControlsOverlayState extends State<DesktopControlsOverlay> {
               color: Colors.white.withValues(alpha: 0.10),
             ),
             _ControlAction(
-              icon: Icons.close_rounded,
+              icon: CupertinoIcons.xmark,
               label: 'Hide',
               onTap: () => _setExpanded(false),
             ),

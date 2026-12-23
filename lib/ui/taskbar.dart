@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -168,7 +169,7 @@ class _TaskbarState extends State<Taskbar> {
                         _TaskButton(
                           tooltip: 'Search',
                           onTap: widget.onSearch,
-                          child: const Icon(Icons.search_rounded, size: 22, color: Colors.white),
+                          child: const Icon(CupertinoIcons.search, size: 22, color: Colors.white),
                         ),
                         for (final app in apps)
                           MistyDraggable(
@@ -204,12 +205,12 @@ class _TaskbarState extends State<Taskbar> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              stats.connection == 'offline' ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+                              stats.connection == 'offline' ? CupertinoIcons.wifi_slash : CupertinoIcons.wifi,
                               size: 16,
                               color: Colors.white,
                             ),
                             const SizedBox(width: 7),
-                            const Icon(Icons.volume_up_rounded, size: 16, color: Colors.white),
+                            const Icon(CupertinoIcons.speaker_2_fill, size: 16, color: Colors.white),
                             const SizedBox(width: 7),
                             IosBatteryGlyph(level: stats.batteryLevel, charging: stats.charging),
                           ],
@@ -497,7 +498,7 @@ class _StartMenuState extends State<StartMenu> {
                         decoration: InputDecoration(
                           hintText: 'Search apps',
                           hintStyle: const TextStyle(color: Color(0x99FFFFFF)),
-                          prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xB3FFFFFF)),
+                          prefixIcon: const Icon(CupertinoIcons.search, size: 18, color: Color(0xB3FFFFFF)),
                           prefixIconConstraints: const BoxConstraints(minWidth: 36),
                           isCollapsed: true,
                           filled: true,
@@ -637,12 +638,12 @@ class _StartMenuState extends State<StartMenu> {
                         _TrayButton(
                           tooltip: 'System Settings',
                           onTap: () => widget.onOpen(AppId.settings),
-                          child: const Icon(Icons.settings_rounded, size: 18, color: Colors.white),
+                          child: const Icon(CupertinoIcons.gear_alt_fill, size: 18, color: Colors.white),
                         ),
                         _TrayButton(
                           tooltip: 'Lock',
                           onTap: widget.onLock,
-                          child: const Icon(Icons.power_settings_new_rounded, size: 18, color: Colors.white),
+                          child: const Icon(CupertinoIcons.power, size: 18, color: Colors.white),
                         ),
                       ],
                     ),

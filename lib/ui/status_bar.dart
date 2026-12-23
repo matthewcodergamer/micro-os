@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -102,7 +103,7 @@ class _StatusBarState extends State<StatusBar> {
                 children: [
                   _MenuButton(
                     tooltip: 'Misty menu',
-                    child: const Icon(Icons.cloud_rounded, size: 17, color: Colors.white),
+                    child: const Icon(CupertinoIcons.cloud_fill, size: 17, color: Colors.white),
                     items: () => [
                       _item('About Misty OS', () => widget.onOpenApp?.call(AppId.settings)),
                       _item('System Settings…', () => widget.onOpenApp?.call(AppId.settings)),
@@ -181,10 +182,10 @@ class _StatusBarState extends State<StatusBar> {
               ),
             ),
             _NetworkAndBattery(stats: scope.stats, showPercent: screen.width >= 380),
-            _StatusIcon(icon: Icons.search_rounded, tooltip: 'Spotlight', onTap: widget.onSpotlight),
+            _StatusIcon(icon: CupertinoIcons.search, tooltip: 'Spotlight', onTap: widget.onSpotlight),
             // Launchpad also lives in the Dock; phones keep the bar uncluttered.
             if (screen.width >= 560)
-              _StatusIcon(icon: Icons.apps_rounded, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
+              _StatusIcon(icon: CupertinoIcons.square_grid_3x2_fill, tooltip: 'Launchpad', onTap: widget.onLaunchpad),
             _StatusIcon(
               icon: Icons.toggle_on_outlined,
               glyph: const ControlCenterGlyph(),
@@ -341,7 +342,7 @@ class _NetworkAndBattery extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                online ? CupertinoIcons.wifi : CupertinoIcons.wifi_slash,
                 size: 16,
                 color: online ? Colors.white : Colors.white54,
               ),

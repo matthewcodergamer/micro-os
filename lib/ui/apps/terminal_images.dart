@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -111,7 +112,7 @@ class _ScreenshotTrayState extends State<ScreenshotTray> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 _TrayButton(
-                  icon: Icons.close_rounded,
+                  icon: CupertinoIcons.xmark,
                   tooltip: 'Clear (copies stay in ~/Pictures/Screenshots)',
                   light: light,
                   onTap: widget.onClear,
@@ -509,7 +510,7 @@ class _ScreenshotViewerState extends State<_ScreenshotViewer> {
               top: true,
               child: Row(
                 children: [
-                  _RoundIcon(icon: Icons.close_rounded, label: 'Close', onTap: _close),
+                  _RoundIcon(icon: CupertinoIcons.xmark, label: 'Close', onTap: _close),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -594,12 +595,12 @@ class _ScreenshotViewerState extends State<_ScreenshotViewer> {
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _Action(
-                        icon: _saving ? Icons.hourglass_top_rounded : Icons.download_rounded,
+                        icon: _saving ? CupertinoIcons.hourglass : CupertinoIcons.arrow_down_to_line,
                         label: 'Save to Phone',
                         onTap: _save,
                       ),
-                      _Action(icon: Icons.copy_rounded, label: 'Copy Image', onTap: _copyImage),
-                      _Action(icon: Icons.link_rounded, label: 'Copy Path', onTap: _copyPath),
+                      _Action(icon: CupertinoIcons.doc_on_doc, label: 'Copy Image', onTap: _copyImage),
+                      _Action(icon: CupertinoIcons.link, label: 'Copy Path', onTap: _copyPath),
                     ],
                   ),
                 ],

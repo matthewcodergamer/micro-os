@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -499,7 +500,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
             value: _TerminalMenuAction.newTab,
             child: Row(
               children: [
-                Icon(Icons.add_rounded, size: 18),
+                Icon(CupertinoIcons.plus, size: 18),
                 SizedBox(width: 10),
                 Text('New Tab'),
               ],
@@ -509,7 +510,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
           value: _TerminalMenuAction.copy,
           child: Row(
             children: [
-              Icon(Icons.copy_rounded, size: 18),
+              Icon(CupertinoIcons.doc_on_doc, size: 18),
               SizedBox(width: 10),
               Text('Copy'),
             ],
@@ -519,7 +520,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
           value: _TerminalMenuAction.paste,
           child: Row(
             children: [
-              Icon(Icons.content_paste_rounded, size: 18),
+              Icon(CupertinoIcons.doc_on_clipboard, size: 18),
               SizedBox(width: 10),
               Text('Paste'),
             ],
@@ -966,7 +967,7 @@ class _TerminalTabBar extends StatelessWidget {
                                 child: SizedBox(
                                   width: 30,
                                   height: 32,
-                                  child: Icon(Icons.close_rounded, size: 13, color: selected ? dim : dim.withValues(alpha: 0.5)),
+                                  child: Icon(CupertinoIcons.xmark, size: 11.7, color: selected ? dim : dim.withValues(alpha: 0.5)),
                                 ),
                               ),
                             ),
@@ -997,7 +998,7 @@ class _TerminalTabBar extends StatelessWidget {
             message: 'New Tab',
             child: InkWell(
               onTap: onNew,
-              child: SizedBox(width: 34, height: 32, child: Icon(Icons.add_rounded, size: 18, color: dim)),
+              child: SizedBox(width: 34, height: 32, child: Icon(CupertinoIcons.plus, size: 18, color: dim)),
             ),
           ),
         ],
@@ -1059,16 +1060,16 @@ class _TerminalKeyBar extends StatelessWidget {
           key('tab', () => onKey(TerminalKey.tab, false)),
           key('^C', () => onKey(TerminalKey.keyC, true), hint: 'Stop the running command'),
           gap(),
-          key('Left', () => onKey(TerminalKey.arrowLeft, false), icon: Icons.arrow_back_rounded),
-          key('Up', () => onKey(TerminalKey.arrowUp, false), icon: Icons.arrow_upward_rounded),
-          key('Down', () => onKey(TerminalKey.arrowDown, false), icon: Icons.arrow_downward_rounded),
-          key('Right', () => onKey(TerminalKey.arrowRight, false), icon: Icons.arrow_forward_rounded),
+          key('Left', () => onKey(TerminalKey.arrowLeft, false), icon: CupertinoIcons.arrow_left),
+          key('Up', () => onKey(TerminalKey.arrowUp, false), icon: CupertinoIcons.arrow_up),
+          key('Down', () => onKey(TerminalKey.arrowDown, false), icon: CupertinoIcons.arrow_down),
+          key('Right', () => onKey(TerminalKey.arrowRight, false), icon: CupertinoIcons.arrow_right),
           gap(),
-          key('Copy', onCopy, icon: Icons.copy_rounded),
-          key('Paste', onPaste, icon: Icons.content_paste_rounded),
+          key('Copy', onCopy, icon: CupertinoIcons.doc_on_doc),
+          key('Paste', onPaste, icon: CupertinoIcons.doc_on_clipboard),
           // The browser edition has no Android photo picker behind it.
-          if (!kIsWeb) key('Photo', onPhoto, icon: Icons.photo_outlined),
-          if (newTab != null) key('New Tab', newTab, icon: Icons.add_rounded),
+          if (!kIsWeb) key('Photo', onPhoto, icon: CupertinoIcons.photo),
+          if (newTab != null) key('New Tab', newTab, icon: CupertinoIcons.plus),
           gap(),
           key('/', () => onText('/')),
           key('-', () => onText('-')),

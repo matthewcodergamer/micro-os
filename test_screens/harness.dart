@@ -307,6 +307,13 @@ Directory createPreviewRootfs() {
   }
   File('${home.path}/README.md').writeAsStringSync('# Misty OS\n' * 40);
   File('${home.path}/notes.txt').writeAsStringSync('todo\n' * 300);
+  final notes = Directory('${home.path}/Notes')..createSync(recursive: true);
+  File('${notes.path}/Weekend.md').writeAsStringSync(
+    '# Weekend\n\nThings to finish before **Sunday night**.\n\n'
+    '- [x] Roast the Blue Mountain batch\n- [x] Print new labels\n- [ ] Call the box supplier\n- [ ] Update `prices.csv`\n\n'
+    '## Ideas\n\n- Tasting table at the market\n- Gift bags for December\n',
+  );
+  File('${notes.path}/Shop hours.md').writeAsStringSync('# Shop hours\n\nMonday to Saturday, 7 to 5\n');
   File('${home.path}/build.sh').writeAsStringSync('#!/bin/sh\necho hi\n');
   File('${home.path}/Desktop/Plan.md').writeAsStringSync('# Plan\n');
   Directory('${home.path}/Desktop/Invoices').createSync(recursive: true);

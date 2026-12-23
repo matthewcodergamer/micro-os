@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/linux_apps.dart';
@@ -154,9 +155,9 @@ class _WebBrowserAppState extends State<WebBrowserApp> {
             ),
             child: Row(
               children: [
-                _ToolbarButton(icon: Icons.chevron_left_rounded, enabled: _at >= 0, onTap: () => _step(-1)),
+                _ToolbarButton(icon: CupertinoIcons.chevron_left, enabled: _at >= 0, onTap: () => _step(-1)),
                 _ToolbarButton(
-                  icon: Icons.chevron_right_rounded,
+                  icon: CupertinoIcons.chevron_right,
                   enabled: _at < _history.length - 1,
                   onTap: () => _step(1),
                 ),
@@ -171,7 +172,7 @@ class _WebBrowserAppState extends State<WebBrowserApp> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.search_rounded, size: 16, color: LightChrome.secondaryLabel),
+                        const Icon(CupertinoIcons.search, size: 16, color: LightChrome.secondaryLabel),
                         const SizedBox(width: 6),
                         Expanded(
                           child: TextField(
@@ -197,7 +198,7 @@ class _WebBrowserAppState extends State<WebBrowserApp> {
                   ),
                 ),
                 _ToolbarButton(
-                  icon: Icons.open_in_new_rounded,
+                  icon: CupertinoIcons.arrow_up_right_square,
                   enabled: current != null,
                   tooltip: 'Open in a new tab',
                   onTap: () => openInNewTab(current!),

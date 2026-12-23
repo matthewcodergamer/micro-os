@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -16,6 +17,8 @@ import '../../services/performance_monitor.dart';
 import '../../services/settings_store.dart';
 import '../experience_chooser.dart';
 import '../glass.dart';
+import '../window_frame.dart' show WindowChrome;
+import 'phone_chrome.dart';
 
 enum _Page {
   desktop,
@@ -55,15 +58,15 @@ String _pageSubtitle(_Page page) => switch (page) {
 };
 
 IconData _pageIcon(_Page page) => switch (page) {
-  _Page.desktop => Icons.space_dashboard_rounded,
-  _Page.performance => Icons.speed_rounded,
+  _Page.desktop => CupertinoIcons.rectangle_3_offgrid_fill,
+  _Page.performance => CupertinoIcons.speedometer,
   _Page.linux => Icons.terminal_rounded,
-  _Page.terminal => Icons.code_rounded,
-  _Page.browser => Icons.public_rounded,
-  _Page.github => Icons.alternate_email_rounded,
-  _Page.huggingface => Icons.auto_awesome_rounded,
-  _Page.login => Icons.person_rounded,
-  _Page.about => Icons.info_rounded,
+  _Page.terminal => CupertinoIcons.chevron_left_slash_chevron_right,
+  _Page.browser => CupertinoIcons.globe,
+  _Page.github => CupertinoIcons.arrow_branch,
+  _Page.huggingface => CupertinoIcons.sparkles,
+  _Page.login => CupertinoIcons.person_fill,
+  _Page.about => CupertinoIcons.info_circle_fill,
 };
 
 Color _pageAccent(_Page page) => switch (page) {
@@ -113,6 +116,7 @@ class _SettingsAppState extends State<SettingsApp> {
     final settings = scope.settings;
     final auth = scope.auth;
     final runtime = widget.runtime;
+    final chrome = WindowChrome.maybeOf(context);
     final wide = MediaQuery.sizeOf(context).width >= 680;
 
     final content = ListenableBuilder(
@@ -163,9 +167,18 @@ class _SettingsAppState extends State<SettingsApp> {
               children: [
                 _SettingsSidebar(
                   page: _page,
+                  chrome: chrome,
                   onSelect: (page) => setState(() => _page = page),
                 ),
-                Expanded(child: animatedContent),
+                Expanded(
+                  child: Column(
+                    children: [
+                      // Empty title bar: drag the window by it.
+                      if (chrome != null) SizedBox(height: 30, child: chrome.handle(const SizedBox.expand())),
+                      Expanded(child: animatedContent),
+                    ],
+                  ),
+                ),
               ],
             )
           : PopScope(
@@ -183,19 +196,47 @@ class _SettingsAppState extends State<SettingsApp> {
                   child: child,
                 ),
                 child: _phoneRoot
-                    ? _PhoneRootList(
+                    ? ColoredBox(
                         key: const ValueKey('settings-root'),
-                        onSelect: (page) => setState(() {
-                          _page = page;
-                          _phoneRoot = false;
-                        }),
-                      )
-                    : Column(
-                        key: ValueKey('settings-page-$_page'),
+                        color: _SettingsColors.phone,
+                        child: Column(
                         children: [
-                          _PhoneBackBar(onBack: () => setState(() => _phoneRoot = true)),
+                          if (chrome != null) PhoneBar(chrome: chrome),
+                          Expanded(
+                            child: _PhoneRootList(
+                              onSelect: (page) => setState(() {
+                                _page = page;
+                                _phoneRoot = false;
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
+                      )
+                    : ColoredBox(
+                        key: ValueKey('settings-page-$_page'),
+                        color: _SettingsColors.phone,
+                        child: Column(
+                        children: [
+                          if (chrome != null)
+                            PhoneBar(
+                              chrome: chrome,
+                              title: _pageTitle(_page),
+                              leading: BarPill(
+                                children: [
+                                  BarButton(
+                                    icon: CupertinoIcons.chevron_left,
+                                    tooltip: 'Settings',
+                                    onTap: () => setState(() => _phoneRoot = true),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            _PhoneBackBar(onBack: () => setState(() => _phoneRoot = true)),
                           Expanded(child: content),
                         ],
+                      ),
                       ),
               ),
             ),
@@ -213,14 +254,15 @@ class _SettingsColors {
   static const groupWindow = Color(0xFF2A2A2C);
   static const separator = Color(0x2EFFFFFF);
 
-  static Color group(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 680 ? groupWindow : groupPhone;
+  static bool isPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 680;
+
+  static Color group(BuildContext context) => isPhone(context) ? groupPhone : groupWindow;
 }
 
 /// iOS Settings' first screen: a large title and inset grouped rows, each
 /// with a coloured icon square and a chevron.
 class _PhoneRootList extends StatelessWidget {
-  const _PhoneRootList({super.key, required this.onSelect});
+  const _PhoneRootList({required this.onSelect});
 
   final ValueChanged<_Page> onSelect;
 
@@ -228,21 +270,21 @@ class _PhoneRootList extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = AppScope.of(context).settings;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 6, 0, 14),
           child: Text('Settings',
-              style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+              style: TextStyle(color: Colors.white, fontSize: 33, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
         ),
         // The account row, like the Apple ID row at the top of iOS Settings.
         Container(
-          decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(24)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(24),
             onTap: () => onSelect(_Page.login),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
               child: Row(
                 children: [
                   CircleAvatar(
@@ -268,37 +310,37 @@ class _PhoneRootList extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: Color(0x4DEBEBF5)),
+                  const Icon(CupertinoIcons.chevron_right, size: 16, color: Color(0x4DEBEBF5)),
                 ],
               ),
             ),
           ),
         ),
         for (final group in _navGroups) ...[
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           Container(
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: _SettingsColors.groupPhone, borderRadius: BorderRadius.circular(24)),
             child: Column(
               children: [
                 for (var i = 0; i < group.pages.length; i++) ...[
                   if (i > 0)
-                    Container(height: 0.5, margin: const EdgeInsets.only(left: 58), color: _SettingsColors.separator),
+                    Container(height: 0.5, margin: const EdgeInsets.only(left: 61), color: _SettingsColors.separator),
                   InkWell(
                     onTap: () => onSelect(group.pages[i]),
                     child: SizedBox(
-                      height: 46,
+                      height: 52,
                       child: Row(
                         children: [
-                          const SizedBox(width: 14),
-                          _IconBadge(icon: _pageIcon(group.pages[i]), color: _pageAccent(group.pages[i]), size: 29, radius: 7),
+                          const SizedBox(width: 16),
+                          _IconBadge(icon: _pageIcon(group.pages[i]), color: _pageAccent(group.pages[i]), size: 30, radius: 8),
                           const SizedBox(width: 15),
                           Expanded(
                             child: Text(_pageTitle(group.pages[i]),
                                 style: const TextStyle(color: Colors.white, fontSize: 17)),
                           ),
-                          const Icon(Icons.chevron_right_rounded, color: Color(0x4DEBEBF5)),
-                          const SizedBox(width: 10),
+                          const Icon(CupertinoIcons.chevron_right, size: 16, color: Color(0x4DEBEBF5)),
+                          const SizedBox(width: 14),
                         ],
                       ),
                     ),
@@ -330,7 +372,7 @@ class _PhoneBackBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
           textStyle: const TextStyle(fontSize: 17),
         ),
-        icon: const Icon(Icons.chevron_left_rounded, size: 28),
+        icon: const Icon(CupertinoIcons.chevron_left, size: 20.2),
         label: const Text('Settings'),
       ),
     );
@@ -485,7 +527,7 @@ class _DesktopPage extends StatelessWidget {
             _Card(
               children: [
                 _SwitchRow(
-                  icon: Icons.ads_click_rounded,
+                  icon: CupertinoIcons.cursor_rays,
                   iconColor: Sequoia.blue,
                   title: 'Trackpad cursor',
                   subtitle:
@@ -551,8 +593,8 @@ class _DesktopPage extends StatelessWidget {
                       description: density.description,
                       icon: switch (density) {
                         DesktopDensity.larger => Icons.text_increase_rounded,
-                        DesktopDensity.standard => Icons.laptop_mac_rounded,
-                        DesktopDensity.moreSpace => Icons.desktop_windows_rounded,
+                        DesktopDensity.standard => CupertinoIcons.device_laptop,
+                        DesktopDensity.moreSpace => CupertinoIcons.device_desktop,
                       },
                     ),
                 ],
@@ -562,7 +604,7 @@ class _DesktopPage extends StatelessWidget {
               _Card(
                 children: [
                   _SwitchRow(
-                    icon: Icons.screen_rotation_rounded,
+                    icon: CupertinoIcons.rotate_right,
                     iconColor: Sequoia.blue,
                     title: 'Turn to landscape',
                     subtitle: 'The Desktop experience opens sideways, like a laptop screen.',
@@ -573,7 +615,7 @@ class _DesktopPage extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               const _InfoNote(
-                icon: Icons.keyboard_rounded,
+                icon: CupertinoIcons.keyboard,
                 text: 'With a Bluetooth keyboard: Command or Ctrl+Alt with the arrow keys tiles '
                 'the window, D shows the desktop, E shows all windows, W closes, T opens a '
                 'Terminal. Alt+Tab switches windows. Drag a window to a side or corner to tile it.',
@@ -595,7 +637,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'Full-screen, touch-friendly apps on phones. Floating '
                       'macOS windows on tablets and larger screens.',
-                  icon: Icons.auto_awesome_rounded,
+                  icon: CupertinoIcons.sparkles,
                 ),
                 _Choice(
                   value: ShellMode.desktop,
@@ -603,7 +645,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'The complete macOS experience everywhere: movable, '
                       'resizable windows on every device.',
-                  icon: Icons.desktop_windows_rounded,
+                  icon: CupertinoIcons.device_desktop,
                 ),
                 _Choice(
                   value: ShellMode.mobile,
@@ -611,7 +653,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'Every app opens edge to edge with a compact header and '
                       'thumb-sized controls. Best for one-handed use.',
-                  icon: Icons.smartphone_rounded,
+                  icon: CupertinoIcons.device_phone_portrait,
                 ),
               ],
               onChanged: settings.setShellMode,
@@ -634,7 +676,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'Centred and persistent on large screens. Swipe up to '
                       'reveal it on phones.',
-                  icon: Icons.auto_awesome_rounded,
+                  icon: CupertinoIcons.sparkles,
                 ),
                 _Choice(
                   value: DockVisibilityMode.alwaysVisible,
@@ -642,7 +684,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'Keep the Dock centred at all times, even while an app '
                       'has focus.',
-                  icon: Icons.vertical_align_bottom_rounded,
+                  icon: CupertinoIcons.arrow_down_to_line,
                 ),
                 _Choice(
                   value: DockVisibilityMode.autoHide,
@@ -650,7 +692,7 @@ class _DesktopPage extends StatelessWidget {
                   description:
                       'Hide the Dock everywhere. Swipe up from the bottom edge '
                       'to bring it back.',
-                  icon: Icons.visibility_off_rounded,
+                  icon: CupertinoIcons.eye_slash,
                 ),
               ],
               onChanged: settings.setDockVisibilityMode,
@@ -662,7 +704,7 @@ class _DesktopPage extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   onPressed: settings.resetDockAndHome,
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  icon: const Icon(CupertinoIcons.arrow_counterclockwise, size: 18),
                   label: const Text('Put back apps removed from the Dock or Home Screen'),
                 ),
               ),
@@ -678,7 +720,7 @@ class _DesktopPage extends StatelessWidget {
           title: 'System',
           children: [
             _SwitchRow(
-              icon: Icons.smartphone_rounded,
+              icon: CupertinoIcons.device_phone_portrait,
               iconColor: Sequoia.green,
               title: 'Show Android system bars',
               subtitle:
@@ -709,7 +751,7 @@ class _DesktopPage extends StatelessWidget {
                   value: 0,
                   title: 'Automatic',
                   description: 'Phone-sized text on phones, a roomier desktop on tablets.',
-                  icon: Icons.auto_awesome_rounded,
+                  icon: CupertinoIcons.sparkles,
                 ),
                 _Choice(
                   value: 1.0,
@@ -721,7 +763,7 @@ class _DesktopPage extends StatelessWidget {
                   value: 1.25,
                   title: 'Balanced',
                   description: 'A little more room for the browser and apps.',
-                  icon: Icons.text_fields_rounded,
+                  icon: CupertinoIcons.textformat,
                 ),
                 _Choice(
                   value: 1.6,
@@ -751,7 +793,7 @@ class _DesktopPage extends StatelessWidget {
                     description: mode.description,
                     icon: mode == DesktopPointerMode.trackpad
                         ? Icons.touch_app_rounded
-                        : Icons.ads_click_rounded,
+                        : CupertinoIcons.cursor_rays,
                   ),
               ],
               onChanged: settings.setDesktopPointerMode,
@@ -943,8 +985,8 @@ class _PreviewStage extends StatelessWidget {
                             children: [
                               if (fullScreen)
                                 const Icon(
-                                  Icons.close_rounded,
-                                  size: 7,
+                                  CupertinoIcons.xmark,
+                                  size: 6.3,
                                   color: Colors.white54,
                                 )
                               else
@@ -967,8 +1009,8 @@ class _PreviewStage extends StatelessWidget {
                               const Spacer(),
                               if (fullScreen)
                                 const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 8,
+                                  CupertinoIcons.chevron_down,
+                                  size: 5.4,
                                   color: Colors.white38,
                                 )
                               else
@@ -1169,14 +1211,14 @@ class _TerminalPage extends StatelessWidget {
 }
 
 IconData _openCodeIcon(String id) => switch (id) {
-  'light' => Icons.light_mode_rounded,
-  'dark' => Icons.dark_mode_rounded,
+  'light' => CupertinoIcons.sun_max_fill,
+  'dark' => CupertinoIcons.moon_fill,
   'system' => Icons.terminal_rounded,
   'ocean' => Icons.water_rounded,
-  'forest' => Icons.forest_rounded,
+  'forest' => CupertinoIcons.tree,
   'rose' => Icons.local_florist_rounded,
-  'sand' => Icons.wb_sunny_rounded,
-  _ => Icons.palette_rounded,
+  'sand' => CupertinoIcons.sun_max_fill,
+  _ => CupertinoIcons.paintbrush_fill,
 };
 
 class _BrowserPage extends StatelessWidget {
@@ -1207,7 +1249,7 @@ class _BrowserPage extends StatelessWidget {
               onChanged: settings.setSingleProcessBrowser,
             ),
             _SwitchRow(
-              icon: Icons.bolt_rounded,
+              icon: CupertinoIcons.bolt_fill,
               iconColor: Sequoia.purple,
               title: 'Experimental GPU rasterization',
               subtitle:
@@ -1220,7 +1262,7 @@ class _BrowserPage extends StatelessWidget {
           ],
         ),
         const _InfoNote(
-          icon: Icons.shield_outlined,
+          icon: CupertinoIcons.shield,
           text:
               'Leave single-process mode off unless the browser repeatedly '
               'runs out of memory. Separate renderer processes recover from a '
@@ -1330,7 +1372,7 @@ class _GitHubPageState extends State<_GitHubPage> {
       subtitle: _pageSubtitle(_Page.github),
       children: [
         _AccountCard(
-          icon: Icons.alternate_email_rounded,
+          icon: CupertinoIcons.arrow_branch,
           accent: Sequoia.indigo,
           title: connected ? _login! : 'Not connected',
           subtitle: connected
@@ -1379,7 +1421,7 @@ class _GitHubPageState extends State<_GitHubPage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.check_rounded, size: 18),
+                              : const Icon(CupertinoIcons.checkmark_alt, size: 18),
                           label: const Text('Verify & save'),
                         ),
                         const SizedBox(width: 8),
@@ -1495,7 +1537,7 @@ class _HuggingFacePageState extends State<_HuggingFacePage> {
       subtitle: _pageSubtitle(_Page.huggingface),
       children: [
         _AccountCard(
-          icon: Icons.auto_awesome_rounded,
+          icon: CupertinoIcons.sparkles,
           accent: Sequoia.orange,
           title: connected ? _account! : 'Not connected',
           subtitle: connected
@@ -1542,7 +1584,7 @@ class _HuggingFacePageState extends State<_HuggingFacePage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.check_rounded, size: 18),
+                              : const Icon(CupertinoIcons.checkmark_alt, size: 18),
                           label: const Text('Verify & save'),
                         ),
                         const SizedBox(width: 8),
@@ -1651,8 +1693,8 @@ class _LinuxPage extends StatelessWidget {
               children: [
                 _ActionRow(
                   icon: ready
-                      ? Icons.restart_alt_rounded
-                      : Icons.download_rounded,
+                      ? CupertinoIcons.arrow_counterclockwise
+                      : CupertinoIcons.arrow_down_to_line,
                   iconColor: Sequoia.blue,
                   title: ready ? 'Reinstall workstation' : 'Install workstation',
                   subtitle:
@@ -1661,14 +1703,14 @@ class _LinuxPage extends StatelessWidget {
                   onTap: () => runtime.install(),
                 ),
                 _ActionRow(
-                  icon: Icons.folder_shared_rounded,
+                  icon: CupertinoIcons.folder_badge_person_crop,
                   iconColor: Sequoia.orange,
                   title: 'Android storage access',
                   subtitle: 'Allow Linux apps to read shared folders.',
                   onTap: () => _requestStorage(context),
                 ),
                 _SwitchRow(
-                  icon: Icons.bolt_rounded,
+                  icon: CupertinoIcons.bolt_fill,
                   iconColor: Sequoia.green,
                   title: 'Fast system calls',
                   subtitle: 'Linux programs start about twice as fast. Misty tests this on '
@@ -1677,7 +1719,7 @@ class _LinuxPage extends StatelessWidget {
                   onChanged: runtime.setFastTracing,
                 ),
                 _ActionRow(
-                  icon: Icons.healing_rounded,
+                  icon: CupertinoIcons.bandage_fill,
                   iconColor: Sequoia.teal,
                   title: 'Repair Linux packages',
                   subtitle: 'Reinstall missing packages and desktop entries.',
@@ -1685,7 +1727,7 @@ class _LinuxPage extends StatelessWidget {
                   onTap: () => _repair(context),
                 ),
                 _ActionRow(
-                  icon: Icons.power_settings_new_rounded,
+                  icon: CupertinoIcons.power,
                   iconColor: Sequoia.red,
                   title: 'Stop Linux session',
                   subtitle:
@@ -1705,7 +1747,7 @@ class _LinuxPage extends StatelessWidget {
           children: [_RuntimeLogView(runtime: runtime)],
         ),
         const _InfoNote(
-          icon: Icons.info_outline_rounded,
+          icon: CupertinoIcons.info_circle,
           text:
               'Linux runs in PRoot without a separate kernel. Android may '
               'reclaim idle sessions in the background; reopening an app '
@@ -1752,7 +1794,7 @@ class _RuntimeLogView extends StatelessWidget {
                                 const SnackBar(content: Text('Runtime log copied.')),
                               );
                             },
-                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      icon: const Icon(CupertinoIcons.doc_on_doc, size: 16),
                       label: const Text('Copy'),
                     ),
                   ],
@@ -1830,7 +1872,7 @@ class _ExperienceOption extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    selected ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
                     size: 18,
                     color: selected ? Sequoia.blue : Sequoia.labelTertiary,
                   ),
@@ -2044,7 +2086,7 @@ class _LoginPageState extends State<_LoginPage> {
                       textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
                         labelText: 'Name shown on the lock screen',
-                        prefixIcon: Icon(Icons.badge_rounded, size: 18),
+                        prefixIcon: Icon(CupertinoIcons.person_crop_rectangle_fill, size: 18),
                       ),
                       onSubmitted: (_) => _saveName(),
                     ),
@@ -2072,8 +2114,8 @@ class _LoginPageState extends State<_LoginPage> {
               children: [
                 _SettingsRow(
                   leadingIcon: settings.hasPassword
-                      ? Icons.lock_rounded
-                      : Icons.lock_open_rounded,
+                      ? CupertinoIcons.lock_fill
+                      : CupertinoIcons.lock_open_fill,
                   leadingColor: settings.hasPassword
                       ? Sequoia.green
                       : Sequoia.orange,
@@ -2111,8 +2153,8 @@ class _LoginPageState extends State<_LoginPage> {
                             ),
                             icon: Icon(
                               _showPassword
-                                  ? Icons.visibility_off_rounded
-                                  : Icons.visibility_rounded,
+                                  ? CupertinoIcons.eye_slash
+                                  : CupertinoIcons.eye,
                               size: 19,
                             ),
                           ),
@@ -2237,13 +2279,13 @@ class _AboutPage extends StatelessWidget {
                   subtitle: 'Ubuntu ARM64 in PRoot',
                 ),
                 _SettingsRow(
-                  leadingIcon: Icons.layers_rounded,
+                  leadingIcon: CupertinoIcons.layers_alt_fill,
                   leadingColor: Sequoia.blue,
                   title: 'Interface',
                   subtitle: 'Flutter shell with native X11 surfaces',
                 ),
                 _SettingsRow(
-                  leadingIcon: Icons.palette_rounded,
+                  leadingIcon: CupertinoIcons.paintbrush_fill,
                   leadingColor: Sequoia.purple,
                   title: 'Design language',
                   subtitle: 'Golden Gate · Liquid Glass',
@@ -2256,7 +2298,7 @@ class _AboutPage extends StatelessWidget {
           title: 'Credits',
           children: [
             _InfoNote(
-              icon: Icons.favorite_rounded,
+              icon: CupertinoIcons.heart_fill,
               text:
                   'Misty OS is hand-built. Its visual language follows the '
                   'macOS Sequoia design guidelines and the MIT-licensed '
@@ -2321,14 +2363,14 @@ class _PerformancePageState extends State<_PerformancePage> {
             tooltip: 'Reset frame statistics',
             onPressed: _monitor.resetFrameStats,
             icon: const Icon(
-              Icons.restart_alt_rounded,
+              CupertinoIcons.arrow_counterclockwise,
               size: 20,
               color: Sequoia.labelSecondary,
             ),
           ),
           children: [
             _PerfCard(
-              icon: Icons.speed_rounded,
+              icon: CupertinoIcons.speedometer,
               accent: Sequoia.teal,
               title: 'Dominant bottleneck',
               trailing: snapshot.capturedAt == null
@@ -2431,7 +2473,7 @@ class _PerformancePageState extends State<_PerformancePage> {
               ),
             ),
             _PerfCard(
-              icon: Icons.compress_rounded,
+              icon: CupertinoIcons.rectangle_compress_vertical,
               accent: Sequoia.purple,
               title: 'ZRAM compression',
               trailing: formatRatio(snapshot.zramRatio),
@@ -2512,7 +2554,7 @@ class _PerformancePageState extends State<_PerformancePage> {
               ),
             ),
             _PerfCard(
-              icon: Icons.list_alt_rounded,
+              icon: CupertinoIcons.list_bullet,
               accent: Sequoia.graphite,
               title: 'Top processes by RSS',
               child: snapshot.topProcesses.isEmpty
@@ -2559,109 +2601,154 @@ class _PerformancePageState extends State<_PerformancePage> {
 // Shared layout and controls
 // ---------------------------------------------------------------------------
 
-class _SettingsSidebar extends StatelessWidget {
-  const _SettingsSidebar({required this.page, required this.onSelect});
+/// System Settings' sidebar: search, the account, then every page.
+class _SettingsSidebar extends StatefulWidget {
+  const _SettingsSidebar({required this.page, required this.onSelect, required this.chrome});
 
   final _Page page;
   final ValueChanged<_Page> onSelect;
+  final WindowChrome? chrome;
+
+  @override
+  State<_SettingsSidebar> createState() => _SettingsSidebarState();
+}
+
+class _SettingsSidebarState extends State<_SettingsSidebar> {
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Widget _item(_Page item) => _SidebarItem(
+        label: _pageTitle(item),
+        icon: _pageIcon(item),
+        accent: _pageAccent(item),
+        selected: widget.page == item,
+        onTap: () => widget.onSelect(item),
+      );
 
   @override
   Widget build(BuildContext context) {
+    final chrome = widget.chrome;
+    final name = AppScope.of(context).settings.userName.trim();
+    final query = _search.text.trim().toLowerCase();
+    final border = OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none);
     // Translucent like a macOS sidebar: frosted wallpaper behind the list.
     return Glass(
-      tint: const Color(0xC2161619),
+      tint: const Color(0xB81C1B20),
       rim: false,
       sheen: false,
       child: Container(
-      width: 232,
-      decoration: BoxDecoration(
-        border: Border(
-          right: BorderSide(color: Colors.black.withValues(alpha: 0.45), width: 0.6),
+        width: 232,
+        decoration: BoxDecoration(
+          border: Border(right: BorderSide(color: Colors.black.withValues(alpha: 0.6), width: 0.8)),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-            child: Row(
-              children: [
-                _IconBadge(
-                  icon: Icons.settings_rounded,
-                  color: Sequoia.accent,
-                  size: 32,
-                  radius: 9,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (chrome != null)
+              SizedBox(
+                height: 46,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: chrome.handle(const SizedBox.expand())),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(padding: const EdgeInsets.only(left: 8), child: chrome.lights),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Settings',
-                        style: TextStyle(
-                          color: Sequoia.label,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      Text(
-                        'Misty OS',
-                        style: TextStyle(
-                          color: Sequoia.labelTertiary,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
+              )
+            else
+              const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: SizedBox(
+                height: 30,
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  textAlignVertical: TextAlignVertical.center,
+                  decoration: InputDecoration(
+                    hintText: 'Search',
+                    hintStyle: const TextStyle(color: Sequoia.labelSecondary, fontSize: 13),
+                    prefixIcon: const Icon(CupertinoIcons.search, size: 14, color: Sequoia.labelSecondary),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 30),
+                    isDense: true,
+                    isCollapsed: true,
+                    contentPadding: EdgeInsets.zero,
+                    filled: true,
+                    fillColor: const Color(0x1AFFFFFF),
+                    border: border,
+                    enabledBorder: border,
+                    focusedBorder: border,
                   ),
                 ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: Colors.white.withValues(alpha: 0.06)),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
-              children: [
-                for (final group in _navGroups) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 12, 10, 6),
-                    child: Text(
-                      group.label.toUpperCase(),
-                      style: TextStyle(
-                        color: Sequoia.labelTertiary.withValues(alpha: 0.8),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                  ),
-                  for (final item in group.pages)
-                    _SidebarItem(
-                      label: _pageTitle(item),
-                      icon: _pageIcon(item),
-                      accent: _pageAccent(item),
-                      selected: page == item,
-                      onTap: () => onSelect(item),
-                    ),
-                ],
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-            child: Text(
-              'Misty OS · v0.1.0',
-              style: TextStyle(
-                color: Sequoia.labelTertiary.withValues(alpha: 0.72),
-                fontSize: 10,
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+                children: query.isNotEmpty
+                    ? [
+                        for (final group in _navGroups)
+                          for (final item in group.pages)
+                            if (_pageTitle(item).toLowerCase().contains(query) ||
+                                group.label.toLowerCase().contains(query))
+                              _item(item),
+                      ]
+                    : [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => widget.onSelect(_Page.login),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 19,
+                                  backgroundColor: const Color(0xFF5E5CE6),
+                                  child: Text(
+                                    name.isEmpty ? '?' : name[0].toUpperCase(),
+                                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name.isEmpty ? 'Account' : name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: Sequoia.label, fontSize: 13, fontWeight: FontWeight.w600),
+                                      ),
+                                      const Text(
+                                        'Misty Account',
+                                        style: TextStyle(color: Sequoia.labelSecondary, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        for (final group in _navGroups) ...[
+                          const SizedBox(height: 14),
+                          for (final item in group.pages) _item(item),
+                        ],
+                      ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
     );
   }
 }
@@ -2687,9 +2774,10 @@ class _PageShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final horizontal = constraints.maxWidth < 430 ? 18.0 : 28.0;
+        final phone = _SettingsColors.isPhone(context);
+        final horizontal = phone ? 16.0 : 28.0;
         return ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 24, horizontal, 42),
+          padding: EdgeInsets.fromLTRB(horizontal, phone ? 4 : 8, horizontal, 42),
           children: [
             Center(
               child: ConstrainedBox(
@@ -2697,6 +2785,33 @@ class _PageShell extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_SettingsColors.isPhone(context))
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+                        decoration: BoxDecoration(
+                          color: _SettingsColors.groupPhone,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Column(
+                          children: [
+                            _IconBadge(icon: icon, color: accent, size: 60, radius: 15),
+                            const SizedBox(height: 12),
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Sequoia.label, fontSize: 22, fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              subtitle,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Sequoia.labelSecondary, fontSize: 14.5, height: 1.35),
+                            ),
+                            if (action != null) ...[const SizedBox(height: 14), action!],
+                          ],
+                        ),
+                      )
+                    else
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2773,13 +2888,10 @@ class _Section extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 4),
             child: Text(
-              title.toUpperCase(),
-              style: TextStyle(
-                color: Sequoia.labelTertiary.withValues(alpha: 0.9),
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
+              title,
+              style: _SettingsColors.isPhone(context)
+                  ? const TextStyle(color: Sequoia.label, fontSize: 19, fontWeight: FontWeight.w700)
+                  : const TextStyle(color: Sequoia.label, fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
           if (caption != null)
@@ -2787,9 +2899,9 @@ class _Section extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 5, 4, 0),
               child: Text(
                 caption!,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Sequoia.labelSecondary,
-                  fontSize: 11.5,
+                  fontSize: _SettingsColors.isPhone(context) ? 13.5 : 11.5,
                   height: 1.4,
                 ),
               ),
@@ -2829,7 +2941,7 @@ class _Card extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _SettingsColors.group(context),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(_SettingsColors.isPhone(context) ? 24 : 12),
       ),
       child: content,
     );
@@ -2881,8 +2993,9 @@ class _SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = _SettingsColors.isPhone(context);
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 14, vertical: phone ? 13 : 11),
       child: Row(
         children: [
           if (leadingIcon != null) ...[
@@ -2906,8 +3019,8 @@ class _SettingsRow extends StatelessWidget {
                     color: enabled
                         ? Sequoia.label
                         : Sequoia.labelSecondary.withValues(alpha: 0.65),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
+                    fontSize: phone ? 16.5 : 13.5,
+                    fontWeight: phone ? FontWeight.w400 : FontWeight.w500,
                   ),
                 ),
                 if (subtitle != null) ...[
@@ -2918,7 +3031,7 @@ class _SettingsRow extends StatelessWidget {
                       color: enabled
                           ? Sequoia.labelSecondary
                           : Sequoia.labelTertiary,
-                      fontSize: 11.5,
+                      fontSize: phone ? 13.5 : 11.5,
                       height: 1.35,
                     ),
                   ),
@@ -3006,8 +3119,8 @@ class _ActionRow extends StatelessWidget {
       enabled: enabled,
       onTap: onTap,
       trailing: Icon(
-        Icons.chevron_right_rounded,
-        size: 18,
+        CupertinoIcons.chevron_right,
+        size: 11.9,
         color: Sequoia.labelTertiary,
       ),
     );
@@ -3134,7 +3247,7 @@ class _ChoiceRow<T> extends StatelessWidget {
                 ),
                 child: selected
                     ? const Icon(
-                        Icons.check_rounded,
+                        CupertinoIcons.checkmark_alt,
                         size: 13,
                         color: Colors.white,
                       )
@@ -3295,7 +3408,7 @@ class _ProfileGrid extends StatelessWidget {
                           ),
                           if (profile.id == selected)
                             const Icon(
-                              Icons.check_circle_rounded,
+                              CupertinoIcons.checkmark_circle_fill,
                               size: 15,
                               color: Sequoia.accent,
                             ),
@@ -3483,7 +3596,7 @@ class _OpenCodePreview extends StatelessWidget {
                   color: accent.withValues(alpha: light ? 0.16 : 0.22),
                   borderRadius: BorderRadius.circular(7),
                 ),
-                child: Icon(Icons.auto_awesome_rounded, size: 14, color: accent),
+                child: Icon(CupertinoIcons.sparkles, size: 14, color: accent),
               ),
               const SizedBox(width: 9),
               Text(
@@ -4056,8 +4169,8 @@ class _MessageBanner extends StatelessWidget {
           children: [
             Icon(
               error
-                  ? Icons.error_outline_rounded
-                  : Icons.check_circle_outline_rounded,
+                  ? CupertinoIcons.exclamationmark_circle
+                  : CupertinoIcons.checkmark_circle,
               size: 15,
               color: color,
             ),

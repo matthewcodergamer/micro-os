@@ -483,7 +483,7 @@ class _DesktopIconsState extends State<DesktopIcons> {
       builder: (context, constraints) {
         _area = constraints.biggest;
         final icon = _area.height < 420 ? 50.0 : 60.0;
-        _cell = Size(icon + 34, icon + 36);
+        _cell = Size(icon + 34, icon + 38);
         final items = _items;
         _placed = _arrange(items);
         final box = _box;

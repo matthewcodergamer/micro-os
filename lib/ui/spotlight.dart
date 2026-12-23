@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -137,7 +138,7 @@ class _SpotlightOverlayState extends State<SpotlightOverlay> {
                         children: [
                           const SizedBox(width: 16),
                           const Icon(
-                            Icons.search_rounded,
+                            CupertinoIcons.search,
                             color: Colors.white70,
                             size: 24,
                           ),
@@ -288,15 +289,15 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
       position,
       title: entry.title,
       <MacMenuItem<String>>[
-        MacMenuItem(gone ? 'Install' : 'Open', 'open', icon: Icons.open_in_new_rounded),
-        if (desktop && native != null) const MacMenuItem('Keep in Dock', 'dock', icon: Icons.push_pin_outlined),
+        MacMenuItem(gone ? 'Install' : 'Open', 'open', icon: CupertinoIcons.arrow_up_right_square),
+        if (desktop && native != null) const MacMenuItem('Keep in Dock', 'dock', icon: CupertinoIcons.pin),
         if (desktop && !settings.desktopApps.contains(id))
           const MacMenuItem('Add to Desktop', 'desktop', icon: Icons.add_to_home_screen_rounded),
         if (!desktop && native != null && settings.homeHidden.contains(native.name))
           const MacMenuItem('Add to Home Screen', 'home', icon: Icons.add_to_home_screen_rounded),
         if (linux != null && !gone && canDeleteLinuxApp(linux)) ...[
           const MacMenuItem.divider(),
-          const MacMenuItem('Delete App…', 'delete', icon: Icons.delete_outline_rounded, destructive: true),
+          const MacMenuItem('Delete App…', 'delete', icon: CupertinoIcons.trash, destructive: true),
         ],
       ],
     );
@@ -376,23 +377,25 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 260),
-                    child: Glass(
-                      borderRadius: BorderRadius.circular(10),
-                      tint: const Color(0x33FFFFFF),
-                      sheen: false,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0x24FFFFFF),
+                        borderRadius: BorderRadius.circular(19),
+                        border: Border.all(color: const Color(0x26FFFFFF), width: 0.8),
+                      ),
                       child: SizedBox(
-                        height: 34,
+                        height: 38,
                         child: Row(
                           children: [
                             const SizedBox(width: 10),
-                            const Icon(Icons.search_rounded, color: Colors.white70, size: 17),
+                            const Icon(CupertinoIcons.search, color: Colors.white70, size: 17),
                             const SizedBox(width: 6),
                             Expanded(
                               child: TextField(
                                 controller: _search,
                                 onChanged: (_) => setState(() {}),
                                 cursorColor: Colors.white,
-                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                style: const TextStyle(color: Colors.white, fontSize: 15),
                                 decoration: const InputDecoration(
                                   hintText: 'Search',
                                   hintStyle: TextStyle(color: Colors.white60),
@@ -467,7 +470,7 @@ class _LaunchpadOverlayState extends State<LaunchpadOverlay> {
                                             const Positioned(
                                               right: -4,
                                               bottom: -2,
-                                              child: Icon(Icons.cloud_download_rounded, size: 20, color: Colors.white),
+                                              child: Icon(CupertinoIcons.cloud_download, size: 20, color: Colors.white),
                                             ),
                                           ],
                                         )

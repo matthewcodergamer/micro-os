@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -855,7 +856,7 @@ class _DesktopScreenState extends State<DesktopScreen>
                                         onTap: () => _openApp(AppId.terminal),
                                       ),
                                       LockShortcut(
-                                        icon: Icons.edit_note_rounded,
+                                        icon: CupertinoIcons.square_pencil,
                                         label: 'Notes',
                                         unlocks: true,
                                         onTap: () => _openApp(AppId.notes),

@@ -680,7 +680,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
   Widget _moreControlsButton() {
     return PopupMenuButton<String>(
       tooltip: 'More desktop controls',
-      icon: const Icon(Icons.more_vert, size: 18, color: MicroColors.subtle),
+      icon: const Icon(CupertinoIcons.ellipsis_vertical, size: 18, color: MicroColors.subtle),
       color: const Color(0xFF202735),
       onSelected: (action) {
         switch (action) {
@@ -828,7 +828,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                     visualDensity: VisualDensity.compact,
                     onPressed: _toggleAudio,
                     icon: Icon(
-                      _audioMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                      _audioMuted ? CupertinoIcons.speaker_slash_fill : CupertinoIcons.speaker_2_fill,
                       size: 16,
                     ),
                     color: _audioMuted ? MicroColors.red : MicroColors.subtle,
@@ -855,7 +855,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                     tooltip: 'Restart desktop session',
                     visualDensity: VisualDensity.compact,
                     onPressed: _boot,
-                    icon: const Icon(Icons.restart_alt, size: 16),
+                    icon: const Icon(CupertinoIcons.arrow_counterclockwise, size: 16),
                     color: MicroColors.subtle,
                   ),
               ],
@@ -943,7 +943,7 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
           children: [
             Row(
               children: [
-                const Icon(Icons.desktop_windows_outlined,
+                const Icon(CupertinoIcons.device_desktop,
                     size: 17, color: Colors.orangeAccent),
                 const SizedBox(width: 8),
                 const Expanded(
@@ -962,8 +962,8 @@ class _DesktopSessionAppState extends State<DesktopSessionApp> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(
                       width: 28, height: 28),
-                  icon: const Icon(Icons.close,
-                      size: 16, color: Colors.white54),
+                  icon: const Icon(CupertinoIcons.xmark,
+                      size: 14.4, color: Colors.white54),
                   onPressed: () => setState(() => _surfaceIssue = null),
                 ),
               ],

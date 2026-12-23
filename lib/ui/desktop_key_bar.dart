@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -304,7 +305,7 @@ class DesktopKeyBarState extends State<DesktopKeyBar> {
                   height: 44,
                   alignment: Alignment.center,
                   child: const Icon(
-                    Icons.keyboard_hide_rounded,
+                    CupertinoIcons.keyboard_chevron_compact_down,
                     color: MicroColors.subtle,
                     size: 18,
                   ),

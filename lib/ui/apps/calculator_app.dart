@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../window_frame.dart' show WindowChrome;
 import 'currency_converter.dart';
 
 /// Arithmetic engine behind [CalculatorApp], kept separate so it is easy to
@@ -19,7 +23,27 @@ class CalculatorEngine {
 
   bool get isClear => display == '0' && _accumulator == null;
 
+  /// What is waiting above the number: "12 ×", or the sum just worked out.
+  String get expression {
+    final operator = _operator;
+    final left = _accumulator;
+    if (operator != null && left != null) return '${grouped(_format(left))} $operator';
+    return _solved;
+  }
+
+  String _solved = '';
+
+  /// 1234567.5 as 1,234,567.5.
+  static String grouped(String number) {
+    if (number == 'Error' || number.contains('e')) return number;
+    final dot = number.indexOf('.');
+    final whole = dot < 0 ? number : number.substring(0, dot);
+    final rest = dot < 0 ? '' : number.substring(dot);
+    return whole.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},') + rest;
+  }
+
   void input(String key) {
+    if (key != '=') _solved = '';
     switch (key) {
       case 'AC':
         display = '0';
@@ -53,12 +77,14 @@ class CalculatorEngine {
         if (_operator != null && _accumulator != null) {
           final right = _replaceDisplay ? _accumulator! : _value;
           final result = _apply(_accumulator!, right, _operator!);
+          _solved = '${grouped(_format(_accumulator!))} $_operator ${grouped(_format(right))}';
           _lastOperand = right;
           _lastOperator = _operator;
           _operator = null;
           _accumulator = null;
           _setValue(result);
         } else if (_lastOperator != null && _lastOperand != null) {
+          _solved = '${grouped(display)} $_lastOperator ${grouped(_format(_lastOperand!))}';
           _setValue(_apply(_value, _lastOperand!, _lastOperator!));
         }
         _replaceDisplay = true;
@@ -113,7 +139,8 @@ class CalculatorEngine {
   }
 }
 
-/// macOS-style calculator: graphite keys, orange operators, keyboard input.
+/// The iPhone's calculator, round keys and all, in a Mac window; the keyboard
+/// works too.
 class CalculatorApp extends StatefulWidget {
   const CalculatorApp({super.key});
 
@@ -130,7 +157,7 @@ class _CalculatorAppState extends State<CalculatorApp> {
     ['7', '8', '9', '×'],
     ['4', '5', '6', '−'],
     ['1', '2', '3', '+'],
-    ['0', '.', '='],
+    ['⌫', '0', '.', '='],
   ];
 
   @override
@@ -183,107 +210,133 @@ class _CalculatorAppState extends State<CalculatorApp> {
 
   @override
   Widget build(BuildContext context) {
+    final phone = WindowChrome.maybeOf(context)?.mobile ?? false;
     return ColoredBox(
-      color: const Color(0xFF1C1C1E),
+      color: phone ? Colors.black : const Color(0xFF1C1C1E),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment<bool>(value: false, label: Text('Calculator'), icon: Icon(Icons.calculate_outlined, size: 16)),
-                  ButtonSegment<bool>(value: true, label: Text('Currency'), icon: Icon(Icons.currency_exchange_rounded, size: 16)),
-                ],
-                selected: <bool>{_currency},
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2C2C2E),
-                  foregroundColor: Colors.white70,
-                  selectedBackgroundColor: const Color(0xFF636366),
-                  selectedForegroundColor: Colors.white,
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                onSelectionChanged: (value) => setState(() => _currency = value.first),
-              ),
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: CupertinoSlidingSegmentedControl<bool>(
+              groupValue: _currency,
+              backgroundColor: const Color(0xFF242426),
+              thumbColor: const Color(0xFF5B5B60),
+              children: <bool, Widget>{
+                for (final (value, label) in const [(false, 'Calculator'), (true, 'Currency')])
+                  value: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+                    child: Text(
+                      label,
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+              },
+              onValueChanged: (value) => setState(() => _currency = value ?? false),
             ),
           ),
-          Expanded(child: _currency ? const CurrencyConverter() : _keypad(context)),
+          Expanded(child: _currency ? const CurrencyConverter() : _keypad()),
         ],
       ),
     );
   }
 
-  Widget _keypad(BuildContext context) {
+  Widget _keypad() {
     final clearLabel = _engine.isClear || _engine.display == '0' ? 'AC' : 'C';
     return Focus(
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: _focus.requestFocus,
-        child: ColoredBox(
-          color: const Color(0xFF1C1C1E),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 8.0;
-              final keyHeight = ((constraints.maxHeight - 96 - gap * 6) / 5)
-                  .clamp(36.0, 88.0)
-                  .toDouble();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.bottomRight,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomRight,
-                          child: Text(
-                            _engine.display,
-                            maxLines: 1,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 56,
-                              fontWeight: FontWeight.w300,
-                              letterSpacing: -1,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Round keys; a short window squashes them into capsules.
+            final side = constraints.maxWidth < 340 ? 12.0 : 18.0;
+            final width = math.min(constraints.maxWidth - side * 2, 460.0);
+            final gap = (width * 0.036).clamp(7.0, 14.0).toDouble();
+            final keyWidth = (width - gap * 3) / 4;
+            final room = constraints.maxHeight - side - gap * 5 - math.min(96, constraints.maxHeight * 0.24);
+            final keyHeight = math.min(keyWidth, room / 5).clamp(26.0, 104.0).toDouble();
+            return Center(
+              child: SizedBox(
+                width: width,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: side),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _focus.requestFocus,
+                          // As on the iPhone: a swipe over the number takes
+                          // its last digit back.
+                          onHorizontalDragEnd: (_) => _press('⌫'),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(4, 0, keyWidth * 0.12, 0),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (constraints.maxHeight > 330)
+                                  Text(
+                                    _engine.expression,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Color(0x99EBEBF5), fontSize: 22),
+                                  ),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.bottomRight,
+                                    child: Text(
+                                      CalculatorEngine.grouped(_engine.display),
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: keyWidth >= 76 ? 76 : 56,
+                                        fontWeight: FontWeight.w300,
+                                        height: 1.15,
+                                        letterSpacing: -1.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: gap),
-                    for (final row in _rows) ...[
-                      SizedBox(
-                        height: keyHeight,
-                        child: Row(
-                          children: [
-                            for (final key in row) ...[
-                              Expanded(
-                                flex: key == '0' ? 2 : 1,
-                                child: _CalcKey(
-                                  label: key == 'AC' ? clearLabel : key,
-                                  kind: _kindFor(key),
-                                  selected: _engine.pendingOperator == key,
-                                  onTap: () => _press(key),
+                      SizedBox(height: gap),
+                      for (final row in _rows) ...[
+                        SizedBox(
+                          height: keyHeight,
+                          child: Row(
+                            children: [
+                              for (final key in row) ...[
+                                if (key != row.first) SizedBox(width: gap),
+                                Expanded(
+                                  child: _CalcKey(
+                                    label: key == 'AC' ? clearLabel : key,
+                                    kind: _kindFor(key),
+                                    height: keyHeight,
+                                    selected: _engine.pendingOperator == key,
+                                    onTap: () => _press(key),
+                                    onLongPress: key == '⌫' ? () => _press('AC') : null,
+                                  ),
                                 ),
-                              ),
-                              if (key != row.last) SizedBox(width: gap),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      if (row != _rows.last) SizedBox(height: gap),
+                        if (row != _rows.last) SizedBox(height: gap),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -298,43 +351,73 @@ class _CalculatorAppState extends State<CalculatorApp> {
 
 enum _KeyKind { digit, function, operator }
 
-class _CalcKey extends StatelessWidget {
+/// Lights up at once under the finger and fades back, as the iPhone's do.
+class _CalcKey extends StatefulWidget {
   const _CalcKey({
     required this.label,
     required this.kind,
+    required this.height,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   });
 
   final String label;
   final _KeyKind kind;
+  final double height;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  State<_CalcKey> createState() => _CalcKeyState();
+}
+
+class _CalcKeyState extends State<_CalcKey> {
+  bool _down = false;
+
+  static const Map<String, (IconData, String)> _icons = <String, (IconData, String)>{
+    '⌫': (CupertinoIcons.delete_left, 'Delete'),
+    '÷': (CupertinoIcons.divide, 'Divide'),
+    '×': (CupertinoIcons.multiply, 'Multiply'),
+    '−': (CupertinoIcons.minus, 'Subtract'),
+    '+': (CupertinoIcons.plus, 'Add'),
+    '=': (CupertinoIcons.equal, 'Equals'),
+    '±': (CupertinoIcons.plus_slash_minus, 'Plus or minus'),
+    '%': (CupertinoIcons.percent, 'Percent'),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final (background, foreground) = switch (kind) {
-      _KeyKind.digit => (const Color(0xFF3A3A3C), Colors.white),
-      _KeyKind.function => (const Color(0xFF636366), Colors.white),
-      _KeyKind.operator => selected
-          ? (Colors.white, const Color(0xFFFF9F0A))
-          : (const Color(0xFFFF9F0A), Colors.white),
+    final (background, lit, foreground) = switch (widget.kind) {
+      _KeyKind.digit => (const Color(0xFF333336), const Color(0xFF737376), Colors.white),
+      _KeyKind.function => (const Color(0xFF5C5C60), const Color(0xFFA5A5A8), Colors.white),
+      _KeyKind.operator => widget.selected
+          ? (Colors.white, Colors.white, const Color(0xFFFF9F0A))
+          : (const Color(0xFFFF9F0A), const Color(0xFFFFC46B), Colors.white),
     };
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontSize: 22,
-              fontWeight: kind == _KeyKind.digit ? FontWeight.w400 : FontWeight.w500,
-            ),
-          ),
+    final size = (widget.height * 0.42).clamp(15.0, 36.0).toDouble();
+    final icon = _icons[widget.label];
+    return Semantics(
+      button: true,
+      label: icon?.$2 ?? widget.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _down = true),
+        onTapUp: (_) => setState(() => _down = false),
+        onTapCancel: () => setState(() => _down = false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: _down ? 0 : 320),
+          decoration: ShapeDecoration(color: _down ? lit : background, shape: const StadiumBorder()),
+          alignment: Alignment.center,
+          child: icon != null
+              ? Icon(icon.$1, color: foreground, size: size * (widget.kind == _KeyKind.operator ? 1 : 0.86))
+              : Text(
+                  widget.label,
+                  style: TextStyle(color: foreground, fontSize: size, fontWeight: FontWeight.w400, height: 1.1),
+                ),
         ),
       ),
     );

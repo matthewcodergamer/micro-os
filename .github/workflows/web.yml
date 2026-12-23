@@ -43,6 +43,16 @@ jobs:
           flutter build web --release --base-href /micro-os/ --no-web-resources-cdn
           du -sh build/web
           ls -la build/web
+          # The loading bar counts bytes against the real sizes.
+          python3 - <<'PY'
+          import json, os, re
+          page = 'build/web/index.html'
+          text = open(page).read()
+          found = re.search(r'/\*MISTY_SIZES\*/(.*?)/\*END\*/', text)
+          sizes = {name: os.path.getsize('build/web/' + name) for name in json.loads(found[1])}
+          print(sizes)
+          open(page, 'w').write(text.replace(found[0], json.dumps(sizes)))
+          PY
           # SPA fallback for GitHub Pages and no Jekyll processing.
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
@@ -113,6 +123,24 @@ jobs:
           npx playwright install --with-deps webkit
           node tool/web/smoke.mjs http://localhost:8080/micro-os/ build/web-smoke
 
+      - name: First visit on a slow connection (WebKit)
+        id: slow
+        continue-on-error: true
+        run: |
+          echo "== this build"
+          timeout 900 node tool/web/slow_start.mjs build/web /micro-os/ build/web-smoke/slow
+          # What GitHub Pages sends for the biggest files of the live site.
+          for f in canvaskit/canvaskit.wasm main.dart.js assets/assets/fonts/Inter-Variable.ttf; do
+            curl -s -o /dev/null -H 'Accept-Encoding: gzip, br' -w "$f %{http_code} %{size_download} bytes sent\n" "https://matthewcodergamer.github.io/micro-os/$f" | tee -a build/web-smoke/slow/live.txt
+          done
+
+      - name: The same visit to the version that is live now
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          git clone -q --depth 1 --branch gh-pages "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/live"
+          timeout 900 node tool/web/slow_start.mjs "$RUNNER_TEMP/live" /micro-os/ build/web-smoke/slow-live || true
+
       - name: Upload build and screenshots
         uses: actions/upload-artifact@v4
         with:
@@ -173,7 +201,7 @@ jobs:
           path: build/web
 
       - name: Fail when the smoke test failed
-        if: steps.smoke.outcome == 'failure'
+        if: steps.smoke.outcome == 'failure' || steps.slow.outcome == 'failure'
         run: exit 1
 
 

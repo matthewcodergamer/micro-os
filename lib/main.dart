@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -54,7 +55,7 @@ Future<void> main() async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.error_outline_rounded, color: Color(0xFFFF6961), size: 30),
+              const Icon(CupertinoIcons.exclamationmark_circle, color: Color(0xFFFF6961), size: 30),
               const SizedBox(height: 12),
               const Text('This window ran into a problem',
                 style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
@@ -119,7 +120,7 @@ class _StartupErrorApp extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.restart_alt_rounded,
+                  const Icon(CupertinoIcons.arrow_counterclockwise,
                       color: Color(0xFFFFB86B), size: 36),
                   const SizedBox(height: 14),
                   const Text(
@@ -440,6 +441,7 @@ class _MistyOSAppState extends State<MistyOSApp> with WidgetsBindingObserver {
               style: const TextStyle(
                 decoration: TextDecoration.none,
                 fontFamily: 'Inter',
+                fontWeight: FontWeight.w400,
               ),
               // The Desktop-mode pointer is painted above every route, menu
               // and dialog.

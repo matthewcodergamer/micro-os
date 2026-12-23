@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show debugDisableShadows;
 import 'package:flutter/services.dart';
@@ -262,7 +263,8 @@ void main() {
     await boot(tester, phone);
     await open(tester, AppId.calculator, phone);
     for (final key in ['1', '2', '8', '×', '3', '=']) {
-      await tester.tap(find.text(key).last);
+      final icon = {'×': CupertinoIcons.multiply, '=': CupertinoIcons.equal}[key];
+      await tester.tap(icon != null ? find.byIcon(icon) : find.text(key).last);
       await tester.pump();
     }
     await settle(tester, frames: 3);
@@ -400,6 +402,35 @@ void main() {
     await open(tester, AppId.files, phone);
     await tester.tap(find.text('Recents'));
     await settle(tester, frames: 6);
+  });
+
+  scene('39-phone-note', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.notes, phone);
+    await tester.tap(find.text('Weekend'));
+    await settle(tester, frames: 12);
+  });
+
+  scene('40-phone-settings-page', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.settings, phone);
+    await tester.tap(find.text('Desktop & Dock'));
+    await settle(tester, frames: 12);
+  });
+
+  scene('41-tablet-notes-calculator', (tester) async {
+    await boot(tester, tablet, experience: Experience.desktop);
+    await open(tester, AppId.notes, tablet);
+    await open(tester, AppId.calculator, tablet);
+    await settle(tester, frames: 12);
+    await pointAt(tester, const Offset(900, 560));
+  });
+
+  scene('42-phone-currency', (tester) async {
+    await boot(tester, phone);
+    await open(tester, AppId.calculator, phone);
+    await tester.tap(find.text('Currency'));
+    await settle(tester, frames: 12);
   });
 
   scene('33-tablet-taskbar', (tester) async {

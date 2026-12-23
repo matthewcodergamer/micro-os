@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +7,7 @@ import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../state/desktop_state.dart';
 import 'mac_icons.dart';
+import 'window_snapshots.dart';
 
 /// The window's own controls for apps whose toolbar reaches up into the title
 /// bar, as Finder's does: the traffic lights, and a wrapper that makes a
@@ -62,8 +64,14 @@ class WindowFrame extends StatelessWidget {
   /// macOS light-appearance chrome so title bar and content match.
   final bool light;
 
-  /// Finder draws its toolbar in the title bar.
-  static bool isUnified(AppId app) => app == AppId.files;
+  /// Finder, Notes and Settings draw their toolbar in the title bar, and
+  /// Weather's sky reaches the top of its window.
+  static bool isUnified(AppId app) =>
+      app == AppId.files || app == AppId.notes || app == AppId.settings || app == AppId.weather;
+
+  /// Calculator's title bar is the calculator itself: its colour, no title.
+  static Color? plainBar(AppId app, {required bool mobile}) =>
+      app == AppId.calculator ? (mobile ? Colors.black : const Color(0xFF1C1C1E)) : null;
 
   /// Linux programs get every pixel of a phone's width.
   bool get _margins =>
@@ -104,7 +112,9 @@ class WindowFrame extends StatelessWidget {
         onPointerDown: (_) => desktop.focus(window.id),
         child: Padding(
           padding: _margins ? const EdgeInsets.fromLTRB(6, 2, 6, 0) : EdgeInsets.zero,
-          child: RepaintBoundary(
+          child: SnapshotWindow(
+            id: window.id,
+            minimized: window.minimized,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: radius,
@@ -125,6 +135,7 @@ class WindowFrame extends StatelessWidget {
                         children: [
                           if (!isUnified(window.app))
                             _TitleBar(
+                              plain: plainBar(window.app, mobile: mobile),
                               window: window,
                               focused: focused,
                               light: light,
@@ -388,8 +399,11 @@ class _TitleBar extends StatelessWidget {
     required this.light,
     required this.lights,
     required this.handle,
+    this.plain,
   });
 
+  /// Only this colour and the lights: no title and no line under it.
+  final Color? plain;
   final ManagedWindow window;
   final bool focused;
   final bool light;
@@ -404,10 +418,11 @@ class _TitleBar extends StatelessWidget {
         // macOS dark windows: a flat title bar a step lighter than the
         // content with a dark line under it, and no gradient.
         decoration: BoxDecoration(
-          color: light
-              ? (focused ? LightChrome.titleBar : LightChrome.titleBarInactive)
-              : (focused ? Sequoia.titleBar : Sequoia.titleBarInactive),
-          border: Border(
+          color: plain ??
+              (light
+                  ? (focused ? LightChrome.titleBar : LightChrome.titleBarInactive)
+                  : (focused ? Sequoia.titleBar : Sequoia.titleBarInactive)),
+          border: plain != null ? null : Border(
             bottom: BorderSide(
               color: light ? LightChrome.hairline : Colors.black.withValues(alpha: 0.75),
               width: 0.8,
@@ -438,7 +453,7 @@ class _TitleBar extends StatelessWidget {
                       ],
                       Flexible(
                         child: Text(
-                          window.title,
+                          plain != null ? '' : window.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -507,7 +522,7 @@ class _TrafficLightsState extends State<_TrafficLights> {
             label: 'Close',
             touch: widget.touch,
             color: active ? Sequoia.closeLight : idle,
-            glyph: _hover ? Icons.close_rounded : null,
+            glyph: _hover ? CupertinoIcons.xmark : null,
             onTap: widget.onClose,
           ),
           _Light(

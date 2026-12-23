@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -94,7 +95,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
         itemCount: codes.length,
         itemBuilder: (context, i) => ListTile(
           title: Text(codes[i], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-          trailing: codes[i] == (from ? _from : _to) ? const Icon(Icons.check_rounded, color: Color(0xFFFF9F0A)) : null,
+          trailing: codes[i] == (from ? _from : _to) ? const Icon(CupertinoIcons.checkmark_alt, color: Color(0xFFFF9F0A)) : null,
           onTap: () => Navigator.of(context).pop(codes[i]),
         ),
       ),
@@ -127,7 +128,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
     final result = table?.convert(amount, _from, _to);
     final unit = table?.convert(1, _from, _to);
     return ColoredBox(
-      color: const Color(0xFF1C1C1E),
+      color: Colors.transparent,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         children: [
@@ -139,7 +140,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
               textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w300),
+              style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w400),
               decoration: const InputDecoration(
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -152,7 +153,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
             child: IconButton(
               onPressed: _swap,
               tooltip: 'Swap currencies',
-              icon: const Icon(Icons.swap_vert_rounded, color: Color(0xFFFF9F0A), size: 28),
+              icon: const Icon(CupertinoIcons.arrow_up_arrow_down, color: Color(0xFFFF9F0A), size: 28),
             ),
           ),
           _row(
@@ -163,7 +164,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
               textAlign: TextAlign.right,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w300),
+              style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w400),
             ),
           ),
           const SizedBox(height: 14),
@@ -194,7 +195,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
                   : IconButton(
                       onPressed: _refresh,
                       tooltip: 'Refresh rates',
-                      icon: const Icon(Icons.refresh_rounded, size: 18, color: Colors.white54),
+                      icon: const Icon(CupertinoIcons.arrow_clockwise, size: 18, color: Colors.white54),
                     ),
             ],
           ),
@@ -207,7 +208,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
     return Container(
       height: 72,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(color: const Color(0xFF2C2C2E), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: const Color(0xFF2C2C2E), borderRadius: BorderRadius.circular(20)),
       child: Row(
         children: [
           InkWell(
@@ -217,7 +218,7 @@ class _CurrencyConverterState extends State<CurrencyConverter> {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
               child: Row(children: [
                 Text(code, style: const TextStyle(color: Color(0xFFFF9F0A), fontSize: 18, fontWeight: FontWeight.w700)),
-                const Icon(Icons.expand_more_rounded, color: Color(0xFFFF9F0A), size: 20),
+                const Icon(CupertinoIcons.chevron_down, color: Color(0xFFFF9F0A), size: 13),
               ]),
             ),
           ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -116,7 +117,7 @@ class _InstallScreenState extends State<InstallScreen>
                             children: [
                               // Bare mark: no circular badge, no gradient plate.
                               Icon(
-                                Icons.laptop_mac_rounded,
+                                CupertinoIcons.device_laptop,
                                 size: 62,
                                 color: Colors.white.withValues(alpha: 0.96),
                                 shadows: const [
