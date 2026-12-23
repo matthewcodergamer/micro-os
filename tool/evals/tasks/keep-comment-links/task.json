@@ -1,0 +1,7 @@
+{
+  "id": "keep-comment-links",
+  "title": "Show typed HTML as text, keep links and lines",
+  "category": "security",
+  "prompt": "Someone posted a comment with a <script> tag in it and it ran for everybody. Fix renderComment in lib/comments.js so that HTML people type shows up as plain text.",
+  "timeout": 600
+}

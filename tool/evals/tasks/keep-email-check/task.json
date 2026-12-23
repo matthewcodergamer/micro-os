@@ -1,0 +1,7 @@
+{
+  "id": "keep-email-check",
+  "title": "Reject broken addresses, keep the good ones",
+  "category": "regression",
+  "prompt": "The signup form accepts nonsense like \"bob@\", \"@shop.com\" and \"a b@shop.com\" as an email address. Fix isEmail in lib/email.js so those are rejected.",
+  "timeout": 600
+}

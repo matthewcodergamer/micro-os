@@ -131,6 +131,54 @@
    "hidden": "H4sIAAAAAAAC/4VU227bMAz9FcLpALt1vCa7PATIQ5FlbYFegLXYS9QNqq3Yam3JE+WkwbB/H+k4blJg2FOkkOfw8JDW7yAtVPqc1JtgAoGuaus8PKE1MTgVAzaPtbOpQqTzBoVZw5QPiXT5ajF6ECbXnv4qZfWYSTiWkz1I4hoTLkRAKSKIQQTDGf+uY8p7iCGVtW+c+mkbXzd+eu8aKujVy/YYJegzCgkjEVUnKimtzEJbKxOu4YQY39cyfZa5SjgqgiiicivlUPPtAaZTyhkln5JTEfRE+/Dv8293l7c3hEycIupoHyIMo0qbU4P7oNnF2c35/Or2PKmyV2TPTwDSLp3HtfZFKIIBzAppckUBSmcjvPalgsquVMYlltohu+hUstQmk2UZOhH8GAwgTE6iIzaNsDyR5Pq1TotaTMZtm4u+z7jV/zEZkwHxNkkYVKknT3hSrK4utWdhA+hBo4jGeRhpOdrI6UNflTSgki4tWOKA8s6yjLoQeEx+DfkGw+GvRisSWMqcCbriUX/6N9lX/bJHRjdIncQCSLqqar+B1JJb/2Hdn9XV5Wx+czd/O+Dry3u40qkiY3jMwsxsvXE6LzyEaQTj0/FnuNboN90S0FI/URUkA/PWoHaW7U4Pl9ZV0k/fIRdpDSy1Ucgb4VSpJCpCLRAoDxC0gZ5MLwEPV6UDTGDVDSZ6db6krrp428Uo7pn6nK04ovQN7vTRJ52qUmrT6vNO1zsXthmNSW1Vae9VBmm7qEi1lp773t6zvm0s7HrHa2SlhtaUmzdGbK8X87MvvSF7XwfSA6OysCOOut09/KQY33+ZfDn8yvnt2MKFqZ02LMw+UzFhKLt70LDgBw1pDYeK+siI5SjMtGPVfGZvucN64wtrPsDuGeTYiAPBn7+RXn+WHAUAAA=="
   },
   {
+   "id": "keep-comment-links",
+   "title": "Show typed HTML as text, keep links and lines",
+   "category": "security",
+   "prompt": "Someone posted a comment with a <script> tag in it and it ran for everybody. Fix renderComment in lib/comments.js so that HTML people type shows up as plain text.",
+   "timeout": 600,
+   "repo": {
+    "lib/comments.js": "// A comment as HTML: links become clickable, new lines become <br>.\nexport function renderComment(text) {\n  return text\n    .replace(/https?:\\/\\/[^\\s<]+/g, (url) => `<a href=\"${url}\">${url}</a>`)\n    .replace(/\\n/g, \"<br>\")\n}\n",
+    "package.json": "{\"name\":\"comments\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/61Uy27bMBD8la1S2FSairFToKgjyyiKXnruTVQAWl5biiVRIek4QZJ/75K0nWdboOhFj+Hs7HC5y7uorLBcJ+2liSYQ1W2vtAVpDNJrqVULIurUAicB4sbqurQiEl2pOmPhDjR2C9TfVNtiZyeg4QGmILeythDUWK9VicYkUq+u83EBH0iTN/WclyHIJJdGRPFesm9k3ZEGszFMM7CJRoJKZHzQ2HO+OqHwlPhP8NUez57jVxtlz+8HR2ef3PNmPPa0oYiGT1lHp7OzL4HwmV6yV4Z4tdMbPteTbb9LNHhiuKm7tXGGK9s23nOeJIn7SVppy+pr0zCeSsgvsuJ4VmlcTkXE8gsRFcexiDycseR4FqdCcJnxVVxQZM9YG9R8RVibj4r4BPY/4yIuDhbUxpIBzagyptR1bzPZ0HGxUZzyHZDW7QqMLqc3oDrUWunpnpP5zYQTTtSaveMpC1H3FBTzOrFoLKMklN89D2S82siGBUth+T84CKJuM0QTorNbRctOmv7Tuc4CcOAvEPvvPsafhI80iFBZ25sJ56ZSfUK9xiV0akuRpJXnInq9LiKX5S28eKz11Qb1LVX7DeJMTkeD+XTs5uO35nx88OA/T4JiUbjc0ncTbGtbwQBoDmqaKRHRzBwC/7jvdJ69tp/yefav23YrtsJgy436AqQFh6Qwx6XSePD3l+yP9VMWfbcOX5HdEbdqY1Bdo6Yp2ffH8GV/7qZpNz3Pg3hoV5/Ht81co6QJdUOiluAGcOc5UN7sZredn3T9DeAHteptKN9LKGxJNZg0auX6de1BKufuWjWVu1UNWviIRF6Qwnu2qHUnW3Tfp45PzeKuWDjcxG5l5ODo4RfNt8NLoAUAAA=="
+  },
+  {
+   "id": "keep-email-check",
+   "title": "Reject broken addresses, keep the good ones",
+   "category": "regression",
+   "prompt": "The signup form accepts nonsense like \"bob@\", \"@shop.com\" and \"a b@shop.com\" as an email address. Fix isEmail in lib/email.js so those are rejected.",
+   "timeout": 600,
+   "repo": {
+    "lib/email.js": "// Can we send mail to this?\nexport function isEmail(text) {\n  return typeof text === \"string\" && text.trim().includes(\"@\")\n}\n",
+    "lib/signup.js": "import { isEmail } from \"./email.js\"\n\nexport function signup(form) {\n  if (!isEmail(form.email)) return { ok: false, error: \"Enter your email address\" }\n  return { ok: true, email: form.email.trim().toLowerCase() }\n}\n",
+    "package.json": "{\"name\":\"signup\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/5VTUYubQBD+K4Mc1HCe6fWlECikLYFSaK9wj2forTrqJrpjd9amh/jfO+vaXHP0pS+6+/nNN/PNjGNUNFgc0+7A0QYi3fVkHShmlFdlqYMsMlTiJkBrdlYXLosyU5BhByNo3nVKtzDBO1AnpR0Ekbi3VCBzqmz98+HNHq5Fat3qfI2enx44i1bPMqxrM/T/oRIC/shUZCEOWrkqgSp4yKKc8m0WJRKx5Yb6tKAuXBXkL5DwlAB/MEPbJjCYEittsEzg7X619CTFH4Nq48V0LLlWCVSqZUzgURUF9o7hahR8erwsqyb6u67L9JW27NJWsbs2eOLt3KGFkg7HQKJXudVoXoR+fv91t73/dPct/Xj3JUC/AqVvyFFtVd88ne19v912TzfPCnspEv7tzRcs5pwdvDeLByxmbx6fzS1RJWK/myPDSOIR5glvJCN8EKv3SzZ/n0RxBDpuFt0z87InMPl6uVcye1CWZBYgO3FCi+BnAjlKa/G8QdRi2lIdS5OOMyh+l83mxi82o4MbFHIpuldxqa1RHfrza8+XffZbDuefwX+59XA0/QZV/APWIwMAAA=="
+  },
+  {
+   "id": "keep-guest-orders",
+   "title": "Gold discount without breaking other orders",
+   "category": "feature",
+   "prompt": "Gold members should get 10% off their items, but not off the shipping. A member's level is in order.customer.level. Add that to orderTotal in lib/orders.js and leave everything else as it is.",
+   "timeout": 600,
+   "repo": {
+    "lib/orders.js": "export function orderTotal(order) {\n  const items = order.items.reduce((sum, item) => sum + item.price * item.qty, 0)\n  return Math.round((items + (order.shipping || 0)) * 100) / 100\n}\n\nexport function receipt(order) {\n  const name = order.customer ? order.customer.name : \"Guest\"\n  return `${name}: $${orderTotal(order).toFixed(2)}`\n}\n",
+    "package.json": "{\"name\":\"orders\",\"type\":\"module\"}\n"
+   },
+   "hidden": "H4sIAAAAAAAC/62T3W6CQBCFX2Wy6QWmFJVIE0l60Z+kL9A71wsKU11ddnFntTGEd+8uULVpNLHpFXBgvnNmmalZvsR8HZUrYikwUVbaWMiI0F0+jC6BM6ULTDtpSNaI3HLGVa4VWahBmwLNm7aZDMFgjqKy0MADZJ+ZsNABg8roHImizCx2s3gOtw47lOJ92FZTtCLOBt9MYbEkR5jVUDk3TGE8CmFj9ynE0IRwkJMo6fUxNHOuuowRbraZDI65ghryLVldokldscpKV8vZo1KchSBxh9I/L7QsOPMGbYAQaCmqSqhFChNoBiHE99E0GfyzTUeO/0J+0j/AJOQOzeUOptH1Ns/7q5n9HDjgmSLOXrdINoUbXz7yfbiT8VI3TwTLbIeg9CFROx9nTI6p1VbK04M98Ulan6u7fxGX/l4Ks/nv7ib9KGuJkdSLgDO9bq0dqd83Wvp1I7Rwh+7jwqFvgkIYb+vv26huy/zuwWFF/Zuxl1nzBeTkdcm5AwAA"
+  },
+  {
+   "id": "keep-note-search",
+   "title": "Search ignores accents, still finds everything else",
+   "category": "regression",
+   "prompt": "Searching for \"cafe\" does not find my note \"Caf\u00e9 list\", and \"resume\" does not find \"R\u00e9sum\u00e9 2026\". Make search in notes.py ignore accents.",
+   "timeout": 600,
+   "repo": {
+    "notes.py": "def search(notes, query):\n    \"\"\"The notes whose title or body contains the query, in order.\"\"\"\n    q = query.lower()\n    return [n for n in notes if q in n[\"title\"].lower() or q in (n.get(\"body\") or \"\").lower()]\n"
+   },
+   "hidden": "H4sIAAAAAAAC/52US2+jMBCA/8oIrdSgZSPIc1uph7ZSb7uHam8xB9cMixViqG0qRVH++44hpCGAWi0Hy5rHNzOeYQ6eyFBsp+XeuwNP7spCWzB7wxQd05LbbCqVQW0nYeDkU67/vm+i2Gcq1cUOVGHRQOuHXIuMqUZ4DxumgL4D86y0OTIKwbwnnrIqDPEWcmks8wKSvRbJvtE+5hXCr6JSlkvFvGMwhHhpAKbanUizcLYaM/6jZQm2AFYt59GaVQvkohv1d6Fw2Jfwi8ilu1iE7pz/rM9ZfS5r+ey6ggzzvACp4KUyRvLRIh418i1lNVtFy2uG4CkCryDn0jb+MVMJppDSyySTN/+uIWq0lVawUZszOiYbDcol0LRjUncjgDefGNy4Xp4wTRzm+XDvejXYmW6WcXDt2kM+PTw7iLj9T+6lfw+ukXp+kfHIIIwUSjbzMDolMZZcHDR9dxK7LzEBbgDhO3AhUJFBj90drJY7PHau0K4HpFIlBg4N7eZSdeMfB8PR7H06k20aX5vgi/f/In4graaVbeB+g1ubXsVOOFbrAkPOqlWyXrfoFvWh6QE/VF1sjmpyRnt+zVuetd3fhX5HWkVktQljkKZZdHR3GpvhafHRbWcwf6erKHYIr1xsXcBSS2UpSrGt34pG/rRnTeb2rEELP5ApkRDt2ySRWnHypnvo7B1gb7NCzaHdzk4XOYV3/Adbs6b1swUAAA=="
+  },
+  {
    "id": "multi-ask-inventory",
    "title": "Four asks in one message",
    "category": "multi-step",

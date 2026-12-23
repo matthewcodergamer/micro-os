@@ -1322,6 +1322,161 @@ console.log("ok")
 """})
 
 # --------------------------------------------------------------------
+# Fixes that must keep what already worked. ----------------------------
+task("keep-email-check", "Reject broken addresses, keep the good ones", "regression",
+"""The signup form accepts nonsense like "bob@", "@shop.com" and "a b@shop.com" as an email address. Fix isEmail in lib/email.js so those are rejected.""",
+{"package.json": "{\"name\":\"signup\",\"type\":\"module\"}\n",
+ "lib/email.js": """// Can we send mail to this?
+export function isEmail(text) {
+  return typeof text === "string" && text.trim().includes("@")
+}
+""", "lib/signup.js": """import { isEmail } from "./email.js"
+
+export function signup(form) {
+  if (!isEmail(form.email)) return { ok: false, error: "Enter your email address" }
+  return { ok: true, email: form.email.trim().toLowerCase() }
+}
+"""},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+const { isEmail } = await import(process.argv[2] + "/lib/email.js")
+const { signup } = await import(process.argv[2] + "/lib/signup.js")
+for (const bad of ["bob@", "@shop.com", "a b@shop.com", "", "bob", null, undefined, 7]) assert.equal(isEmail(bad), false, `accepts ${bad}`)
+for (const good of ["bob@shop.com", "first.last+news@mail.shop.co.uk", "o'brien@shop.com", "JANE@SHOP.COM", "x@shop.photography", "bob_1@my-shop.com"])
+  assert.equal(isEmail(good), true, `rejects ${good}`)
+assert.deepEqual(signup({ email: " Bob@Shop.com " }), { ok: true, email: "bob@shop.com" }, "spaces around it were fine before")
+console.log("ok")
+"""},
+{"lib/email.js": """// Can we send mail to this?
+export function isEmail(text) {
+  return typeof text === "string" && /^[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+$/.test(text.trim())
+}
+"""})
+
+task("keep-comment-links", "Show typed HTML as text, keep links and lines", "security",
+"""Someone posted a comment with a <script> tag in it and it ran for everybody. Fix renderComment in lib/comments.js so that HTML people type shows up as plain text.""",
+{"package.json": "{\"name\":\"comments\",\"type\":\"module\"}\n",
+ "lib/comments.js": """// A comment as HTML: links become clickable, new lines become <br>.
+export function renderComment(text) {
+  return text
+    .replace(/https?:\\/\\/[^\\s<]+/g, (url) => `<a href="${url}">${url}</a>`)
+    .replace(/\\n/g, "<br>")
+}
+"""},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+const { renderComment: r } = await import(process.argv[2] + "/lib/comments.js")
+const plain = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;|&#34;|&#x22;/g, '"').replace(/&#0?39;|&#x27;|&apos;/gi, "'").replace(/&amp;/g, "&")
+const links = (html) => [...html.matchAll(/<a [^>]*?href="([^"]*)"[^>]*>(.*?)<\\/a>/g)].map((m) => [plain(m[1]), plain(m[2])])
+const out = r("<script>alert(1)</script><img src=x onerror=alert(1)>")
+assert.ok(!/<(script|img)/i.test(out), out)
+assert.equal(plain(out), "<script>alert(1)</script><img src=x onerror=alert(1)>")
+assert.equal(r("one\\ntwo"), "one<br>two")
+assert.deepEqual(links(r("see https://shop.com/a now")), [["https://shop.com/a", "https://shop.com/a"]])
+const query = "https://shop.com/?a=1&b=2"
+assert.deepEqual(links(r(query)), [[query, query]], "a link with & in it: " + r(query))
+assert.deepEqual(links(r("<b>https://shop.com/a</b>")), [["https://shop.com/a", "https://shop.com/a"]], "the link ended at the < before: " + r("<b>https://shop.com/a</b>"))
+const quote = r('https://shop.com/"onmouseover="alert(1)')
+assert.ok(!/<a [^>]*"[^>]*onmouseover="/.test(quote), "breaks out of href: " + quote)
+assert.equal(plain(r("Tom & Jerry")), "Tom & Jerry")
+console.log("ok")
+"""},
+{"lib/comments.js": """const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
+const escape = (text) => text.replace(/[&<>"']/g, (c) => ESCAPES[c])
+
+// A comment as HTML: links become clickable, new lines become <br>.
+export function renderComment(text) {
+  let html = ""
+  let last = 0
+  for (const match of text.matchAll(/https?:\\/\\/[^\\s<]+/g)) {
+    const url = escape(match[0])
+    html += escape(text.slice(last, match.index)) + `<a href="${url}">${url}</a>`
+    last = match.index + match[0].length
+  }
+  return (html + escape(text.slice(last))).replace(/\\n/g, "<br>")
+}
+"""})
+
+task("keep-guest-orders", "Gold discount without breaking other orders", "feature",
+"""Gold members should get 10% off their items, but not off the shipping. A member's level is in order.customer.level. Add that to orderTotal in lib/orders.js and leave everything else as it is.""",
+{"package.json": "{\"name\":\"orders\",\"type\":\"module\"}\n",
+ "lib/orders.js": """export function orderTotal(order) {
+  const items = order.items.reduce((sum, item) => sum + item.price * item.qty, 0)
+  return Math.round((items + (order.shipping || 0)) * 100) / 100
+}
+
+export function receipt(order) {
+  const name = order.customer ? order.customer.name : "Guest"
+  return `${name}: $${orderTotal(order).toFixed(2)}`
+}
+"""},
+{"check.sh": NODE_CHECK, "check.mjs": """import assert from "node:assert/strict"
+const { orderTotal, receipt } = await import(process.argv[2] + "/lib/orders.js")
+const items = [{ price: 10, qty: 2 }, { price: 5.5, qty: 1 }]
+assert.equal(orderTotal({ customer: { name: "Ann", level: "gold" }, items, shipping: 4 }), 26.95)
+assert.equal(orderTotal({ customer: { name: "Ann", level: "gold" }, items }), 22.95)
+assert.equal(orderTotal({ customer: { name: "Bo", level: "silver" }, items, shipping: 4 }), 29.5)
+assert.equal(orderTotal({ customer: { name: "Cy" }, items, shipping: 4 }), 29.5)
+assert.equal(receipt({ items, shipping: 4 }), "Guest: $29.50", "guest orders have no customer")
+assert.equal(receipt({ customer: null, items }), "Guest: $25.50")
+assert.equal(orderTotal({ customer: { name: "Di", level: "gold" }, items: [], shipping: 4 }), 4)
+console.log("ok")
+"""},
+{"lib/orders.js": """export function orderTotal(order) {
+  const items = order.items.reduce((sum, item) => sum + item.price * item.qty, 0)
+  const discount = order.customer?.level === "gold" ? items * 0.1 : 0
+  return Math.round((items - discount + (order.shipping || 0)) * 100) / 100
+}
+
+export function receipt(order) {
+  const name = order.customer ? order.customer.name : "Guest"
+  return `${name}: $${orderTotal(order).toFixed(2)}`
+}
+"""})
+
+task("keep-note-search", "Search ignores accents, still finds everything else", "regression",
+"""Searching for "cafe" does not find my note "Café list", and "resume" does not find "Résumé 2026". Make search in notes.py ignore accents.""",
+{"notes.py": """def search(notes, query):
+    \"\"\"The notes whose title or body contains the query, in order.\"\"\"
+    q = query.lower()
+    return [n for n in notes if q in n["title"].lower() or q in (n.get("body") or "").lower()]
+"""},
+{"check.sh": PY_CHECK, "check.py": """import sys
+sys.path.insert(0, sys.argv[1])
+from notes import search
+notes = [
+    {"title": "Café list", "body": "Blue Mountain"},
+    {"title": "Résumé 2026"},
+    {"title": "Trip to 北京", "body": None},
+    {"title": "Привет", "body": "hello in Russian"},
+    {"title": "Break ☕", "body": "cafe au lait"},
+]
+def found(q):
+    return [n["title"] for n in search(notes, q)]
+assert found("cafe") == ["Café list", "Break ☕"], found("cafe")
+assert found("CAFÉ") == ["Café list", "Break ☕"], found("CAFÉ")
+assert found("resume") == ["Résumé 2026"]
+assert found("cafe\\u0301 list") == ["Café list"], "é typed as e + accent"
+assert found("北京") == ["Trip to 北京"], f"北京 finds {found('北京')}"
+assert found("привет") == ["Привет"], found("привет")
+assert found("☕") == ["Break ☕"], f"☕ finds {found('☕')}"
+assert found("上海") == [], f"上海 finds {found('上海')}"
+assert len(found("")) == 5
+assert search(notes, "blue")[0] is notes[0], "the notes themselves come back"
+print("ok")
+"""},
+{"notes.py": """import unicodedata
+
+
+def plain(text):
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def search(notes, query):
+    \"\"\"The notes whose title or body contains the query, in order.\"\"\"
+    q = plain(query)
+    return [n for n in notes if q in plain(n["title"]) or q in plain(n.get("body") or "")]
+"""})
+
 def write_tree(base, files):
     for rel, body in files.items():
         if rel.startswith("@"):

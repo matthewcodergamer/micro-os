@@ -1,0 +1,7 @@
+{
+  "id": "keep-note-search",
+  "title": "Search ignores accents, still finds everything else",
+  "category": "regression",
+  "prompt": "Searching for \"cafe\" does not find my note \"Caf\u00e9 list\", and \"resume\" does not find \"R\u00e9sum\u00e9 2026\". Make search in notes.py ignore accents.",
+  "timeout": 600
+}
