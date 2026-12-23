@@ -1,0 +1,48 @@
+Misty Eval Lab · 20 tasks × smart · model: opencode/big-pickle · results: /home/runner/.misty/evals/runs/2026-12-22T23-51-04-157.json
+[1/20] algo-merge-intervals       smart … PASS    25.5s    12k tok  6 tools
+[2/20] bug-in-another-file        smart … PASS      64s    24k tok  17 tools
+[3/20] debug-async-save           smart … PASS    39.6s   4.8k tok  9 tools
+[4/20] debug-cache-stampede       smart … PASS    76.6s    27k tok  12 tools
+[5/20] debug-from-stacktrace      smart … PASS    50.9s    25k tok  12 tools
+[6/20] debug-pagination           smart … PASS    37.2s   6.0k tok  11 tools
+[7/20] debug-shared-tags          smart … PASS    36.8s    15k tok  10 tools
+[8/20] feature-cli-json           smart … FAIL    46.6s   5.8k tok  11 tools
+[9/20] feature-undo-stack         smart … PASS    94.1s    13k tok  7 tools
+[10/20] instructions-release       smart … PASS    85.5s    21k tok  18 tools
+[11/20] multi-ask-inventory        smart … FAIL    86.9s    14k tok  23 tools
+[12/20] parse-csv-quotes           smart … PASS      67s   5.5k tok  11 tools
+[13/20] parse-duration             smart … PASS    85.2s   9.0k tok  11 tools
+[14/20] perf-dedupe                smart … PASS    39.7s   5.5k tok  8 tools
+[15/20] refactor-discounts         smart … PASS      45s    14k tok  9 tools
+[16/20] refactor-split-module      smart … PASS    33.6s   4.7k tok  6 tools
+[17/20] regression-guard           smart … PASS   122.2s    14k tok  19 tools
+[18/20] security-path-traversal    smart … PASS     399s    28k tok  25 tools
+[19/20] spec-slugify               smart … PASS     178s    23k tok  22 tools
+[20/20] ui-pricing-card            smart … PASS   119.3s    35k tok  19 tools
+
+Run 2026-12-22T23-51-04-157 · model opencode/big-pickle · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart       18/20    90%    1733s     308k   $0.000    266
+
+task                        category      smart   
+algo-merge-intervals        algorithms    pass    
+bug-in-another-file         debugging     pass    
+debug-async-save            debugging     pass    
+debug-cache-stampede        debugging     pass    
+debug-from-stacktrace       debugging     pass    
+debug-pagination            debugging     pass    
+debug-shared-tags           debugging     pass    
+feature-cli-json            feature       FAIL    
+feature-undo-stack          feature       pass    
+instructions-release        instructions  pass    
+multi-ask-inventory         multi-step    FAIL    
+parse-csv-quotes            parsing       pass    
+parse-duration              parsing       pass    
+perf-dedupe                 performance   pass    
+refactor-discounts          refactor      pass    
+refactor-split-module       refactor      pass    
+regression-guard            regression    pass    
+security-path-traversal     security      pass    
+spec-slugify                instructions  pass    
+ui-pricing-card             ui            pass    
