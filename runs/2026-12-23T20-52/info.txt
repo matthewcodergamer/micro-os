@@ -1,0 +1,1 @@
+opencode/deepseek-v4.1-flash-free both bfdf9bfaa195e28d031b7089ceb7619b285b1d62 claude/misty-polish

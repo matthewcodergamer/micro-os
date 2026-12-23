@@ -1,0 +1,56 @@
+Misty Eval Lab · 9 tasks × smart+plain × 2 · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T18-55-48-301.json
+[1/36] hard-cron                  smart … PASS    92.3s    12k tok  3 tools
+[2/36] hard-cron                  smart … PASS   761.1s    37k tok  21 tools
+[3/36] hard-cron                  plain … PASS     101s   7.7k tok  4 tools
+[4/36] hard-cron                  plain … PASS    92.8s    27k tok  10 tools
+[5/36] hard-glob                  smart … FAIL   900.1s    11k tok  3 tools  (timed out)
+[6/36] hard-glob                  smart … FAIL   827.6s    21k tok  4 tools  error: {"type":"output-limit","message":"Response still truncated after two output token limit continuations"}
+[7/36] hard-glob                  plain … FAIL   900.1s   5.1k tok  2 tools  (timed out)
+[8/36] hard-glob                  plain … FAIL   867.3s   5.4k tok  3 tools  error: {"type":"output-limit","message":"Response still truncated after two output token limit continuations"}
+[9/36] hard-jobs                  smart … PASS    81.7s    56k tok  6 tools
+[10/36] hard-jobs                  smart … PASS    78.8s    31k tok  12 tools
+[11/36] hard-jobs                  plain … PASS    90.1s    17k tok  7 tools
+[12/36] hard-jobs                  plain … PASS      58s    17k tok  6 tools
+[13/36] hard-json-patch            smart … PASS    97.2s    18k tok  10 tools
+[14/36] hard-json-patch            smart … PASS    47.6s    12k tok  7 tools
+[15/36] hard-json-patch            plain … PASS    75.7s    11k tok  5 tools
+[16/36] hard-json-patch            plain … PASS    62.2s    10k tok  5 tools
+[17/36] hard-merge                 smart … PASS   353.6s    31k tok  14 tools
+[18/36] hard-merge                 smart … PASS   166.4s    47k tok  7 tools
+[19/36] hard-merge                 plain … PASS   438.5s    28k tok  25 tools
+[20/36] hard-merge                 plain … PASS   198.2s    12k tok  8 tools
+[21/36] hard-risk                  smart … PASS   135.6s    17k tok  8 tools
+[22/36] hard-risk                  smart … PASS   176.2s    14k tok  10 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[23/36] hard-risk                  plain … FAIL     1.4s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[24/36] hard-risk                  plain … FAIL     1.5s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[25/36] hard-semver                smart … FAIL     1.9s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[26/36] hard-semver                smart … FAIL       2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[27/36] hard-semver                plain … FAIL       2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[28/36] hard-semver                plain … FAIL     2.1s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[29/36] hard-sheet                 smart … FAIL       2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[30/36] hard-sheet                 smart … FAIL     2.2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[31/36] hard-sheet                 plain … FAIL     2.3s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[32/36] hard-sheet                 plain … FAIL     2.1s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[33/36] hard-shop-bugs             smart … FAIL     2.1s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[34/36] hard-shop-bugs             smart … FAIL       2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[35/36] hard-shop-bugs             plain … FAIL     2.4s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+[36/36] hard-shop-bugs             plain … FAIL     2.2s      0 tok  0 tools  error: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to kee…
+
+Run 2026-12-23T18-55-48-301 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart       10/18    56%    3730s     307k   $0.000    105
+plain        8/18    44%    2900s     141k   $0.000     75
+
+Smart Mode vs plain: +11 points, 218% of the tokens
+
+task                        category      smart   plain   
+hard-cron                   hard          2/2     2/2     
+hard-glob                   hard          0/2     0/2     
+hard-jobs                   hard          2/2     2/2     
+hard-json-patch             hard          2/2     2/2     
+hard-merge                  hard          2/2     2/2     
+hard-risk                   hard          2/2     0/2     
+hard-semver                 hard          0/2     0/2     
+hard-sheet                  hard          0/2     0/2     
+hard-shop-bugs              hard          0/2     0/2     

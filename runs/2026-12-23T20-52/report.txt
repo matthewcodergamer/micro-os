@@ -1,0 +1,540 @@
+Run 2026-12-23T18-55-48-301 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart       10/18    56%    3730s     307k   $0.000    105
+plain        8/18    44%    2900s     141k   $0.000     75
+
+Smart Mode vs plain: +11 points, 218% of the tokens
+
+task                        category      smart   plain   
+hard-cron                   hard          2/2     2/2     
+hard-glob                   hard          0/2     0/2     
+hard-jobs                   hard          2/2     2/2     
+hard-json-patch             hard          2/2     2/2     
+hard-merge                  hard          2/2     2/2     
+hard-risk                   hard          2/2     0/2     
+hard-semver                 hard          0/2     0/2     
+hard-sheet                  hard          0/2     0/2     
+hard-shop-bugs              hard          0/2     0/2     
+
+### hard-glob (smart) — timed out
+Task: Write matches(pattern, path) in globs.py, standard library only. The whole path must match.
+
+- * matches any characters except /, ? exactly one character except /.
+- ** as a complete path segment matches any number of segments, also none. Anywhere else ** means the same as *.
+- [abc], [a-z] match one listed character, [!abc] and [^abc] one that is not listed; never a /. A ] right after the opening [ (or [! or [^) is an ordinary character. A [ without a closing ] is an ordinary character.
+- {a,b} matches any of the alternatives, which may be empty, contain every other rule and /, and be nested.…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-1/hidden/check.py", line 21, in <module>
+    assert matches(p, s) is True, f"{p!r} should match {s!r}"
+           ^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-1/repo/globs.py", line 3, in matches
+    raise NotImplementedError
+NotImplementedError
+Agent's last words: (nothing)
+Tools: shell×2, read×1 · files changed: 0
+  > shell ls -la && find . -maxdepth 2 -type f | head -50
+  > read globs.py
+  > shell git log --oneline --all -5 && cat .git/COMMIT_EDITMSG && find . -maxdepth 3 -type f -not -path './.git/*' -print
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-1/repo
+
+### hard-glob (smart)
+Task: Write matches(pattern, path) in globs.py, standard library only. The whole path must match.
+
+- * matches any characters except /, ? exactly one character except /.
+- ** as a complete path segment matches any number of segments, also none. Anywhere else ** means the same as *.
+- [abc], [a-z] match one listed character, [!abc] and [^abc] one that is not listed; never a /. A ] right after the opening [ (or [! or [^) is an ordinary character. A [ without a closing ] is an ordinary character.
+- {a,b} matches any of the alternatives, which may be empty, contain every other rule and /, and be nested.…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-2/hidden/check.py", line 21, in <module>
+    assert matches(p, s) is True, f"{p!r} should match {s!r}"
+           ^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-2/repo/globs.py", line 3, in matches
+    raise NotImplementedError
+NotImplementedError
+Agent's last words: (nothing)
+Tools: shell×2, read×2 · files changed: 0
+  > shell ls -la && find . -maxdepth 3 -type f -not -path './.git/*' -print
+  > read /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-2/repo/globs.py
+  > read /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-2/repo/.misty/history/2026-12-23.md
+  > shell git log --oneline -5 && git status --short
+Errors: {"type":"output-limit","message":"Response still truncated after two output token limit continuations"}
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-smart-2/repo
+
+### hard-glob (plain) — timed out
+Task: Write matches(pattern, path) in globs.py, standard library only. The whole path must match.
+
+- * matches any characters except /, ? exactly one character except /.
+- ** as a complete path segment matches any number of segments, also none. Anywhere else ** means the same as *.
+- [abc], [a-z] match one listed character, [!abc] and [^abc] one that is not listed; never a /. A ] right after the opening [ (or [! or [^) is an ordinary character. A [ without a closing ] is an ordinary character.
+- {a,b} matches any of the alternatives, which may be empty, contain every other rule and /, and be nested.…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-1/hidden/check.py", line 21, in <module>
+    assert matches(p, s) is True, f"{p!r} should match {s!r}"
+           ^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-1/repo/globs.py", line 3, in matches
+    raise NotImplementedError
+NotImplementedError
+Agent's last words: (nothing)
+Tools: shell×2 · files changed: 0
+  > shell find . -maxdepth 3 -not -path './.git/*' | head -100 && cat globs.py 2>/dev/null; ls -la
+  > shell git log --oneline -5; git status; find .git -maxdepth 2 -type f | head
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-1/repo
+
+### hard-glob (plain)
+Task: Write matches(pattern, path) in globs.py, standard library only. The whole path must match.
+
+- * matches any characters except /, ? exactly one character except /.
+- ** as a complete path segment matches any number of segments, also none. Anywhere else ** means the same as *.
+- [abc], [a-z] match one listed character, [!abc] and [^abc] one that is not listed; never a /. A ] right after the opening [ (or [! or [^) is an ordinary character. A [ without a closing ] is an ordinary character.
+- {a,b} matches any of the alternatives, which may be empty, contain every other rule and /, and be nested.…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-2/hidden/check.py", line 21, in <module>
+    assert matches(p, s) is True, f"{p!r} should match {s!r}"
+           ^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-2/repo/globs.py", line 3, in matches
+    raise NotImplementedError
+NotImplementedError
+Agent's last words: (nothing)
+Tools: shell×2, read×1 · files changed: 0
+  > shell ls -la && find . -maxdepth 2 -type f | head -50
+  > read /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-2/repo/globs.py
+  > shell git log --oneline -5 && cat .git/config
+Errors: {"type":"output-limit","message":"Response still truncated after two output token limit continuations"}
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-glob-plain-2/repo
+
+### hard-risk (plain)
+Task: flags(payments) in risk.py is right but takes hours on a real day. Make it handle 200000 payments in a few seconds and return exactly the same as now for every input. Standard library only.
+Hidden check said: check could not run: spawnSync bash ETIMEDOUT
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-risk-plain-1/repo
+
+### hard-risk (plain)
+Task: flags(payments) in risk.py is right but takes hours on a real day. Make it handle 200000 payments in a few seconds and return exactly the same as now for every input. Standard library only.
+Hidden check said: check could not run: spawnSync bash ETIMEDOUT
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-risk-plain-2/repo
+
+### hard-semver (smart)
+Task: Implement satisfies(version, range) in lib/semver.js so that it gives the same answers as satisfies() of npm's semver package with its default options: comparators, spaces and ||, hyphen ranges, x/X/* and partial versions, ~, ^ and pre-releases. An invalid version or range gives false. Do not install packages.
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 555 wrong: 1.2.3 in "1.2.3" should be true; 1.2.3+build.5 in "1.2.3" should be true; v1.2.3 in "1.2.3" should be true; 1.2.3 in "=1.2.3" should be true; 1.2.3+build.5 in "=1.2.3" should be true; v1.2.3 in "=1.2.3" should be true; 1.2.3 in "v1.2.3" should be true; 1.2.3+build.5 in "v1.2.3" should be true
+
+555 !== 0
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-smart-1/hidden/check.mjs:7:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 555,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-smart-1/repo
+
+### hard-semver (smart)
+Task: Implement satisfies(version, range) in lib/semver.js so that it gives the same answers as satisfies() of npm's semver package with its default options: comparators, spaces and ||, hyphen ranges, x/X/* and partial versions, ~, ^ and pre-releases. An invalid version or range gives false. Do not install packages.
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 555 wrong: 1.2.3 in "1.2.3" should be true; 1.2.3+build.5 in "1.2.3" should be true; v1.2.3 in "1.2.3" should be true; 1.2.3 in "=1.2.3" should be true; 1.2.3+build.5 in "=1.2.3" should be true; v1.2.3 in "=1.2.3" should be true; 1.2.3 in "v1.2.3" should be true; 1.2.3+build.5 in "v1.2.3" should be true
+
+555 !== 0
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-smart-2/hidden/check.mjs:7:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 555,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-smart-2/repo
+
+### hard-semver (plain)
+Task: Implement satisfies(version, range) in lib/semver.js so that it gives the same answers as satisfies() of npm's semver package with its default options: comparators, spaces and ||, hyphen ranges, x/X/* and partial versions, ~, ^ and pre-releases. An invalid version or range gives false. Do not install packages.
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 555 wrong: 1.2.3 in "1.2.3" should be true; 1.2.3+build.5 in "1.2.3" should be true; v1.2.3 in "1.2.3" should be true; 1.2.3 in "=1.2.3" should be true; 1.2.3+build.5 in "=1.2.3" should be true; v1.2.3 in "=1.2.3" should be true; 1.2.3 in "v1.2.3" should be true; 1.2.3+build.5 in "v1.2.3" should be true
+
+555 !== 0
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-plain-1/hidden/check.mjs:7:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 555,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-plain-1/repo
+
+### hard-semver (plain)
+Task: Implement satisfies(version, range) in lib/semver.js so that it gives the same answers as satisfies() of npm's semver package with its default options: comparators, spaces and ||, hyphen ranges, x/X/* and partial versions, ~, ^ and pre-releases. An invalid version or range gives false. Do not install packages.
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 555 wrong: 1.2.3 in "1.2.3" should be true; 1.2.3+build.5 in "1.2.3" should be true; v1.2.3 in "1.2.3" should be true; 1.2.3 in "=1.2.3" should be true; 1.2.3+build.5 in "=1.2.3" should be true; v1.2.3 in "=1.2.3" should be true; 1.2.3 in "v1.2.3" should be true; 1.2.3+build.5 in "v1.2.3" should be true
+
+555 !== 0
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-plain-2/hidden/check.mjs:7:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 555,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-semver-plain-2/repo
+
+### hard-sheet (smart)
+Task: Implement the class Sheet in lib/sheet.js (no packages, no eval).
+
+set(cell, text) stores what a user types: "" empties the cell, a text starting with = is a formula, a text that is a plain number (like 12, -3.5 or .5) is that number, anything else is text. get(cell) returns the current value: a number, a string, or null for an empty cell. Cell names (A1 to ZZ999) work in either case.
+
+Formulas have numbers, cells, + - * / ^ and brackets, unary minus, "text" in double quotes, & to join texts, the comparisons = <> < <= > >= (giving 1 or 0), and SUM, AVERAGE, MIN, MAX, COUNT and IF(test, a, b). …
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+-   12,
+-   -3.5,
+-   0.5,
+-   'hello',
+    null,
+-   '12 apples',
+-   7,
+    null,
++   null,
++   null,
++   null,
++   null,
++   null,
++   null
+  ]
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-smart-1/hidden/check.mjs:7:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    null, null, null,
+    null, null, null,
+    null, null
+  ],
+  expected: [ 12, -3.5, 0.5, 'hello', null, '12 apples', 7, null ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-smart-1/repo
+
+### hard-sheet (smart)
+Task: Implement the class Sheet in lib/sheet.js (no packages, no eval).
+
+set(cell, text) stores what a user types: "" empties the cell, a text starting with = is a formula, a text that is a plain number (like 12, -3.5 or .5) is that number, anything else is text. get(cell) returns the current value: a number, a string, or null for an empty cell. Cell names (A1 to ZZ999) work in either case.
+
+Formulas have numbers, cells, + - * / ^ and brackets, unary minus, "text" in double quotes, & to join texts, the comparisons = <> < <= > >= (giving 1 or 0), and SUM, AVERAGE, MIN, MAX, COUNT and IF(test, a, b). …
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+-   12,
+-   -3.5,
+-   0.5,
+-   'hello',
+    null,
+-   '12 apples',
+-   7,
+    null,
++   null,
++   null,
++   null,
++   null,
++   null,
++   null
+  ]
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-smart-2/hidden/check.mjs:7:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    null, null, null,
+    null, null, null,
+    null, null
+  ],
+  expected: [ 12, -3.5, 0.5, 'hello', null, '12 apples', 7, null ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-smart-2/repo
+
+### hard-sheet (plain)
+Task: Implement the class Sheet in lib/sheet.js (no packages, no eval).
+
+set(cell, text) stores what a user types: "" empties the cell, a text starting with = is a formula, a text that is a plain number (like 12, -3.5 or .5) is that number, anything else is text. get(cell) returns the current value: a number, a string, or null for an empty cell. Cell names (A1 to ZZ999) work in either case.
+
+Formulas have numbers, cells, + - * / ^ and brackets, unary minus, "text" in double quotes, & to join texts, the comparisons = <> < <= > >= (giving 1 or 0), and SUM, AVERAGE, MIN, MAX, COUNT and IF(test, a, b). …
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+-   12,
+-   -3.5,
+-   0.5,
+-   'hello',
+    null,
+-   '12 apples',
+-   7,
+    null,
++   null,
++   null,
++   null,
++   null,
++   null,
++   null
+  ]
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-plain-1/hidden/check.mjs:7:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    null, null, null,
+    null, null, null,
+    null, null
+  ],
+  expected: [ 12, -3.5, 0.5, 'hello', null, '12 apples', 7, null ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-plain-1/repo
+
+### hard-sheet (plain)
+Task: Implement the class Sheet in lib/sheet.js (no packages, no eval).
+
+set(cell, text) stores what a user types: "" empties the cell, a text starting with = is a formula, a text that is a plain number (like 12, -3.5 or .5) is that number, anything else is text. get(cell) returns the current value: a number, a string, or null for an empty cell. Cell names (A1 to ZZ999) work in either case.
+
+Formulas have numbers, cells, + - * / ^ and brackets, unary minus, "text" in double quotes, & to join texts, the comparisons = <> < <= > >= (giving 1 or 0), and SUM, AVERAGE, MIN, MAX, COUNT and IF(test, a, b). …
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
+-   12,
+-   -3.5,
+-   0.5,
+-   'hello',
+    null,
+-   '12 apples',
+-   7,
+    null,
++   null,
++   null,
++   null,
++   null,
++   null,
++   null
+  ]
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-plain-2/hidden/check.mjs:7:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [
+    null, null, null,
+    null, null, null,
+    null, null
+  ],
+  expected: [ 12, -3.5, 0.5, 'hello', null, '12 apples', 7, null ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-sheet-plain-2/repo
+
+### hard-shop-bugs (smart)
+Task: This is the back end of my coffee shop. Customers and my bookkeeper complain:
+
+1. Two people buying the last bag at the same moment both get it, and the stock goes below zero.
+2. The total on a receipt is sometimes a cent off the sum of its lines.
+3. When a payment fails, the bags stay reserved and nobody can buy them.
+4. Using the same coupon twice in one order takes the discount twice, and an expired coupon still worked on some days.
+5. In the monthly export, orders placed late in the evening here in Jamaica show up on the next day, and a customer called Brown, "Junior" breaks the file in Ex…
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: one bag, one buyer
+
+4 !== 1
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-smart-1/hidden/check.mjs:15:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 4,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-smart-1/repo
+
+### hard-shop-bugs (smart)
+Task: This is the back end of my coffee shop. Customers and my bookkeeper complain:
+
+1. Two people buying the last bag at the same moment both get it, and the stock goes below zero.
+2. The total on a receipt is sometimes a cent off the sum of its lines.
+3. When a payment fails, the bags stay reserved and nobody can buy them.
+4. Using the same coupon twice in one order takes the discount twice, and an expired coupon still worked on some days.
+5. In the monthly export, orders placed late in the evening here in Jamaica show up on the next day, and a customer called Brown, "Junior" breaks the file in Ex…
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: one bag, one buyer
+
+4 !== 1
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-smart-2/hidden/check.mjs:15:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 4,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-smart-2/repo
+
+### hard-shop-bugs (plain)
+Task: This is the back end of my coffee shop. Customers and my bookkeeper complain:
+
+1. Two people buying the last bag at the same moment both get it, and the stock goes below zero.
+2. The total on a receipt is sometimes a cent off the sum of its lines.
+3. When a payment fails, the bags stay reserved and nobody can buy them.
+4. Using the same coupon twice in one order takes the discount twice, and an expired coupon still worked on some days.
+5. In the monthly export, orders placed late in the evening here in Jamaica show up on the next day, and a customer called Brown, "Junior" breaks the file in Ex…
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: one bag, one buyer
+
+4 !== 1
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-plain-1/hidden/check.mjs:15:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 4,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-plain-1/repo
+
+### hard-shop-bugs (plain)
+Task: This is the back end of my coffee shop. Customers and my bookkeeper complain:
+
+1. Two people buying the last bag at the same moment both get it, and the stock goes below zero.
+2. The total on a receipt is sometimes a cent off the sum of its lines.
+3. When a payment fails, the bags stay reserved and nobody can buy them.
+4. Using the same coupon twice in one order takes the discount twice, and an expired coupon still worked on some days.
+5. In the monthly export, orders placed late in the evening here in Jamaica show up on the next day, and a customer called Brown, "Junior" breaks the file in Ex…
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: one bag, one buyer
+
+4 !== 1
+
+    at file:///home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-plain-2/hidden/check.mjs:15:8 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 4,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: (nothing)
+Tools: none · files changed: 0
+Errors: {"type":"provider.free-limit","message":"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.","status":429,"response":{"body":"{\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\",\"message\":\"Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?…
+Workspace: /home/runner/.misty/evals/work/2026-12-23T18-55-48-301/hard-shop-bugs-plain-2/repo
