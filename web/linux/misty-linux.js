@@ -45,11 +45,31 @@
     for (const fn of statusListeners) { try { fn(s, detail) } catch (_) {} }
   }
   // One char per byte in, one byte per char out: the line carries UTF-8 as is.
+  // OpenCode's server does small jobs all the time. A computer does not notice
+  // them, but emulated they keep most of the processor busy, and a phone's
+  // battery pays for it. The one on the saved machine is paused while its
+  // screen stands still and nobody types, and goes on at the first sign of
+  // either. (While it works for the user its screen always moves.)
+  let active = Date.now()
+  let resting = false
+  function wake() {
+    active = Date.now()
+    if (!resting) return
+    resting = false
+    command("pkill -CONT -o -f 'opencode serve'")
+  }
+  setInterval(() => {
+    if (resting || status !== "ready" || Date.now() - active < 25000 || !terminals.some((t) => t.program === "opencode")) return
+    resting = true
+    command("pkill -STOP -o -f 'opencode serve'")
+  }, 5000)
+
   const sendBytes = (port, text) => { if (vm) vm.serial_send_bytes(port, Uint8Array.from(text, (c) => c.charCodeAt(0) & 255)) }
   const command = (text) => sendBytes(control, text + "\n")
   const emit = (t, text) => {
     // Everything printed so far, so a Terminal opened later sees the screen.
     t.backlog = (t.backlog + text).slice(-64 * 1024)
+    if (t.program) wake()
     if (text.includes("\x1b[?1049l")) t.program = "" // it left the full screen
     for (const fn of t.listeners) { try { fn(text) } catch (_) {} }
   }
@@ -285,6 +305,7 @@
       vm = null
       await old.destroy()
       for (const t of terminals) { t.backlog = t.pending = t.program = ""; emit(t, "\x1bc") }
+      resting = false
     }
     known.clear()
     kindNow = kind
@@ -484,12 +505,16 @@
     screen(port = 0) { return terminals[port].backlog },
     onData(port, fn) { terminals[port].listeners.add(fn); return () => terminals[port].listeners.delete(fn) },
     onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn) },
-    send: sendBytes,
+    send(port, text) {
+      if (terminals[port].program) wake()
+      sendBytes(port, text)
+    },
     resize(port, rows, cols) {
       const t = terminals[port]
       if (t.rows === rows && t.cols === cols) return
       t.rows = rows
       t.cols = cols
+      if (t.program) wake()
       applySize(port)
     },
     run(port, text) { if (vm) vm.serial_send_bytes(port, new TextEncoder().encode(text + "\n")) },
