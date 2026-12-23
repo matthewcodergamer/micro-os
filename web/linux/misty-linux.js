@@ -62,6 +62,21 @@
   // on every visit, so a start that never finished is remembered.
   const GUARD = "misty.linux.starting"
   const guard = (on) => { try { on ? localStorage.setItem(GUARD, String(Date.now())) : localStorage.removeItem(GUARD) } catch (_) {} }
+  // A phone stops a page it does not show. When it goes on, its link to the
+  // proxy may be dead without having been told, and the guest's clock is late.
+  let relink = () => {}
+  const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  if (phone) {
+    let beat = Date.now()
+    setInterval(() => {
+      const stopped = Date.now() - beat
+      beat = Date.now()
+      if (stopped < 20000 || status !== "ready") return
+      relink()
+      command(`date -s @${Math.floor(Date.now() / 1000)} >/dev/null`)
+    }, 2000)
+  }
+
   addEventListener("pagehide", () => guard(false)) // left on purpose; a crash gives no warning
   let crashedBefore = false
   try { crashedBefore = localStorage.getItem(GUARD) !== null } catch (_) {}
@@ -305,6 +320,7 @@
     await within(saved ? 60000 : 300000, new Promise((resolve) => next.add_listener("emulator-ready", resolve)), "Starting the emulator")
     vm = next
     parts.tune(vm)
+    relink = parts.mendNetwork(vm, wisp)
     parts.streamDisk(vm, disk.read)
     if (saved) {
       await saved.memory(await parts.resumeMachine(vm, saved.devices))
@@ -431,7 +447,7 @@
     get resumed() { return resumed },
     get crashedBefore() { return crashedBefore },
     // Phones and iPads close a tab before Claude Code's machine has its 2 GB.
-    get smallMemory() { return /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) },
+    smallMemory: phone,
     set beforeRun(fn) { beforeRun = fn },
     start(options = {}) {
       if (starting && covers(options.kind)) return starting

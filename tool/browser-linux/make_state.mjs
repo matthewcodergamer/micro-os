@@ -103,7 +103,12 @@ if (AGENT) {
   }
   prologue = [...modes].map(([mode, value]) => `\x1b[?${mode}${value}`).join("") + "\x1b[0m"
 }
-console.log(await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
+for (let i = 0, open = 1; open && i < 6; i++) {
+  open = config.closeConnections(vm)
+  if (open) console.log(`[${secs()}s] closed ${open} connection(s) to the internet`)
+  await sleep(open ? 1500 : 0)
+}
+console.log(await sh("awk 'NR > 1 && $4 == \"01\" {print \"still open:\", $2, $3}' /proc/net/tcp; sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
 await sleep(1500)
 
 await vm.stop()

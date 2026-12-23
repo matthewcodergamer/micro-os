@@ -92,6 +92,85 @@ export function tune(vm) {
 }
 
 /**
+ * Keeps the guest's internet usable when the page's link to the proxy drops,
+ * which a phone does whenever it is locked or the browser is left. The
+ * emulator would leave every open connection hanging for good and lose the
+ * new ones until it links up again, 10 seconds later.
+ *
+ * Here open connections end when the link does, so programs notice and try
+ * again; new ones wait for the next link (the guest repeats its request for
+ * a connection by itself); and linking up again starts at once. Returns a
+ * function that replaces a link that may be dead without having said so.
+ */
+export function mendNetwork(vm, wisp) {
+  const net = vm.network_adapter
+  if (!net || !net.wispws || !net.connections) return () => {}
+  const url = wisp.replace(/^wisp/, "ws")
+  let failures = 0
+  let timer = null
+  const usable = () => net.wispws.readyState === 1 && net.connections[0].congestion > 0
+  function dropped() {
+    const streams = Object.entries(net.connections).filter(([id]) => id !== "0")
+    net.connections = { 0: { congestion: 0 } }
+    net.congested_buffer = []
+    for (const [, stream] of streams) try { stream.close_callback(3) } catch (_) {}
+  }
+  function link() {
+    clearTimeout(timer)
+    timer = null
+    if (!net.wispws) return // the machine was switched off
+    net.wispws = new WebSocket(url)
+    net.wispws.binaryType = "arraybuffer"
+    watch(net.wispws)
+  }
+  function watch(ws) {
+    ws.onmessage = (event) => {
+      failures = 0
+      const frame = new Uint8Array(event.data)
+      // Data for a connection that just closed: the emulator throws there.
+      if (frame[0] === 2 && !net.connections[new DataView(event.data).getUint32(1, true)]) return
+      net.process_incoming_wisp_frame(frame)
+    }
+    ws.onclose = () => {
+      if (ws !== net.wispws) return
+      dropped()
+      timer = setTimeout(link, Math.min(10000, 300 * 2 ** failures++))
+    }
+  }
+  net.register_ws = () => {} // the emulator's own way to link up again
+  if (net.wispws.readyState > 1) link()
+  else watch(net.wispws)
+  const send = net.send.bind(net)
+  net.send = (frame) => {
+    // A request for a TCP connection (IPv4, SYN without ACK) while there is no
+    // link: say nothing, the guest asks again after 1, 3 and 7 seconds.
+    if (frame[12] === 8 && frame[13] === 0 && frame[23] === 6 && !usable()) {
+      const flags = frame[14 + (frame[14] & 15) * 4 + 13]
+      if ((flags & 0x12) === 2) return
+    }
+    send(frame)
+  }
+  return () => {
+    const old = net.wispws
+    old.onmessage = old.onclose = null
+    try { old.close() } catch (_) {}
+    failures = 0
+    dropped()
+    link()
+  }
+}
+
+/**
+ * Ends the guest's connections to the internet from the outside. A saved
+ * machine must not hold any: after it resumed they lead nowhere.
+ */
+export function closeConnections(vm) {
+  const open = Object.values(vm.network_adapter?.tcp_conn || {})
+  for (const connection of open) connection.close()
+  return open.length
+}
+
+/**
  * Sets the clock, mixes in fresh randomness ([seed], hexadecimal: a saved
  * machine is a public file, and so is the random state inside it) and gets
  * the machine online; prints MISTY_NET_OK or _FAILED.
