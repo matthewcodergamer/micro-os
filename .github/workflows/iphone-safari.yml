@@ -1,0 +1,66 @@
+name: iPhone Safari
+
+# Opens the built browser edition in Mobile Safari on a simulated iPhone 11
+# and checks that the iPhone's keyboard opens and types. Runs after every web
+# build on main's workflow file, and when the test itself changes.
+
+on:
+  workflow_run:
+    workflows: ["Web edition"]
+    types: [completed]
+  push:
+    paths:
+      - "tool/iphone/**"
+      - ".github/workflows/iphone-safari.yml"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Branch that holds the built site (gh-pages is the live one)
+        default: ci/web-build
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iphone-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the built site
+        env:
+          SITE: ${{ inputs.site || (github.event.workflow_run.head_branch == 'main' && 'gh-pages') || 'ci/web-build' }}
+        run: |
+          # On a push the branch can say which build to look at.
+          [ "$GITHUB_EVENT_NAME" = push ] && [ -f tool/iphone/site ] && SITE=$(cat tool/iphone/site)
+          git clone -q --depth 1 --branch "$SITE" "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/site"
+          git -C "$RUNNER_TEMP/site" log -1 --format='%s'
+
+      - name: Test in Mobile Safari
+        id: test
+        continue-on-error: true
+        run: |
+          which xcodegen || brew install xcodegen
+          tool/iphone/run.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/iphone"
+
+      - name: Publish the pictures (ci/iphone-screenshots)
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/iphone"
+          git -C "$RUNNER_TEMP/site" log -1 --format='%s' > README.md
+          git init -q -b ci/iphone-screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "iPhone Safari for ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci/iphone-screenshots
+
+      - name: Fail when the keyboard did not open
+        if: steps.test.outcome == 'failure'
+        run: exit 1

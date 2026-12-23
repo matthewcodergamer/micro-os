@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../web/phone_keyboard.dart';
 import 'desktop_cursor.dart';
 
 /// App binding that lets the virtual trackpad sit in front of Flutter's
@@ -26,6 +28,9 @@ class MistyBinding extends WidgetsFlutterBinding {
     _misty ??= MistyBinding._();
     return WidgetsBinding.instance;
   }
+
+  @override
+  BinaryMessenger createBinaryMessenger() => PhoneKeyboard.watch(super.createBinaryMessenger());
 
   static double _uiScale = 1;
 

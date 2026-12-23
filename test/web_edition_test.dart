@@ -192,6 +192,14 @@ void main() {
       expect(() => DirectFileOps.mkdir(runtime, '/root/Documents/New'), throwsStateError);
     });
   });
+
+  test('the download bar fits the window and fills up', () {
+    String plain(String text) => text.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
+    expect(plain(WebShellPty.linuxProgress('0% of 95 MB', 49)), '${'\u2501' * 30}  0% of 95 MB');
+    expect(plain(WebShellPty.linuxProgress('42% of 95 MB', 30)).length, 30);
+    expect(plain(WebShellPty.linuxProgress('100% of 95 MB', 10)), '  100% of 95 MB');
+    expect(WebShellPty.linuxProgress('50% of 95 MB', 49), contains('\x1b[1;32m${'\u2501' * 15}\x1b[0m'));
+  });
 }
 
 class _FakeGuest implements ShareGuest {
@@ -214,12 +222,4 @@ class _FakeGuest implements ShareGuest {
     changes = <ShareChange>[];
     return result;
   }
-
-  test('the download bar fits the window and fills up', () {
-    String plain(String text) => text.replaceAll(RegExp('\x1b\\[[0-9;]*m'), '');
-    expect(plain(WebShellPty.linuxProgress('0% of 95 MB', 49)), '${'\u2501' * 30}  0% of 95 MB');
-    expect(plain(WebShellPty.linuxProgress('42% of 95 MB', 30)).length, 30);
-    expect(plain(WebShellPty.linuxProgress('100% of 95 MB', 10)), '  100% of 95 MB');
-    expect(WebShellPty.linuxProgress('50% of 95 MB', 49), contains('\x1b[1;32m${'\u2501' * 15}\x1b[0m'));
-  });
 }

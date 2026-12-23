@@ -17,6 +17,7 @@ import '../../services/image_clipboard.dart';
 import '../../services/linux_runtime.dart';
 import '../../services/misty_show.dart';
 import '../../services/recent_files.dart';
+import '../../web/phone_keyboard.dart';
 import '../drag_payload.dart';
 import '../glass.dart';
 import '../mac_icons.dart';
@@ -660,6 +661,7 @@ find -- "$1" -mindepth 1 -maxdepth 1 -printf '%y\0%s\0%T@\0%f\0' 2>/dev/null
   }
 
   Future<String?> _askName(String title, String initial) async {
+    PhoneKeyboard.prepare();
     final controller = TextEditingController(text: initial);
     final value = await showDialog<String>(
       context: context,

@@ -11,6 +11,7 @@ import '../../core/format.dart';
 import '../../core/note_markup.dart';
 import '../../core/theme.dart';
 import '../../services/linux_runtime.dart';
+import '../../web/phone_keyboard.dart';
 import '../glass.dart';
 import '../mac_menu.dart';
 import '../window_frame.dart' show WindowChrome;
@@ -197,6 +198,7 @@ class _NotesAppState extends State<NotesApp> {
   void _create({String initial = '# '}) {
     final folder = _folder;
     if (folder == null) return;
+    if (initial.length <= 2) PhoneKeyboard.prepare();
     _leave();
     final stamp = DateTime.now();
     final name = 'note-${stamp.millisecondsSinceEpoch}.md';

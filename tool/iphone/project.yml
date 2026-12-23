@@ -1,0 +1,22 @@
+# XcodeGen project for the test that drives Mobile Safari (see run.sh).
+name: MistySafari
+options:
+  bundleIdPrefix: dev.misty
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  MistySafariTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      CODE_SIGNING_ALLOWED: NO
+schemes:
+  MistySafariTests:
+    build:
+      targets:
+        MistySafariTests: [test]
+    test:
+      targets: [MistySafariTests]

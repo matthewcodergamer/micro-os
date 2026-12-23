@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../core/format.dart';
 import '../services/settings_store.dart';
 import '../services/system_controls.dart';
+import '../web/phone_keyboard.dart';
 import 'glass.dart';
 import 'lock_clock.dart';
 
@@ -130,6 +131,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   /// Swipe up (or tap the field) focuses the password field.
   void _reveal() {
+    PhoneKeyboard.prepare();
     setState(() => _error = null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _passwordFocus.requestFocus();

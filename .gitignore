@@ -43,3 +43,4 @@ Runner.app
 # Python
 __pycache__/
 *.pyc
+tool/iphone/*.xcodeproj/

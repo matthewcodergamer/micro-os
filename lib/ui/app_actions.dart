@@ -6,6 +6,7 @@ import '../core/linux_apps.dart';
 import '../core/theme.dart';
 import '../models/window_state.dart';
 import '../services/linux_runtime.dart';
+import '../web/phone_keyboard.dart';
 
 /// Whether [app] is in the Linux system. The browser edition and previews
 /// have no Ubuntu to look into, so nothing is called missing there.
@@ -70,6 +71,7 @@ Future<void> deleteLinuxApp(BuildContext context, LinuxApp app) async {
 
 /// The text for a new or changed name, or null when cancelled.
 Future<String?> askForName(BuildContext context, String title, String initial) async {
+  PhoneKeyboard.prepare();
   final controller = TextEditingController(text: initial);
   final dot = initial.lastIndexOf('.');
   // The name without its extension is selected, ready to be typed over.
