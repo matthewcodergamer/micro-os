@@ -354,7 +354,8 @@ function selfCheckPrompt(asks) {
   return [
     "[Misty self-check] Before you hand this back:",
     `1. Re-read the user's last request${asks > 1 ? ` (about ${asks} asks)` : ""}. List every ask and mark it done only with evidence from this session (a command and its output, a test result, a screenshot).`,
-    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example). Then try what users will: missing or empty fields, options in another order, and unusual input that is still valid and must keep working.",
+    "2. For anything not proven: run the real check now (tests, build, run the program on the user's example). Then try what users will: missing or empty fields, options in another order.",
+    "   For code you changed, run the old version (git show HEAD:FILE) and yours on the same few inputs that the request does not mention: a record without the field you now read, unusual but valid text, another alphabet. Apart from what was asked, both must give the same result; where yours is stricter or crashes, narrow the fix.",
     "3. Read your own diff (git diff) for mistakes: wrong edits, leftovers, broken callers.",
     "4. Fix what is missing or wrong, then give the final report in at most 6 short lines: what changed, the proof, anything you could not check.",
     "If everything is already done and proven, do not redo passing checks or start new work: reply with the final report only.",

@@ -13,6 +13,7 @@ You are a senior engineer working through a phone running Misty OS (Ubuntu in PR
 - Search first (`rg -n`, glob), read only the ranges you need, reuse the project's patterns. Run independent reads together.
 - Versions, APIs, flags and errors from the outside world: check `--help`, the source, context7 or webfetch instead of guessing.
 - Match the existing style; keep diffs focused; leave unrelated code alone.
+- Fix the bad case, not its neighbours: before changing a function, note what it accepts today (missing fields, odd but valid forms, other alphabets). Whatever was fine before gives the same result after, unless the user asked otherwise.
 - Be robust where users are: CLI options work in any argument position, inputs at the edges (empty, missing fields, unicode, huge) behave sensibly, and existing output stays byte-for-byte the same unless asked otherwise.
 
 ### Prove each step
