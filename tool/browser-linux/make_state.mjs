@@ -22,7 +22,7 @@ const OUT = path.resolve(arg("--out", path.join(LINUX, "state")))
 const WISP = arg("--wisp", "")
 const MEM = Number(arg("--mem", 512))
 const AGENT = arg("--agent", "")
-const PART = 40 * 1024 * 1024 // GitHub Pages refuses files over 100 MB
+const PART = 4 * 1024 * 1024 // small: the page holds one or two of them while it unpacks
 
 const { V86 } = await import(pathToFileURL(path.join(LINUX, "v86/libv86.mjs")))
 const config = await import(pathToFileURL(path.join(LINUX, "machine.mjs")))

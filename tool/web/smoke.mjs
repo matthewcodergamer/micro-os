@@ -32,6 +32,22 @@ function webkitRssMb() {
   }
 }
 
+/// What the page's own process has written to and must keep ("private dirty"):
+/// the closest thing here to the footprint iOS judges a tab by. WebKit's
+/// shared code and its other processes are left out.
+function footprintMb() {
+  try {
+    const pids = execSync("ps -eo pid,comm", { encoding: "utf8" }).split("\n")
+      .filter((line) => /WebKitWebProces|WebProcess/.test(line)).map((line) => line.trim().split(/\s+/)[0])
+    const kb = pids.map((pid) => {
+      try { return Number(fs.readFileSync(`/proc/${pid}/smaps_rollup`, "utf8").match(/Private_Dirty:\s+(\d+)/)[1]) } catch { return 0 }
+    })
+    return Math.round(Math.max(...kb) / 1024)
+  } catch {
+    return null
+  }
+}
+
 async function firstFrame(page) {
   return page.evaluate(() => new Promise((resolve) => {
     if (!document.getElementById("misty-boot")) return resolve(true)
@@ -277,6 +293,7 @@ async function run(name, context, { phone }) {
     await firstFrame(page)
     await page.waitForTimeout(2500)
     linux.rssBeforeMb = webkitRssMb()
+    linux.footprintBeforeMb = footprintMb()
     await page.evaluate(() => { location.hash = "open=terminal" })
     await linuxReady("startSeconds")
     await page.waitForTimeout(1500)
@@ -284,6 +301,7 @@ async function run(name, context, { phone }) {
     else await page.mouse.click(size.width / 2, size.height * 0.45)
     await page.waitForTimeout(800)
     linux.rssRunningMb = webkitRssMb()
+    linux.footprintRunningMb = footprintMb()
     const begun = Date.now()
     await inLinux("cat saved-check/hi.txt; echo ARCH_$(uname -m)", "hello\\s+ARCH_x86_64")
     linux.commandSeconds = Math.round((Date.now() - begun) / 100) / 10
@@ -304,8 +322,12 @@ async function run(name, context, { phone }) {
     await firstFrame(page)
     await page.waitForTimeout(2500)
     agent.rssBeforeMb = webkitRssMb()
+    agent.footprintBeforeMb = footprintMb()
     const begun = Date.now()
     await page.evaluate(() => { location.hash = "open=opencode" })
+    // The highest it gets while OpenCode loads: iOS would close the tab then.
+    agent.footprintPeakMb = 0
+    const peak = setInterval(() => { agent.footprintPeakMb = Math.max(agent.footprintPeakMb, footprintMb() || 0) }, 200)
     const on = (re, timeout) => page.waitForFunction((re) => new RegExp(re, "i").test(window.mistyLinux?.screen(1) || ""), re, { timeout, polling: 250 })
       .then(() => true, () => false)
     agent.ok = await on("Ask anything", 4 * 60e3)
@@ -313,7 +335,9 @@ async function run(name, context, { phone }) {
     agent.kind = await page.evaluate(() => window.mistyLinux?.kind)
     agent.resumed = await page.evaluate(() => window.mistyLinux?.resumed)
     await page.waitForTimeout(3000)
+    clearInterval(peak)
     agent.rssMb = webkitRssMb()
+    agent.footprintMb = footprintMb()
     await shot("opencode-screen").catch(() => {})
     // The processor time OpenCode takes while nobody uses it, right after it
     // resumed and a minute later: a phone's battery pays for it.
@@ -327,6 +351,7 @@ async function run(name, context, { phone }) {
     await page.waitForTimeout(45000)
     agent.cpuLater = await idle(10).catch((e) => String(e))
     agent.rssIdleMb = webkitRssMb()
+    agent.footprintIdleMb = footprintMb()
     if (agent.ok) {
       await touchTap(page, size.width / 2, size.height * 0.3)
       await page.waitForTimeout(800)
@@ -338,6 +363,7 @@ async function run(name, context, { phone }) {
       agent.answered = await on("5555", 8 * 60e3)
       agent.answerSeconds = Math.round((Date.now() - asked) / 1000)
       agent.rssAnsweredMb = webkitRssMb()
+      agent.footprintAnsweredMb = footprintMb()
       await page.waitForTimeout(1500)
       await shot("opencode-answer").catch(() => {})
     }
@@ -384,9 +410,9 @@ for (const r of report.runs) {
   console.log(`${r.name}: first frame ${r.firstFrameMs} ms, apps ${r.apps.filter((a) => a.ok).length}/${r.apps.length}, ` +
     `soak memory ${r.soak.startMb} -> ${r.soak.rounds.join(" -> ")} MB` +
     `, Linux ${r.linux.ok ? "" : "FAILED "}${r.linux.resumed ? "resumed" : "booted"} in ${r.linux.firstStartSeconds}/${r.linux.startSeconds} s ` +
-    `(${r.linux.rssBeforeMb} -> ${r.linux.rssRunningMb} MB), command ${r.linux.commandSeconds} s, internet ${r.linux.internet}` +
-    (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.rssBeforeMb} -> ${r.agent.rssMb} MB)` +
-      `, ${r.agent.answered ? `answered in ${r.agent.answerSeconds} s (${r.agent.rssAnsweredMb} MB)` : "no answer"}, idle processor ${r.agent.cpuAtFirst} then ${r.agent.cpuLater}` : "") +
+    `(${r.linux.footprintBeforeMb} -> ${r.linux.footprintRunningMb} MB), command ${r.linux.commandSeconds} s, internet ${r.linux.internet}` +
+    (r.agent.seconds ? `, OpenCode ${r.agent.ok ? "open" : "NOT open"} after ${r.agent.seconds} s (${r.agent.footprintBeforeMb} -> ${r.agent.footprintMb} MB, peak ${r.agent.footprintPeakMb} MB, idle ${r.agent.footprintIdleMb} MB)` +
+      `, ${r.agent.answered ? `answered in ${r.agent.answerSeconds} s (${r.agent.footprintAnsweredMb} MB)` : "no answer"}, idle processor ${r.agent.cpuAtFirst} then ${r.agent.cpuLater}` : "") +
     `, ${healthy(r) ? "OK" : "FAILED"}`)
 }
 process.exit(report.runs.every(healthy) ? 0 : 1)

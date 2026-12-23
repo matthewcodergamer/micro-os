@@ -478,13 +478,13 @@ if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 4400000 ]; then
 fi
 # With 3 GB or less Android starts closing apps while Chrome is opening. Use
 # what Chrome for Android uses on such phones: its low-end mode (smaller image
-# and tile caches), pages of different sites in one process, and no spare
-# process waiting for the next tab.
+# and tile caches), and no spare process waiting for the next tab. (Site
+# isolation stays on: it protects logins, and turning it off saved little.)
 if [ "${MEM_KB:-0}" -gt 0 ] && [ "$MEM_KB" -le 3200000 ]; then
   CHROMIUM_RENDERERS=1
   CHROMIUM_HEAP=384
   CHROMIUM_OFF="$CHROMIUM_OFF,SpareRendererForSitePerProcess"
-  CHROMIUM_EXTRA_ARGS+=(--enable-low-end-device-mode --disable-site-isolation-trials)
+  CHROMIUM_EXTRA_ARGS+=(--enable-low-end-device-mode)
 fi
 # Chromium's own single-instance handshake is unreliable here: its
 # SingletonSocket lived under Android's cache directory, which the system may

@@ -160,19 +160,31 @@
       unpacked.catch(() => {}) // reported below, once the download is over
       const packed = unpack.writable.getWriter()
       const size = `${Math.max(1, Math.round(manifest.bytes / 1e6))} MB`
+      const got = manifest.parts.map(() => 0)
+      const get = (i) => {
+        const blob = part(manifest.parts[i], (bytes) => {
+          got[i] = bytes
+          setStatus("loading", `${Math.floor(got.reduce((a, b) => a + b) * 100 / manifest.bytes)}% of ${size}`)
+        })
+        blob.catch(() => {}) // reported when its turn comes
+        return blob
+      }
+      // Small parts, three at a time: little to hold, and no waiting between.
+      const queue = []
       let at = 0
-      for (const file of manifest.parts) {
-        const progress = (got) => setStatus("loading", `${Math.floor((at + got) * 100 / manifest.bytes)}% of ${size}`)
-        const blob = await part(file, progress)
+      for (let i = 0; i < manifest.parts.length; i++) {
+        while (queue.length < 3 && i + queue.length < manifest.parts.length) queue.push(get(i + queue.length))
+        const blob = await queue.shift()
         const reader = blob.stream().getReader()
         for (;;) {
           const { done, value } = await reader.read()
           if (done) break
           await packed.write(value)
         }
+        got[i] = blob.size
         at += blob.size
-        progress(0)
       }
+      setStatus("loading", `100% of ${size}`)
       if (at !== manifest.bytes) throw new Error("Linux download is incomplete")
       await packed.close()
       await unpacked
