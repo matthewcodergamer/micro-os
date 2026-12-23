@@ -90,28 +90,12 @@ class WebShellPty implements Pty {
 
   int _linuxTerminal = 0;
 
-  // Both agents are Bun programs. Bun's top JIT tiers (DFG/FTL) emit x86
-  // code that the emulator must translate again; with only the baseline JIT
-  // a real "opencode run" took 4m37s instead of 6m04s in CI.
-  static const String _bunTiers = 'export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0; ';
-
-  // They work in ~/Misty/Projects, so what they build shows up in Finder.
-  static const Map<String, String> _agentScripts = <String, String>{
-    'opencode': '${_bunTiers}command -v opencode >/dev/null || { echo "Installing OpenCode..."; '
-        'apk add -q bash curl libgcc libstdc++ ripgrep git && '
-        'curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1; }; '
-        'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && '
-        // 2.x: one process instead of a background service beside it.
-        'if opencode --help 2>&1 | grep -q -- --standalone; then opencode --standalone; else opencode; fi',
-    'claude': '${_bunTiers}export USE_BUILTIN_RIPGREP=0; '
-        'command -v claude >/dev/null || { echo "Installing Claude Code..."; '
-        'apk add -q bash curl libgcc libstdc++ ripgrep git && '
-        'curl -fsSL https://claude.ai/install.sh | bash; }; '
-        'mkdir -p ~/Misty/Projects && cd ~/Misty/Projects && claude',
-  };
+  /// Coding agents that run in the browser's Linux, started there by its
+  /// `misty-agent` command (`web/linux/machine.mjs`).
+  static const Set<String> _agents = <String>{'opencode', 'claude'};
 
   /// Attaches this Terminal to the tab's real Linux, starting it if needed.
-  /// [agent] is a key of [_agentScripts]: it needs the larger machine and is
+  /// [agent] is one of [_agents]: it needs the larger machine and is
   /// started there.
   void _enterLinux({String? agent}) {
     if (!LinuxVm.available) {
@@ -130,7 +114,7 @@ class WebShellPty implements Pty {
       // Already running: show this Terminal's screen as it was left.
       final screen = LinuxVm.screen(terminal);
       if (screen.isNotEmpty) _out.add(Uint8List.fromList(screen.codeUnits));
-      if (agent != null) LinuxVm.run(terminal, _agentScripts[agent]!);
+      if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
       return;
     }
 
@@ -148,7 +132,7 @@ class WebShellPty implements Pty {
         case 'ready' when waiting:
           waiting = false;
           if (detail == 'offline') _println('\r\n${_red}Linux has no internet: the network proxy did not answer.$_reset');
-          if (agent != null) LinuxVm.run(terminal, _agentScripts[agent]!);
+          if (agent != null) LinuxVm.run(terminal, 'misty-agent $agent');
         case 'failed':
           _leaveLinux();
           _println('\r\n${_red}Linux could not start: ${detail ?? 'unknown error'}$_reset');
@@ -197,7 +181,7 @@ class WebShellPty implements Pty {
     final agentAt = arguments.indexOf('misty-agent');
     if (agentAt >= 0 && arguments.length > agentAt + 2) {
       final command = arguments[agentAt + 2];
-      if (_agentScripts.containsKey(command) && LinuxVm.available && LinuxVm.smallMemory) {
+      if (_agents.contains(command) && LinuxVm.available && LinuxVm.smallMemory) {
         _println('$_bold$command in a browser needs 2 to 3 GB of memory.$_reset');
         _println('A phone usually closes the tab before that, so it may reload. Your files are saved.');
         _println('The Android app runs it properly.');
@@ -206,7 +190,7 @@ class WebShellPty implements Pty {
         _emit(_prompt);
         return;
       }
-      if (_agentScripts.containsKey(command) && LinuxVm.available) {
+      if (_agents.contains(command) && LinuxVm.available) {
         _enterLinux(agent: command);
         return;
       }

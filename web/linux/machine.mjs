@@ -74,6 +74,29 @@ if [ -x /bin/bash ]; then bash -l; else sh -l; fi
 done
 END
 chmod +x /usr/local/bin/misty-tty`,
+  // Starts OpenCode or Claude Code, installing it first when needed. It works
+  // in ~/Misty/Projects, so what it builds shows up in Finder. Both are Bun
+  // programs: Bun's top JIT tiers emit x86 code that the emulator must
+  // translate again, and one real answer took 4m37s without them, 6m04s with.
+  // Alpine 3.19's musl has no statx, which OpenCode's screen needs.
+  `cat > /usr/local/bin/misty-agent <<'END'
+#!/bin/sh
+export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 USE_BUILTIN_RIPGREP=0
+if ! command -v "$1" >/dev/null; then
+echo "Installing $1..."
+apk add -q bash curl libgcc libstdc++ ripgrep git
+case "$1" in
+opencode) apk add -q -u -X https://dl-cdn.alpinelinux.org/alpine/v3.22/main 'musl>=1.2.5'
+curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path >/dev/null 2>&1 ;;
+claude) curl -fsSL https://claude.ai/install.sh | bash ;;
+esac
+fi
+mkdir -p ~/Misty/Projects; cd ~/Misty/Projects
+clear
+if [ "$1" = opencode ] && opencode --help 2>&1 | grep -q -- --standalone; then exec opencode --standalone; fi
+exec "$1"
+END
+chmod +x /usr/local/bin/misty-agent`,
   "setsid -c misty-tty < /dev/ttyS1 > /dev/ttyS1 2>&1 &",
   `stty -F /dev/ttyS${CONTROL} -echo; setsid sh < /dev/ttyS${CONTROL} > /dev/ttyS${CONTROL} 2>&1 &`,
 ]
