@@ -1,0 +1,83 @@
+Misty Eval Lab · 24 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-23T11-28-34-155.json
+[1/48] algo-merge-intervals       smart … PASS    13.4s   9.6k tok  4 tools
+[2/48] algo-merge-intervals       plain … PASS       8s   5.2k tok  3 tools
+[3/48] bug-in-another-file        smart … PASS    58.4s    16k tok  10 tools
+[4/48] bug-in-another-file        plain … PASS      11s   5.9k tok  4 tools
+[5/48] debug-async-save           smart … PASS    31.2s    14k tok  7 tools
+[6/48] debug-async-save           plain … PASS     8.9s   5.3k tok  3 tools
+[7/48] debug-cache-stampede       smart … PASS    22.2s   7.6k tok  5 tools
+[8/48] debug-cache-stampede       plain … PASS    19.8s   6.1k tok  5 tools
+[9/48] debug-from-stacktrace      smart … PASS    15.3s   7.1k tok  4 tools
+[10/48] debug-from-stacktrace      plain … PASS    11.6s   5.4k tok  3 tools
+[11/48] debug-pagination           smart … PASS    21.9s   8.3k tok  7 tools
+[12/48] debug-pagination           plain … PASS    11.8s   5.1k tok  5 tools
+[13/48] debug-shared-tags          smart … PASS    39.6s    18k tok  7 tools
+[14/48] debug-shared-tags          plain … PASS    12.7s   5.6k tok  4 tools
+[15/48] feature-cli-json           smart … PASS    14.2s   6.0k tok  4 tools
+[16/48] feature-cli-json           plain … FAIL     8.6s   5.3k tok  4 tools
+[17/48] feature-undo-stack         smart … PASS    29.8s    17k tok  7 tools
+[18/48] feature-undo-stack         plain … PASS    23.6s   8.0k tok  5 tools
+[19/48] instructions-release       smart … PASS    22.1s   8.4k tok  11 tools
+[20/48] instructions-release       plain … PASS    21.3s    20k tok  9 tools
+[21/48] keep-comment-links         smart … PASS   135.4s    21k tok  7 tools
+[22/48] keep-comment-links         plain … PASS    17.1s   6.0k tok  5 tools
+[23/48] keep-email-check           smart … PASS    33.8s    11k tok  9 tools
+[24/48] keep-email-check           plain … PASS    18.2s   7.2k tok  6 tools
+[25/48] keep-guest-orders          smart … PASS    11.4s   5.9k tok  4 tools
+[26/48] keep-guest-orders          plain … PASS     9.1s   5.0k tok  3 tools
+[27/48] keep-note-search           smart … PASS    13.7s   6.3k tok  5 tools
+[28/48] keep-note-search           plain … PASS    12.7s   5.9k tok  4 tools
+[29/48] multi-ask-inventory        smart … PASS    31.9s   9.3k tok  8 tools
+[30/48] multi-ask-inventory        plain … FAIL    12.6s   5.7k tok  3 tools
+[31/48] parse-csv-quotes           smart … PASS    21.4s   5.7k tok  5 tools
+[32/48] parse-csv-quotes           plain … PASS    15.6s   6.4k tok  5 tools
+[33/48] parse-duration             smart … PASS    41.6s   7.8k tok  5 tools
+[34/48] parse-duration             plain … PASS    17.6s   5.6k tok  3 tools
+[35/48] perf-dedupe                smart … PASS    14.9s   5.7k tok  3 tools
+[36/48] perf-dedupe                plain … PASS    11.6s   5.4k tok  4 tools
+[37/48] refactor-discounts         smart … PASS    13.3s    11k tok  5 tools
+[38/48] refactor-discounts         plain … PASS     6.5s   4.9k tok  2 tools
+[39/48] refactor-split-module      smart … PASS    11.3s   6.0k tok  3 tools
+[40/48] refactor-split-module      plain … PASS    13.3s   5.6k tok  6 tools
+[41/48] regression-guard           smart … PASS     9.7s   5.2k tok  2 tools
+[42/48] regression-guard           plain … PASS    24.6s   6.7k tok  6 tools
+[43/48] security-path-traversal    smart … PASS    37.5s   8.4k tok  3 tools
+[44/48] security-path-traversal    plain … FAIL    50.9s    11k tok  5 tools
+[45/48] spec-slugify               smart … PASS    30.6s    13k tok  4 tools
+[46/48] spec-slugify               plain … PASS      29s   8.2k tok  5 tools
+[47/48] ui-pricing-card            smart … PASS      41s    11k tok  8 tools
+[48/48] ui-pricing-card            plain … PASS     9.9s   6.7k tok  3 tools
+
+Run 2026-12-23T11-28-34-155 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart       24/24   100%     716s     241k   $0.000    137
+plain       21/24    88%     386s     162k   $0.000    105
+
+Smart Mode vs plain: +13 points, 149% of the tokens
+
+task                        category      smart   plain   
+algo-merge-intervals        algorithms    pass    pass    
+bug-in-another-file         debugging     pass    pass    
+debug-async-save            debugging     pass    pass    
+debug-cache-stampede        debugging     pass    pass    
+debug-from-stacktrace       debugging     pass    pass    
+debug-pagination            debugging     pass    pass    
+debug-shared-tags           debugging     pass    pass    
+feature-cli-json            feature       pass    FAIL    
+feature-undo-stack          feature       pass    pass    
+instructions-release        instructions  pass    pass    
+keep-comment-links          security      pass    pass    
+keep-email-check            regression    pass    pass    
+keep-guest-orders           feature       pass    pass    
+keep-note-search            regression    pass    pass    
+multi-ask-inventory         multi-step    pass    FAIL    
+parse-csv-quotes            parsing       pass    pass    
+parse-duration              parsing       pass    pass    
+perf-dedupe                 performance   pass    pass    
+refactor-discounts          refactor      pass    pass    
+refactor-split-module       refactor      pass    pass    
+regression-guard            regression    pass    pass    
+security-path-traversal     security      pass    FAIL    
+spec-slugify                instructions  pass    pass    
+ui-pricing-card             ui            pass    pass    
