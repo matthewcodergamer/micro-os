@@ -25,9 +25,11 @@
 //   onData(terminal, fn) -> unsubscribe    output, one char per byte
 //   send(terminal, text) / resize(terminal, rows, cols) / run(terminal, command)
 //   screen(terminal)           what it printed so far
+//   wants(rows, cols)          the size of the window that waits for it
 //   smallMemory                a phone or tablet: ask before starting "claude"
 //   status, kind, resumed      "off" | "loading" | "booting" | "ready" | "failed"
-//   onStatus(fn) -> unsubscribe   fn(status, detail); loading's detail is "42% of 61 MB"
+//   onStatus(fn) -> unsubscribe   fn(status, detail); loading's detail is "42% of 61 MB",
+//                              booting's is how long it has been waking, "12 s"
 //   shareWrite / shareRemove / sharePoll   the shared folder (see below)
 (function () {
   const base = new URL("./", document.currentScript ? document.currentScript.src : location.href).href
@@ -38,7 +40,9 @@
   let kindNow = ""
   let resumed = false
   let control = 2
-  const terminals = [0, 1].map(() => ({ listeners: new Set(), backlog: "", pending: "", timer: null, users: 0, rows: 0, cols: 0, program: "", modes: "" }))
+  // fresh: a program drew itself for the window that is about to be attached.
+  const terminals = [0, 1].map(() => ({ listeners: new Set(), backlog: "", pending: "", timer: null, users: 0, rows: 0, cols: 0, program: "", modes: "", fresh: false }))
+  let wanted = { rows: 0, cols: 0 }
 
   const setStatus = (s, detail) => {
     status = s
@@ -313,7 +317,7 @@
       const old = vm
       vm = null
       await old.destroy()
-      for (const t of terminals) { t.backlog = t.pending = t.program = ""; emit(t, "\x1bc") }
+      for (const t of terminals) { t.backlog = t.pending = t.program = ""; t.fresh = false; emit(t, "\x1bc") }
       resting = false
     }
     known.clear()
@@ -364,16 +368,42 @@
     }
     if (beforeRun) await beforeRun()
     vm.run()
+    // The program that is open draws itself for the window that waits, before
+    // anything else is asked of the machine; until it has, nobody is told that
+    // it is ready, and the window can say how long it has been waking.
+    let drawn = null
+    if (saved && saved.manifest.agent && wanted.rows) {
+      const t = terminals[parts.AGENT_TERMINAL]
+      const since = Date.now()
+      const clock = setInterval(() => setStatus("booting", `${Math.round((Date.now() - since) / 1000)} s`), 1000)
+      let printed = 0
+      const drew = new Promise((resolve) => t.listeners.add(function first(text) {
+        if ((printed += text.length) < 600) return
+        t.listeners.delete(first)
+        setTimeout(resolve, 250) // the rest of the picture
+      }))
+      drawn = within(300000, drew, "Waking " + saved.manifest.agent).finally(() => clearInterval(clock))
+      drawn.catch(() => {})
+      Object.assign(t, wanted, { fresh: true })
+      applySize(parts.AGENT_TERMINAL)
+    }
     if (!saved) {
       await within(600000, hear(/CONTROL_UP/), "Starting Linux")
       shown = true
     }
     command(parts.online(parts.randomSeed()))
-    const connected = await within(90000, hear(/MISTY_NET_(OK|FAILED)/), "The network").then((m) => m[1] === "OK", () => false)
-    // A program redraws when its window's size arrives; a shell on Ctrl-L.
-    terminals.forEach((t, port) => { applySize(port); if (!t.program) sendBytes(port, "\x0c") })
-    await new Promise((r) => setTimeout(r, 400))
-    setStatus("ready", connected ? "online" : "offline")
+    const network = within(90000, hear(/MISTY_NET_(OK|FAILED)/), "The network").then((m) => m[1] === "OK", () => false)
+    if (drawn) {
+      await drawn
+      terminals.forEach((t, port) => { if (!t.program) sendBytes(port, "\x0c") })
+      setStatus("ready", "")
+    } else {
+      const connected = await network
+      // A program redraws when its window's size arrives; a shell on Ctrl-L.
+      terminals.forEach((t, port) => { applySize(port); if (!t.program) sendBytes(port, "\x0c") })
+      await new Promise((r) => setTimeout(r, 400))
+      setStatus("ready", connected ? "online" : "offline")
+    }
     setTimeout(() => { if (vm === next) guard(false) }, 15000)
     setTimeout(() => disk.tidy().catch(() => {}), 60000)
   }
@@ -499,7 +529,9 @@
       const free = terminals.findIndex((t) => t.users === 0 && !t.program)
       const port = open >= 0 ? open : free < 0 ? 0 : free
       const t = terminals[port]
-      if (open >= 0) {
+      if (open >= 0 && t.fresh) {
+        t.fresh = false
+      } else if (open >= 0) {
         // A new window needs the whole picture again: the program draws it
         // when its size changes, so the size is one row off until the window
         // tells its own.
@@ -512,6 +544,7 @@
     },
     detach(port) { terminals[port].users = Math.max(0, terminals[port].users - 1) },
     screen(port = 0) { return terminals[port].backlog },
+    wants(rows, cols) { wanted = { rows, cols } },
     onData(port, fn) { terminals[port].listeners.add(fn); return () => terminals[port].listeners.delete(fn) },
     onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn) },
     send(port, text) {

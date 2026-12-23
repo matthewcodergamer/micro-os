@@ -134,6 +134,11 @@ jobs:
             curl -s -o /dev/null -H 'Accept-Encoding: gzip, br' -w "$f %{http_code} %{size_download} bytes sent\n" "https://matthewcodergamer.github.io/micro-os/$f" | tee -a build/web-smoke/slow/live.txt
           done
 
+      - name: OpenCode on a slow connection (WebKit)
+        id: slow-opencode
+        continue-on-error: true
+        run: PROXY=silent timeout 600 node tool/web/slow_opencode.mjs build/web /micro-os/ build/web-smoke/slow-opencode 20
+
       - name: The same visit to the version that is live now
         if: github.ref != 'refs/heads/main'
         continue-on-error: true
@@ -201,7 +206,7 @@ jobs:
           path: build/web
 
       - name: Fail when the smoke test failed
-        if: steps.smoke.outcome == 'failure' || steps.slow.outcome == 'failure'
+        if: steps.smoke.outcome == 'failure' || steps.slow.outcome == 'failure' || steps.slow-opencode.outcome == 'failure'
         run: exit 1
 
 

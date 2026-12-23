@@ -39,7 +39,11 @@ const vm = new V86({
 })
 await new Promise((r) => vm.add_listener("emulator-ready", r))
 config.tune(vm)
+let lastRead = Date.now()
+const pieces = new Set()
 config.streamDisk(vm, async (i) => {
+  lastRead = Date.now()
+  pieces.add(i)
   const piece = new Uint8Array(Math.min(config.CHUNK, diskBytes - i * config.CHUNK))
   fs.readSync(disk, piece, 0, piece.length, i * config.CHUNK)
   return piece
@@ -109,6 +113,34 @@ for (let i = 0, open = 1; open && i < 6; i++) {
   await sleep(open ? 1500 : 0)
 }
 console.log(await sh("awk 'NR > 1 && $4 == \"01\" {print \"still open:\", $2, $3}' /proc/net/tcp; sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
+if (AGENT) {
+  // Without its files' pages the program cannot even draw: a phone that just
+  // downloaded the machine would fetch another 25 MB in a hundred requests,
+  // for a minute, before anything showed. So it is used a little here, as it
+  // will be there, and what that needs is saved with it.
+  pieces.clear()
+  const port = config.AGENT_TERMINAL
+  const settle = async (quiet, most) => { for (const end = Date.now() + most; Date.now() < end && Date.now() - lastRead < quiet;) await sleep(250) }
+  const size = (rows, cols) => sh(`stty -F /dev/ttyS${port} rows ${rows} cols ${cols}`)
+  const key = (text) => vm.serial_send_bytes(port, new TextEncoder().encode(text))
+  await sh("cat /sys/block/sda/queue/read_ahead_kb > /tmp/ra; echo 32 > /sys/block/sda/queue/read_ahead_kb")
+  for (const [rows, cols] of [[44, 49], [40, 120]]) {
+    const from = out[port].length
+    await size(rows, cols)
+    await wait(port, /Ask anything|ctrl\+p/, 300e3, from)
+    await settle(6000, 60e3)
+  }
+  for (const text of [..."hello"]) { key(text); await sleep(1500) }
+  await settle(4000, 60e3)
+  for (let i = 0; i < 5; i++) { key("\x7f"); await sleep(700) }
+  // What the page asks of every machine that wakes up.
+  if (WISP) await sh(config.online(config.randomSeed()), 120e3)
+  await size(31, 77)
+  await settle(12000, 180e3)
+  await sh("cat /tmp/ra > /sys/block/sda/queue/read_ahead_kb; rm /tmp/ra")
+  console.log(`[${secs()}s] ${AGENT} was used a little: ${pieces.size} pieces of the disk`)
+  console.log(await sh("free -m"))
+}
 await sleep(1500)
 
 await vm.stop()

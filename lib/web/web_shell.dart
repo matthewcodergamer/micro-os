@@ -78,7 +78,11 @@ class WebShellPty implements Pty {
   void resize(int rows, int cols) {
     if (cols > 0) _cols = cols;
     if (rows > 0) _rows = rows;
-    if (_linuxTerminal >= 0) LinuxVm.resize(_linuxTerminal, _rows, _cols);
+    if (_linuxTerminal >= 0) {
+      LinuxVm.resize(_linuxTerminal, _rows, _cols);
+    } else if (_inLinux) {
+      LinuxVm.wants(_rows, _cols);
+    }
   }
 
   // ------------------------------------------------------ real Linux (VM)
@@ -114,13 +118,21 @@ class WebShellPty implements Pty {
       _println('${_dim}Linux is emulated inside this tab, so Claude Code needs minutes for each answer '
           'and about 2 GB of memory. The Android app runs it at full speed.$_reset');
     }
+    final name = switch (agent) { 'opencode' => 'OpenCode', 'claude' => 'Claude Code', _ => 'Linux' };
     var waiting = true;
+    var downloading = false;
+    LinuxVm.wants(_rows, _cols);
     _linuxOff.add(LinuxVm.onStatus((status, detail) {
       switch (status) {
         case 'loading' when detail != null && detail.isNotEmpty:
-          _emit('\r$_esc[K${_dim}Getting ${agent == 'opencode' ? 'OpenCode' : 'Linux'} ready: $detail$_reset');
+          if (!downloading) {
+            downloading = true;
+            _println('$_bold$name$_reset is downloading. This happens\r\nonce; next time it opens from this device.\r\n');
+          }
+          _emit('\r$_esc[K${linuxProgress(detail, _cols)}');
         case 'booting':
-          _emit('\r$_esc[K${_dim}Starting ${agent == 'opencode' ? 'OpenCode' : 'Linux'}...$_reset');
+          final waited = detail == null || detail.isEmpty ? '' : ', $detail';
+          _emit('\r$_esc[K${_dim}Waking $name$waited$_reset');
         case 'ready' when waiting:
           waiting = false;
           _takeTerminal(agent);
@@ -133,6 +145,14 @@ class WebShellPty implements Pty {
       }
     }));
     unawaited(LinuxVm.start(kind: kind).catchError((Object _) {}));
+  }
+
+  /// "42% of 95 MB" as a bar that fits a window [cols] wide.
+  static String linuxProgress(String detail, int cols) {
+    final percent = (int.tryParse(detail.split('%').first) ?? 0).clamp(0, 100);
+    final width = (cols - detail.length - 2).clamp(0, 30);
+    final done = (width * percent / 100).round();
+    return '$_green${'\u2501' * done}$_reset$_dim${'\u2501' * (width - done)}$_reset  $detail';
   }
 
   /// Shows one of the running machine's Terminals in this window: the one

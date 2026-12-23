@@ -29,6 +29,7 @@ extension type _MistyLinux._(JSObject _) implements JSObject {
   external JSFunction onStatus(JSFunction fn);
   external void send(int terminal, String text);
   external void resize(int terminal, int rows, int cols);
+  external void wants(int rows, int cols);
   external void run(int terminal, String command);
   external JSPromise<JSAny?> shareWrite(String path, JSUint8Array? data);
   external void shareRemove(String path);
@@ -81,6 +82,10 @@ abstract final class LinuxVm {
 
   /// Whether it resumed from the saved machine (rather than booting).
   static bool get resumed => _mistyLinux?.resumed ?? false;
+
+  /// The size of the window that waits for Linux, so that a program which is
+  /// already open can draw for it as soon as the machine wakes.
+  static void wants(int rows, int cols) => _mistyLinux?.wants(rows, cols);
 
   static Future<void> start({String kind = 'base'}) async {
     await _mistyLinux!.start(<String, Object>{'kind': kind}.jsify()).toDart;

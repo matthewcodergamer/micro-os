@@ -8,6 +8,7 @@ abstract final class LinuxVm {
   static String get status => 'off';
   static String get kind => '';
   static bool get resumed => false;
+  static void wants(int rows, int cols) {}
   static Future<void> start({String kind = 'base'}) async => throw UnsupportedError('No browser');
   static bool covers(String kind) => false;
   static int attach({String? program}) => 0;
