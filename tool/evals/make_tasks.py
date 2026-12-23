@@ -1396,7 +1396,7 @@ export function renderComment(text) {
 """})
 
 task("keep-guest-orders", "Gold discount without breaking other orders", "feature",
-"""Gold members should get 10% off their items, but not off the shipping. A member's level is in order.customer.level. Add that to orderTotal in lib/orders.js and leave everything else as it is.""",
+"""Gold members should get 10% off their items, but not off the shipping. Those are the orders where order.customer.level is "gold". Add that to orderTotal in lib/orders.js and leave everything else as it is.""",
 {"package.json": "{\"name\":\"orders\",\"type\":\"module\"}\n",
  "lib/orders.js": """export function orderTotal(order) {
   const items = order.items.reduce((sum, item) => sum + item.price * item.qty, 0)
