@@ -1,7 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/gestures.dart' show DelayedMultiDragGestureRecognizer, ImmediateMultiDragGestureRecognizer, MultiDragGestureRecognizer;
+import 'package:flutter/gestures.dart' 
+    show
+        DelayedMultiDragGestureRecognizer,
+        GestureMultiDragStartCallback,
+        ImmediateMultiDragGestureRecognizer,
+        MultiDragGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

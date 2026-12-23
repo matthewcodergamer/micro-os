@@ -6,7 +6,6 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../app_scope.dart';
 import '../core/linux_apps.dart';
 import '../models/window_state.dart';
 import '../services/file_ops.dart';
