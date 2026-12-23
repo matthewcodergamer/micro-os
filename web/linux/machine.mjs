@@ -78,15 +78,17 @@ export function streamDisk(vm, read) {
 /**
  * How eagerly the emulator compiles the guest's code to WebAssembly. Its own
  * settings suit long computations; short commands and big programs such as
- * OpenCode spend more time compiling than running. Compiling only what runs
- * five times as much, in smaller units, made Python, Node and git start up
- * to three times faster here and took a third less memory. Call it once the
- * emulator is ready.
+ * OpenCode spend more time compiling than running, and the compiled code is
+ * most of what a tab holds. Compiling only what runs ten times as much, one
+ * page of code at a time, started Python, Node and git up to three times
+ * faster here and cut the compiled code to a sixth. Call it once the emulator
+ * is ready.
  */
 export function tune(vm) {
   const { cpu } = vm.v86
-  cpu.set_jit_config(5, 1000 * 1000) // JIT_HOTNESS_THRESHOLD, was 200 000
+  cpu.set_jit_config(5, 2000 * 1000) // JIT_HOTNESS_THRESHOLD, was 200 000
   cpu.set_jit_config(3, 50) // MAX_EXTRA_BASIC_BLOCKS, was 250
+  cpu.set_jit_config(1, 1) // MAX_PAGES, was 3
 }
 
 /**
