@@ -1,8 +1,204 @@
-Run 2026-12-23T23-59-46-693 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7 · UNFINISHED (resume: misty-eval run --resume)
+Run 2026-12-24T00-20-19-943 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
 
 mode       passed   rate     time   tokens     cost  tools
-smart         0/0      -       0s        0   $0.000      0
-plain         0/0      -       0s        0   $0.000      0
-The provider's usage limit was reached: the rest is not counted.
+smart        9/12    75%    1584s     292k   $0.000    119
+plain        9/12    75%     936s     206k   $0.000     90
+
+Smart Mode vs plain: +0 points, 142% of the tokens
 
 task                        category      smart   plain   
+hard-bug-report             hard          FAIL    FAIL    
+hard-cache                  hard          pass    FAIL    
+hard-cron                   hard          pass    pass    
+hard-jobs                   hard          pass    pass    
+hard-json-patch             hard          pass    pass    
+hard-log-query              hard          FAIL    FAIL    
+hard-migrate                hard          pass    pass    
+hard-recurring              hard          pass    pass    
+hard-risk                   hard          pass    pass    
+hard-shop-bugs              hard          pass    pass    
+hard-split                  hard          pass    pass    
+hard-template               hard          FAIL    pass    
+
+### hard-bug-report (smart)
+Task: Users of this room booking tool sent these complaints. Find the cause of each in the code and fix it there, so that the tool does what README.md says, also in cases like theirs that they did not run into. Keep the command line and the file format; the existing test must keep passing.
+
+1. "Ana has Blue from 9 to 10 and I can't book it from 10 to 11."
+2. "I booked 14:00-15:00. The next day the list says 02:00-03:00."
+3. "I cancelled number 1, and the next booking got the number of somebody else's booking. When I cancelled mine, theirs was gone too."
+4. "Two of us were in the same room at the sam…
+Hidden check said: the report of December: got ['2 h', '1 h'], expected ['3 h']
+Agent's last words: Fixed all six causes in `rooms/model.py`, `rooms/store.py`, `rooms/service.py`, and `rooms/cli.py`:
+
+- Touching bookings no longer conflict (`09:00-10:00` can be followed by `10:00-11:00`), and zero-length bookings are rejected.
+- Times are saved in 24-hour format (`14:00` stays `14:00`).
+- Booking IDs no longer collide after cancellation; only the matching booking is removed.
+- Room comparisons are trimmed and case-insensitive.
+- Reports use full elapsed seconds, include the portion of bookings…
+Tools: shell×4 · files changed: 12
+  > shell ls -la && cat README.md
+  > shell find rooms tests -type f -maxdepth 3 -print -exec echo '---' \; -exec cat {} \;
+  > shell python3 - <<'PY' from pathlib import Path p=Path('rooms/model.py') s=p.read_text() s=s.replace(' return self.start <= end and start <= self.end', ' return self.start < end and start < self.end') s=s.r…
+  > shell tmp=$(mktemp -d) && cd "$tmp" && export PYTHONPATH=/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-bug-report-smart/repo && \ python3 -m rooms book Blue 2026-03-02T09:00 2026-03-02T10:00 -…
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-bug-report-smart/repo
+
+### hard-bug-report (plain)
+Task: Users of this room booking tool sent these complaints. Find the cause of each in the code and fix it there, so that the tool does what README.md says, also in cases like theirs that they did not run into. Keep the command line and the file format; the existing test must keep passing.
+
+1. "Ana has Blue from 9 to 10 and I can't book it from 10 to 11."
+2. "I booked 14:00-15:00. The next day the list says 02:00-03:00."
+3. "I cancelled number 1, and the next booking got the number of somebody else's booking. When I cancelled mine, theirs was gone too."
+4. "Two of us were in the same room at the sam…
+Hidden check said: the report of December: got ['2 h', '1 h'], expected ['3 h']
+Agent's last words: Fixed all six issues in the code while keeping the CLI and file format unchanged:
+
+1. **Back-to-back bookings** — `Booking.overlaps` used inclusive boundaries; now treats touching endpoints as non-overlapping.
+2. **Times after noon saved as morning** — `format_time` used 12-hour `%I`; now uses 24-hour `%H`.
+3. **Booking IDs reused/duplicated** — `Store.add` used list length instead of the maximum existing ID; now allocates `max(id) + 1`.
+4. **Case-variant room conflicts** — room comparison now t…
+Tools: shell×5 · files changed: 12
+  > shell find . -type f -not -path './.git/*' | head -100
+  > shell ls -la && cat README.md
+  > shell for f in rooms/*.py tests/*.py; do echo "=== $f ==="; nl -ba "$f"; done
+  > shell python3 - <<'PY' from pathlib import Path p = Path('rooms/model.py') s = p.read_text() s = s.replace('return self.start <= end and start <= self.end', 'return self.start < end and start < self.end') s…
+  > shell tmp=$(mktemp -d); cd "$tmp" python3 -m rooms --help >/dev/null 2>&1 || true PYTHONPATH=/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-bug-report-plain/repo python3 -m rooms book Blue 2026…
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-bug-report-plain/repo
+
+### hard-cache (plain)
+Task: Write lib/cache.js with createCache({ max, ttl, now = Date.now }) as an ES module, no dependencies.
+
+- set(key, value, ttl) stores a value for ttl milliseconds (default: the cache's ttl; no ttl at all means it never expires). An entry is expired as soon as now() reaches the moment it was set plus its ttl.
+- get(key) returns the value, or undefined when it is missing or expired. has(key) says whether get would find it. peek(key) is get without counting as a use.
+- At most max entries. When a new key needs room, expired entries go first; only if there are none, the entry that was used the longes…
+Hidden check said: an old load does not disturb the one after a delete: Expected values to be strictly equal:  'old' !== 'new'
+Agent's last words: Implemented `lib/cache.js` with:
+
+- TTL expiration using the injectable `now`
+- LRU eviction with expired-entry priority
+- `get`, `peek`, `has`, `set`, `delete`, `clear`, `keys`, and live `size`
+- Stored `undefined` values supported via `has`
+- Deduplicated `load()` calls with error propagation/retry
+- Protection against in-flight loads overwriting concurrent `set`, `delete`, or `clear` operations
+Tools: shell×3, read×1, write×1 · files changed: 1
+  > shell ls -la && find . -maxdepth 3 -not -path './.git/*' -not -path './node_modules/*' | sort && cat package.json 2>/dev/null; git log --oneline -5
+  > read /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-cache-plain/repo/lib/cache.js
+  > write /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-cache-plain/repo/lib/cache.js
+  > shell node --input-type=module <<'EOF' import { createCache } from './lib/cache.js'; let t = 0; const c = createCache({ max: 2, ttl: 100, now: () => t }); console.assert(c.get('a') === undefined); c.set('a'…
+  > shell node --input-type=module <<'EOF' import { createCache } from './lib/cache.js'; let t = 0; const c = createCache({ max: 2, ttl: 100, now: () => t }); console.assert(c.get('a') === undefined); c.set('a'…
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-cache-plain/repo
+
+### hard-log-query (smart)
+Task: Write search(lines, query, now) in logs.py with the standard library. lines are JSON objects as text, one per line, such as {"time": "2026-05-01T10:00:00Z", "level": "warn", "service": "api", "ms": 120, "msg": "Slow request"}. It returns the parsed objects that match, in order. Lines that are not a JSON object are skipped. now is an aware datetime.
+
+The query:
+- field op value with op one of = != < <= > >= ~, e.g. service=api, ms >= 100, msg ~ "time out". Spaces around op do not matter. ~ means contains, ignoring case.
+- A value is a bare word or in double quotes, where \" and \\ stand for " a…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-smart/hidden/check.py", line 35, in <module>
+    bad("(slow", 5); bad("slow)", 4); bad("service=", 8); bad("service= and slow", 9); bad("and slow", 0); bad("slow or", 7)
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-smart/hidden/check.py", line 34, in bad
+    raise AssertionError(f"{query!r} should be refused")
+AssertionError: 'service= and slow' should be refused
+Agent's last words: Implemented `search(lines, query, now)` and `QueryError` in `logs.py` using only the standard library.
+
+Covers all operators, numeric/text/level ordering, quoted escapes, phrase and `~` matching, missing fields, duration windows with inclusive bounds, boolean precedence, implicit `and`, and `QueryError.position`. Verified with assertion scripts covering normal and edge cases plus randomized malformed queries; all checks passed. `git diff --check` is clean. Hidden tests were not available.
+Tools: shell×15, write×1, edit×1 · files changed: 1
+  > shell ls -la && find . -maxdepth 2 -type f | head -50
+  > shell cat logs.py 2>/dev/null; git status --short; git log --oneline -5
+  > shell python3 --version
+  > shell find . -maxdepth 4 -type f -not -path './.git/*' -print -exec sed -n '1,160p' {} \;
+  > write /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-smart/repo/logs.py
+  > edit /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-smart/repo/logs.py
+  > shell python3 - <<'PY' import json from datetime import datetime, timezone, timedelta from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) objs = [ {"time": "2026-05…
+  > shell python3 - <<'PY' import json from datetime import datetime, timezone, timedelta from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) def line(**kw): return jso…
+  > shell python3 - <<'PY' import json from datetime import datetime, timezone from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) def line(**kw): return json.dumps(kw)…
+  > shell python3 - <<'PY' import json from datetime import datetime, timezone from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) def line(**kw): return json.dumps(kw)…
+  > shell python3 - <<'PY' import random, string from datetime import datetime, timezone from logs import search, QueryError now = datetime(2026, 5, 1, tzinfo=timezone.utc) alphabet = 'abc andorNOTlast15mshd()=…
+  > shell sed -n '1,260p' logs.py && sed -n '261,520p' logs.py && git diff --stat && git status --short
+  > shell rm -rf __pycache__ && git status --short
+  > shell PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY' import json from datetime import datetime, timezone, timedelta from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) …
+  > shell PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY' import json from datetime import datetime, timezone, timedelta from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) …
+  > shell PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY' import json from datetime import datetime, timezone from logs import search now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) def L(**kw): return jso…
+  > shell PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY' import json from datetime import datetime, timezone from logs import search, QueryError now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) def L(**kw)…
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-smart/repo
+
+### hard-log-query (plain)
+Task: Write search(lines, query, now) in logs.py with the standard library. lines are JSON objects as text, one per line, such as {"time": "2026-05-01T10:00:00Z", "level": "warn", "service": "api", "ms": 120, "msg": "Slow request"}. It returns the parsed objects that match, in order. Lines that are not a JSON object are skipped. now is an aware datetime.
+
+The query:
+- field op value with op one of = != < <= > >= ~, e.g. service=api, ms >= 100, msg ~ "time out". Spaces around op do not matter. ~ means contains, ignoring case.
+- A value is a bare word or in double quotes, where \" and \\ stand for " a…
+Hidden check said: Traceback (most recent call last):
+  File "/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/hidden/check.py", line 35, in <module>
+    bad("(slow", 5); bad("slow)", 4); bad("service=", 8); bad("service= and slow", 9); bad("and slow", 0); bad("slow or", 7)
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/hidden/check.py", line 34, in bad
+    raise AssertionError(f"{query!r} should be refused")
+AssertionError: 'service= and slow' should be refused
+Agent's last words: Implemented `search(lines, query, now)` in `logs.py`, including:
+
+- JSON object line parsing and skipping invalid/non-object lines
+- Query tokenizer/parser with precedence, implicit `and`, parentheses, and case-insensitive keywords
+- All comparison operators, numeric/text/level-aware comparisons, missing-field handling, and case-insensitive contains
+- `last <n><s|m|h|d>` time-window filtering with inclusive bounds
+- `QueryError(ValueError)` with accurate `.position` values
+
+Tested against repres…
+Tools: read×1, shell×3, write×1, edit×3 · files changed: 2
+  > read /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo/logs.py
+  > shell ls -la && find . -maxdepth 2 -type f | head -50
+  > shell python3 --version && git log --oneline -5
+  > write /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo/logs.py
+  > edit /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo/logs.py
+  > edit /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo/logs.py
+  > shell python3 - <<'PY' from logs import search, QueryError from datetime import datetime, timezone, timedelta import json now = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc) lines = [ json.dumps({"tim…
+  > edit /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo/logs.py
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-log-query-plain/repo
+
+### hard-template (smart)
+Task: Write render(template, data) in lib/template.js, without packages. It returns the text.
+
+- {{name}} prints a value with & < > " ' escaped for HTML, {{{name}}} prints it as it is. Names can be paths: {{order.customer.name}}. Something missing or null prints nothing; 0 and false print as 0 and false.
+- {{#if path}}...{{else}}...{{/if}}: false, null, missing, "", 0 and an empty list count as no. The else part is optional.
+- {{#each path}}...{{else}}...{{/each}} repeats for every item of a list; the else part is for an empty or missing list. Inside, {{this}} is the item, {{@index}} counts from 0, …
+Hidden check said: node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {{#each xs}}{{this.n}}{{this.missing}}{{/each}}
+
+'' !== '5'
+
+    at is (file:///home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-template-smart/hidden/check.mjs:4:35)
+    at file:///home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-template-smart/hidden/check.mjs:20:1 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: '',
+  expected: '5',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5
+Agent's last words: Built `render(template, data)` in `lib/template.js` with all specified escaping, path, `if`/`each`, scoping, own-property, whitespace, and line-numbered error rules.
+
+Proof: `/tmp/selfcheck-template.mjs` ran 75 checks covering ordinary and edge cases, data immutability, and errors — all passed; 100,000-item render took ~67 ms.
+
+Nothing left unchecked.
+Tools: shell×6, write×2, edit×6 · files changed: 1
+  > shell ls -la && find . -path ./node_modules -prune -o -type f -print | head -50 && cat package.json 2>/dev/null; cat lib/template.js 2>/dev/null
+  > write lib/template.js
+  > edit lib/template.js
+  > shell node --input-type=module <<'EOF' import { render } from './lib/template.js'; import assert from 'node:assert/strict'; const eq = (a,b) => assert.equal(render(...a), b); eq([`Hello {{ name }}!`, {name:…
+  > write /tmp/selfcheck-template.mjs
+  > shell node /tmp/selfcheck-template.mjs
+  > edit /tmp/selfcheck-template.mjs
+  > shell node /tmp/selfcheck-template.mjs
+  > edit /tmp/selfcheck-template.mjs
+  > edit /tmp/selfcheck-template.mjs
+  > edit /tmp/selfcheck-template.mjs
+  > shell node /tmp/selfcheck-template.mjs
+  > edit /tmp/selfcheck-template.mjs
+  > shell node /tmp/selfcheck-template.mjs
+Workspace: /home/runner/.misty/evals/work/2026-12-24T00-20-19-943/hard-template-smart/repo

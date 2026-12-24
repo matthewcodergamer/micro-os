@@ -1,0 +1,47 @@
+Misty Eval Lab · 12 tasks × smart+plain · model: opencode/deepseek-v4.1-flash-free · results: /home/runner/.misty/evals/runs/2026-12-24T00-20-19-943.json
+[1/24] hard-bug-report            smart … FAIL    36.7s    13k tok  4 tools
+[2/24] hard-bug-report            plain … FAIL      18s    12k tok  5 tools
+[3/24] hard-cache                 smart … PASS   123.9s    39k tok  17 tools
+[4/24] hard-cache                 plain … FAIL   112.7s    25k tok  5 tools
+[5/24] hard-cron                  smart … PASS   163.9s    28k tok  11 tools
+[6/24] hard-cron                  plain … PASS   158.3s    20k tok  12 tools
+[7/24] hard-jobs                  smart … PASS   214.3s    41k tok  16 tools
+[8/24] hard-jobs                  plain … PASS    75.6s   8.0k tok  5 tools
+[9/24] hard-json-patch            smart … PASS      66s    20k tok  6 tools
+[10/24] hard-json-patch            plain … PASS    50.4s    18k tok  6 tools
+[11/24] hard-log-query             smart … FAIL   360.4s    39k tok  17 tools
+[12/24] hard-log-query             plain … FAIL     108s    28k tok  8 tools
+[13/24] hard-migrate               smart … PASS   135.2s    17k tok  7 tools
+[14/24] hard-migrate               plain … PASS    65.6s   8.9k tok  5 tools
+[15/24] hard-recurring             smart … PASS   106.2s    15k tok  4 tools
+[16/24] hard-recurring             plain … PASS    41.5s    18k tok  5 tools
+[17/24] hard-risk                  smart … PASS   156.2s    23k tok  11 tools
+[18/24] hard-risk                  plain … PASS   117.1s    32k tok  13 tools
+[19/24] hard-shop-bugs             smart … PASS    42.6s    12k tok  6 tools
+[20/24] hard-shop-bugs             plain … PASS    50.9s   8.9k tok  12 tools
+[21/24] hard-split                 smart … PASS    88.2s    14k tok  6 tools
+[22/24] hard-split                 plain … PASS    85.9s    11k tok  9 tools
+[23/24] hard-template              smart … FAIL    90.8s    31k tok  14 tools
+[24/24] hard-template              plain … PASS    52.3s    16k tok  5 tools
+
+Run 2026-12-24T00-20-19-943 · model opencode/deepseek-v4.1-flash-free · OpenCode opencode v2.6.7
+
+mode       passed   rate     time   tokens     cost  tools
+smart        9/12    75%    1584s     292k   $0.000    119
+plain        9/12    75%     936s     206k   $0.000     90
+
+Smart Mode vs plain: +0 points, 142% of the tokens
+
+task                        category      smart   plain   
+hard-bug-report             hard          FAIL    FAIL    
+hard-cache                  hard          pass    FAIL    
+hard-cron                   hard          pass    pass    
+hard-jobs                   hard          pass    pass    
+hard-json-patch             hard          pass    pass    
+hard-log-query              hard          FAIL    FAIL    
+hard-migrate                hard          pass    pass    
+hard-recurring              hard          pass    pass    
+hard-risk                   hard          pass    pass    
+hard-shop-bugs              hard          pass    pass    
+hard-split                  hard          pass    pass    
+hard-template               hard          FAIL    pass    
