@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Set by `flutter build web --base-href`. -->
+  <base href="/micro-os/">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Misty OS: a macOS-style desktop in your browser, with Finder, Notes, Terminal, Calculator and Settings.">
+  <meta name="theme-color" content="#000000">
+  <!-- Full screen when added to the iPhone home screen. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Misty OS">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Misty OS</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+    body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    #misty-boot {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 26px; background: #000; color: #fff; transition: opacity .35s ease;
+      font: 500 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+    #misty-boot img { width: 84px; height: 84px; border-radius: 19px; }
+    #misty-boot .bar { width: 160px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+    #misty-boot .bar i { display: block; width: 100%; height: 100%; border-radius: 2px; background: #fff; transform-origin: left; transform: scaleX(.02); transition: transform .35s ease-out; }
+    #misty-boot .note { color: rgba(255,255,255,.5); max-width: 280px; min-height: 2.8em; text-align: center; line-height: 1.4; opacity: 0; transition: opacity .3s ease; }
+    #misty-boot .note.on { opacity: 1; }
+    #misty-boot button { font: 600 15px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; color: #fff; background: rgba(255,255,255,.14); border: 0; border-radius: 20px; padding: 11px 24px; visibility: hidden; }
+    #misty-boot button.on { visibility: visible; }
+  </style>
+</head>
+<body>
+  <div id="misty-boot">
+    <img src="icons/apple-touch-icon.png" alt="">
+    <div class="bar"><i></i></div>
+    <div class="note" id="misty-note" role="status"></div>
+    <button id="misty-retry" type="button">Try Again</button>
+  </div>
+  <script>
+    // The loading screen. The bar shows what has really arrived, and when the
+    // download stops or Misty cannot start it says so and offers a retry.
+    (function () {
+      // Sizes once unpacked; the build writes the real ones here.
+      var sizes = {"canvaskit/canvaskit.wasm": 7284602, "canvaskit/chromium/canvaskit.wasm": 5428806, "main.dart.js": 3851805, "assets/assets/fonts/Inter-Variable.ttf": 876576, "assets/assets/fonts/JetBrainsMono-Regular.ttf": 273900, "assets/assets/fonts/JetBrainsMono-Bold.ttf": 277828};
+      var bar = document.querySelector('#misty-boot .bar i');
+      var note = document.getElementById('misty-note');
+      var retry = document.getElementById('misty-retry');
+      var began = Date.now(), moved = began, shown = 0, failed = false, started = false;
+      var total = 0, got = 0, waiting = {};
+      var load = window.fetch;
+      retry.onclick = function () { location.reload(); };
+
+      function say(text, button) {
+        note.textContent = text;
+        note.classList.add('on');
+        retry.classList.toggle('on', !!button);
+      }
+      function fail(text) {
+        if (started || failed) return;
+        failed = true;
+        say(text, true);
+      }
+      function advance(bytes) {
+        got += bytes;
+        moved = Date.now();
+        shown = Math.max(shown, Math.min(1, got / total));
+        bar.style.transform = 'scaleX(' + (0.02 + shown * 0.92) + ')';
+      }
+
+      // Everything the first picture needs is asked for at once, instead of
+      // one file after another; Flutter is handed these when it asks.
+      function ahead(name) {
+        var url = new URL(name, document.baseURI).href;
+        var size = sizes[name], mine = 0;
+        total += size;
+        waiting[url] = load.call(window, url).then(function (response) {
+          if (!response.ok) throw new Error(name + ': ' + response.status);
+          if (response.body && response.clone) {
+            var reader = response.clone().body.getReader();
+            (function next() {
+              reader.read().then(function (part) {
+                if (part.done) return advance(size - mine);
+                mine += part.value.length;
+                advance(part.value.length);
+                next();
+              }, function () {});
+            })();
+          } else {
+            advance(size);
+          }
+          return response;
+        });
+        waiting[url].catch(function () {});
+      }
+      window.fetch = function (input, init) {
+        var url = typeof input === 'string' ? new URL(input, document.baseURI).href : (input && (input.url || input.href)) || '';
+        var early = waiting[url];
+        if (!early) return load.call(window, input, init);
+        delete waiting[url];
+        // A failed early download gets one more, ordinary try.
+        return early.catch(function () { return load.call(window, input, init); });
+      };
+      ahead(window.Intl && Intl.v8BreakIterator && window.ImageDecoder ? 'canvaskit/chromium/canvaskit.wasm' : 'canvaskit/canvaskit.wasm');
+      ahead('assets/assets/fonts/Inter-Variable.ttf');
+      ahead('assets/assets/fonts/JetBrainsMono-Regular.ttf');
+      ahead('assets/assets/fonts/JetBrainsMono-Bold.ttf');
+      var program = document.createElement('link');
+      program.rel = 'preload';
+      program.as = 'script';
+      program.href = 'main.dart.js';
+      total += sizes['main.dart.js'];
+      program.onload = function () { advance(sizes['main.dart.js']); };
+      document.head.appendChild(program);
+
+      var watch = setInterval(function () {
+        if (failed) return;
+        var now = Date.now();
+        if (shown < 0.999) {
+          if (now - moved > 15000) say('Nothing has arrived for a while. Check your connection.', true);
+          else if (now - began > 1500) say('Downloading Misty, ' + Math.floor(shown * 100) + '%');
+        } else if (now - moved > 25000) {
+          say('Misty is taking longer than usual to start.', true);
+        } else if (now - began > 1500) {
+          say('Starting');
+        }
+      }, 500);
+
+      window.addEventListener('error', function (event) {
+        var from = event.target;
+        if (from && from.tagName === 'SCRIPT' && /(main\.dart|flutter_bootstrap)\.js/.test(from.src)) {
+          fail('The download was cut off. Check your connection.');
+        } else if (event.message) {
+          fail('Misty could not start: ' + String(event.message).slice(0, 140));
+        }
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event.reason;
+        var text = String((reason && reason.message) || reason || '');
+        fail(/load failed|fetch|network|connection/i.test(text)
+          ? 'The download was cut off. Check your connection.'
+          : 'Misty could not start: ' + text.slice(0, 140));
+      });
+      window.addEventListener('flutter-first-frame', function () {
+        started = true;
+        clearInterval(watch);
+        var boot = document.getElementById('misty-boot');
+        if (!boot) return;
+        bar.style.transform = 'scaleX(1)';
+        boot.style.opacity = '0';
+        setTimeout(function () { boot.remove(); }, 400);
+      });
+    })();
+  </script>
+  <!-- Real x86-64 Linux for the Terminal; does nothing until started. -->
+  <script src="linux/misty-linux.js" defer></script>
+  <script src="keyboard.js"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

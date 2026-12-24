@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# misty-eval: Misty Eval Lab - measures whether Smart Mode makes the coding
+# agent better, on coding tasks with hidden checks. Run "misty-eval help".
+# Installed by Misty OS (rewritten when the app updates).
+runner="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/evals/misty-eval.mjs"
+[ -f "$runner" ] || runner=/root/.config/opencode/evals/misty-eval.mjs
+if [ ! -f "$runner" ]; then
+  echo "misty-eval comes with Smart Mode: turn it on in Settings > Smart Mode." >&2
+  exit 1
+fi
+exec node "$runner" "$@"

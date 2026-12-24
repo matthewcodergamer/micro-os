@@ -1,0 +1,15 @@
+{
+ "memoryMb": 512,
+ "devices": "devices.bin",
+ "bytes": 14178313,
+ "rawBytes": 55508992,
+ "parts": [
+  "memory.00.bin",
+  "memory.01.bin",
+  "memory.02.bin",
+  "memory.03.bin"
+ ],
+ "agent": "",
+ "prologue": "",
+ "built": "2026-12-24T00:26:17.390Z"
+}
