@@ -1,0 +1,4 @@
+terminal: keyboard before the tap true, after one tap true, after two true
+new-note: keyboard before the tap false, after one tap true, after two true
+finder-search: keyboard before the tap false, after one tap true, after two true
+opencode: keyboard before the tap false, after one tap false, after two false

@@ -1,0 +1,93 @@
+0.0 page ?open=calculator 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.5 viewport 750 of 750
+3.8 focusin FLUTTER-VIEW
+0.0 page ?open=terminal 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.1 viewport 750 of 750
+2.2 focusin FLUTTER-VIEW
+2.3 focusout FLUTTER-VIEW to/from INPUT.flt-text-editing
+2.3 focusin INPUT.flt-text-editing to/from FLUTTER-VIEW
+2.3 asked
+7.0 viewport 430 of 750
+10.2 linux booting 
+12.0 linux ready online
+12.0 resize tty0 19x49
+12.1 tty0 +50
+12.1 tty1 +26
+0.0 page ?open=calculator 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.4 viewport 750 of 750
+28.9 focusin FLUTTER-VIEW
+42.8 touchstart FLUTTER-VIEW
+42.8 pointerup FLUTTER-VIEW
+42.8 asked
+42.8 touchend FLUTTER-VIEW
+42.9 focusin INPUT.flt-text-editing
+42.9 focusout INPUT.flt-text-editing
+42.9 click FLUTTER-VIEW
+46.9 send tty0 "l"
+47.2 send tty0 "s"
+47.4 tty0 +2
+47.6 send tty0 "\r"
+48.2 tty0 +159
+0.0 page ?open=terminal 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.2 viewport 750 of 750
+2.2 focusin FLUTTER-VIEW
+2.5 focusout FLUTTER-VIEW to/from INPUT.flt-text-editing
+2.5 focusin INPUT.flt-text-editing to/from FLUTTER-VIEW
+2.5 asked
+3.7 focusout INPUT.flt-text-editing to/from FLUTTER-VIEW
+3.7 focusin FLUTTER-VIEW to/from INPUT.flt-text-editing
+0.0 page ?open=notes 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.1 viewport 750 of 750
+1.2 focusin FLUTTER-VIEW
+17.8 touchstart FLUTTER-VIEW
+17.8 pointerup FLUTTER-VIEW
+17.8 prepare
+17.8 focusout FLUTTER-VIEW to/from INPUT
+17.9 focusin INPUT to/from FLUTTER-VIEW
+17.9 touchend FLUTTER-VIEW
+17.9 focusout INPUT to/from FLUTTER-VIEW
+17.9 focusin FLUTTER-VIEW to/from INPUT
+18.0 focusout FLUTTER-VIEW to/from TEXTAREA.flt-text-editing
+18.0 focusin TEXTAREA.flt-text-editing to/from FLUTTER-VIEW
+18.0 asked
+18.4 viewport 403 of 750
+0.0 page ?open=notes 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.2 viewport 750 of 750
+0.0 page ?open=files 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.1 viewport 750 of 750
+1.1 focusin FLUTTER-VIEW
+12.7 focusin FLUTTER-VIEW
+19.0 touchstart FLUTTER-VIEW
+19.0 pointerup FLUTTER-VIEW
+19.1 focusout FLUTTER-VIEW to/from INPUT.flt-text-editing
+19.1 focusin INPUT.flt-text-editing to/from FLUTTER-VIEW
+19.1 asked
+19.1 touchend FLUTTER-VIEW
+19.8 viewport 403 of 750
+0.0 page ?open=files 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.0 viewport 750 of 750
+0.8 focusin FLUTTER-VIEW
+0.0 page ?open=opencode 414x750 Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+0.0 viewport 750 of 750
+1.2 focusin FLUTTER-VIEW
+6.1 linux booting 
+6.6 tty1 +82
+7.1 linux booting 1 s
+8.1 linux booting 2 s
+9.1 linux booting 3 s
+9.9 linux ready 
+9.9 resize tty1 37x49
+10.2 tty1 +5251
+10.6 tty0 +26
+91.6 touchstart FLUTTER-VIEW
+91.6 pointerup FLUTTER-VIEW
+91.7 send tty1 "\u001b[<0;25;24M"
+91.7 send tty1 "\u001b[<0;25;24m"
+91.7 touchend FLUTTER-VIEW
+91.7 click FLUTTER-VIEW
+94.7 touchstart FLUTTER-VIEW
+94.7 pointerup FLUTTER-VIEW
+94.7 send tty1 "\u001b[<0;25;24M"
+94.7 send tty1 "\u001b[<0;25;24m"
+94.7 touchend FLUTTER-VIEW
+94.8 click FLUTTER-VIEW

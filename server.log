@@ -1,0 +1,397 @@
+127.0.0.1 - - [24/Dec/2026 00:27:27] "GET /seed.html?open=calculator HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:34] "GET /micro-os/?open=calculator HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:34] "GET /probe.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:34] "GET /micro-os/keyboard.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/canvaskit/canvaskit.wasm HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/manifest.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/assets/assets/fonts/Inter-Variable.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Regular.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/flutter_bootstrap.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Bold.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/linux/misty-linux.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/main.dart.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:35] "GET /micro-os/icons/apple-touch-icon.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:36] "GET /micro-os/canvaskit/canvaskit.js HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:37] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:27:37] "GET /log?0.0%20page%20%3Fopen%3Dcalculator%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.5%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:27:38] "GET /micro-os/assets/FontManifest.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:38] "GET /micro-os/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:38] "GET /micro-os/assets/fonts/MaterialIcons-Regular.otf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:38] "GET /micro-os/assets/fonts/fallback/Roboto-Regular.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:38] "GET /micro-os/assets/AssetManifest.bin.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:46] "GET /micro-os/favicon.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:46] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:27:46] "GET /log?3.8%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:27:46] "GET /micro-os/assets/assets/wallpapers/valley.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:46] "GET /micro-os/assets/assets/icons/apps/files.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:46] "GET /micro-os/assets/assets/icons/apps/terminal.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/wallpapers/blur/valley.jpg HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/agents/opencode.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/agents/codex.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/apps/trash.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/agents/claude.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/agents/gemini.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/apps/notes.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/apps/calculator.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:47] "GET /micro-os/assets/assets/icons/apps/weather.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/apps/settings.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/apps/desktop.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/blender.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/files.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/texteditor.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/gimp.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/inkscape.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/vlc.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/writer.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:27:48] "GET /micro-os/assets/assets/icons/linux/calc.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:02] "GET /seed.html?open=terminal HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:02] "GET /micro-os/canvaskit/canvaskit.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:02] "GET /micro-os/?open=terminal HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/manifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /probe.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/icons/apple-touch-icon.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/linux/misty-linux.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/keyboard.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/flutter_bootstrap.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/assets/assets/fonts/Inter-Variable.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Bold.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/canvaskit/canvaskit.wasm HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:03] "GET /micro-os/main.dart.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:04] "GET /micro-os/assets/FontManifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:04] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:04] "GET /log?0.0%20page%20%3Fopen%3Dterminal%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.1%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:05] "GET /micro-os/assets/fonts/MaterialIcons-Regular.otf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:05] "GET /micro-os/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:05] "GET /micro-os/assets/fonts/fallback/Roboto-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:05] "GET /micro-os/assets/AssetManifest.bin.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/v86/v86.wasm HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/v86/seabios.bin HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/v86/vgabios.bin HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/v86/libv86.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/machine.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/state/manifest.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/linux/disk/disk.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /log?2.2%20focusin%20FLUTTER-VIEW%7C2.3%20focusout%20FLUTTER-VIEW%20to%2Ffrom%20INPUT.flt-text-editing%7C2.3%20focusin%20INPUT.flt-text-editing%20to%2Ffrom%20FLUTTER-VIEW%7C2.3%20asked HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/assets/assets/wallpapers/blur/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:10] "GET /micro-os/assets/assets/icons/folders/home.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/apps/trash.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/apps/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/apps/terminal.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/wallpapers/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/agents/codex.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/agents/gemini.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/agents/opencode.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:11] "GET /micro-os/assets/assets/icons/agents/claude.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/apps/notes.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/apps/calculator.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/apps/settings.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/apps/weather.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/apps/desktop.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/blender.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/texteditor.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/gimp.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/inkscape.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/vlc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/writer.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/linux/state/devices.bin?2026-12-23T23%3A44%3A13.203Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /log?7.0%20viewport%20430%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/assets/assets/icons/linux/calc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/linux/disk/first-0-512.bin HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/linux/state/memory.00.bin?2026-12-23T23%3A44%3A13.203Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/linux/state/memory.01.bin?2026-12-23T23%3A44%3A13.203Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:12] "GET /micro-os/linux/state/memory.02.bin?2026-12-23T23%3A44%3A13.203Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:13] "GET /micro-os/linux/state/memory.03.bin?2026-12-23T23%3A44%3A13.203Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:13] "GET /micro-os/linux/disk/afefd4417b881db9.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:13] "GET /micro-os/linux/disk/89fada747edd63d8.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:29:13] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:13] "GET /log?10.2%20linux%20booting%20 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:15] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:15] "GET /log?12.0%20linux%20ready%20online%7C12.0%20resize%20tty0%2019x49 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:15] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:15] "GET /log?12.1%20tty0%20%2B50%7C12.1%20tty1%20%2B26 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:25] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:25] "GET /log?0.0%20page%20%3Fopen%3Dcalculator%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.4%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:27] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:27] "GET /log?28.9%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:46] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:46] "GET /log?42.8%20touchstart%20FLUTTER-VIEW%7C42.8%20pointerup%20FLUTTER-VIEW%7C42.8%20asked%7C42.8%20touchend%20FLUTTER-VIEW%7C42.9%20focusin%20INPUT.flt-text-editing%7C42.9%20focusout%20INPUT.flt-text-editing%7C42.9%20click%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:50] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:50] "GET /log?46.9%20send%20tty0%20%22l%22 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:50] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:50] "GET /log?47.2%20send%20tty0%20%22s%22%7C47.4%20tty0%20%2B2%7C47.6%20send%20tty0%20%22%5Cr%22 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:29:51] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:29:51] "GET /log?48.2%20tty0%20%2B159 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:06] "GET /micro-os/canvaskit/canvaskit.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:06] "GET /micro-os/assets/FontManifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:06] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:06] "GET /log?0.0%20page%20%3Fopen%3Dterminal%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.2%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:07] "GET /micro-os/assets/fonts/MaterialIcons-Regular.otf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:07] "GET /micro-os/assets/fonts/fallback/Roboto-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:07] "GET /micro-os/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:07] "GET /micro-os/assets/AssetManifest.bin.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/disk/disk.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/state/manifest.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/machine.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/v86/vgabios.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/v86/seabios.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:08] "GET /micro-os/linux/v86/libv86.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:09] "GET /micro-os/linux/v86/v86.wasm HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:09] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:09] "GET /log?2.2%20focusin%20FLUTTER-VIEW%7C2.5%20focusout%20FLUTTER-VIEW%20to%2Ffrom%20INPUT.flt-text-editing%7C2.5%20focusin%20INPUT.flt-text-editing%20to%2Ffrom%20FLUTTER-VIEW%7C2.5%20asked HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:09] "GET /micro-os/assets/assets/wallpapers/blur/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:09] "GET /micro-os/assets/assets/icons/folders/home.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:09] "GET /micro-os/assets/assets/icons/apps/trash.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/agents/claude.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/agents/opencode.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/agents/codex.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/terminal.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/wallpapers/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/agents/gemini.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/notes.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/calculator.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/weather.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/settings.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/apps/desktop.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/blender.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/texteditor.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/gimp.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/inkscape.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/vlc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/writer.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/assets/assets/icons/linux/calc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /log?3.7%20focusout%20INPUT.flt-text-editing%20to%2Ffrom%20FLUTTER-VIEW%7C3.7%20focusin%20FLUTTER-VIEW%20to%2Ffrom%20INPUT.flt-text-editing HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /seed.html?open=notes HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:30:10] "GET /micro-os/linux/disk/first-0-512.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/?open=notes HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/manifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /probe.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/icons/apple-touch-icon.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/linux/misty-linux.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/keyboard.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/flutter_bootstrap.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/assets/assets/fonts/Inter-Variable.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:11] "GET /micro-os/canvaskit/canvaskit.wasm HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:12] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Bold.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:12] "GET /micro-os/main.dart.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:30:12] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:12] "GET /log?0.0%20page%20%3Fopen%3Dnotes%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.1%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:17] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:17] "GET /log?1.2%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:30:30] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:30:30] "GET /log?17.8%20touchstart%20FLUTTER-VIEW%7C17.8%20pointerup%20FLUTTER-VIEW%7C17.8%20prepare%7C17.8%20focusout%20FLUTTER-VIEW%20to%2Ffrom%20INPUT%7C17.9%20focusin%20INPUT%20to%2Ffrom%20FLUTTER-VIEW%7C17.9%20touchend%20FLUTTER-VIEW%7C17.9%20focusout%20INPUT%20to%2Ffrom%20FLUTTER-VIEW%7C17.9%20focusin%20FLUTTER-VIEW%20to%2Ffrom%20INPUT%7C18.0%20focusout%20FLUTTER-VIEW%20to%2Ffrom%20TEXTAREA.flt-text-editing%7C18.0%20focusin%20TEXTAREA.flt-text-editing%20to%2Ffrom%20FLUTTER-VIEW%7C18.0%20asked%7C18.4%20viewport%20403%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:07] "GET /micro-os/assets/FontManifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /micro-os/canvaskit/canvaskit.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /log?0.0%20page%20%3Fopen%3Dnotes%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.2%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /seed.html?open=files HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /micro-os/assets/fonts/MaterialIcons-Regular.otf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /micro-os/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /micro-os/assets/fonts/fallback/Roboto-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:08] "GET /micro-os/?open=files HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/manifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /probe.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/icons/apple-touch-icon.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/linux/misty-linux.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/keyboard.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/flutter_bootstrap.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/assets/assets/fonts/Inter-Variable.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/assets/assets/fonts/JetBrainsMono-Bold.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/canvaskit/canvaskit.wasm HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:09] "GET /micro-os/main.dart.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:10] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:10] "GET /log?0.0%20page%20%3Fopen%3Dfiles%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.1%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:10] "GET /micro-os/assets/AssetManifest.bin.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /log?1.1%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/wallpapers/blur/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/folders/desktop.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/folders/documents.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/folders/downloads.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/folders/music.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/folders/pictures.png HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/trash.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/agents/claude.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/terminal.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/wallpapers/valley.jpg HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/agents/codex.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/agents/opencode.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/agents/gemini.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/notes.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/calculator.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/weather.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/settings.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/chrome.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/apps/desktop.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/files.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/blender.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/texteditor.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/gimp.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/vlc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/inkscape.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/writer.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:12] "GET /micro-os/assets/assets/icons/linux/calc.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:19] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:19] "GET /log?12.7%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:28] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:28] "GET /log?19.0%20touchstart%20FLUTTER-VIEW%7C19.0%20pointerup%20FLUTTER-VIEW%7C19.1%20focusout%20FLUTTER-VIEW%20to%2Ffrom%20INPUT.flt-text-editing%7C19.1%20focusin%20INPUT.flt-text-editing%20to%2Ffrom%20FLUTTER-VIEW%7C19.1%20asked%7C19.1%20touchend%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:29] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:29] "GET /log?19.8%20viewport%20403%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:56] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:56] "GET /log?0.0%20page%20%3Fopen%3Dfiles%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.0%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:56] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:56] "GET /log?0.8%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:56] "GET /seed.html?open=opencode HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:57] "GET /micro-os/?open=opencode HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /micro-os/canvaskit/canvaskit.js HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /micro-os/assets/FontManifest.json HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /log?0.0%20page%20%3Fopen%3Dopencode%20414x750%20Mozilla%2F5.0%20(iPhone%3B%20CPU%20iPhone%20OS%2018_7%20like%20Mac%20OS%20X)%20AppleWebKit%2F605.1.15%20(KHTML%2C%20like%20Gecko)%20Version%2F26.5%20Mobile%2F15E148%20Safari%2F604.1%7C0.0%20viewport%20750%20of%20750 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /micro-os/assets/fonts/MaterialIcons-Regular.otf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /micro-os/assets/packages/cupertino_icons/assets/CupertinoIcons.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:58] "GET /micro-os/assets/fonts/fallback/Roboto-Regular.ttf HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/disk/disk.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/v86/seabios.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/machine.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/v86/vgabios.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/v86/libv86.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/v86/v86.wasm HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/linux/state-opencode/manifest.json HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /micro-os/assets/assets/icons/folders/home.png HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:31:59] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:31:59] "GET /log?1.2%20focusin%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:00] "GET /micro-os/linux/state-opencode/devices.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:00] "GET /micro-os/linux/disk/first-0-512.bin HTTP/1.1" 304 -
+127.0.0.1 - - [24/Dec/2026 00:32:00] "GET /micro-os/linux/state-opencode/memory.00.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:00] "GET /micro-os/linux/state-opencode/memory.02.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:00] "GET /micro-os/linux/state-opencode/memory.01.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.03.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.04.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.05.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.06.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.07.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:01] "GET /micro-os/linux/state-opencode/memory.08.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.09.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.10.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.11.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.12.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.13.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.14.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.15.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.16.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.17.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.18.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.19.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.20.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:02] "GET /micro-os/linux/state-opencode/memory.21.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:03] "GET /micro-os/linux/state-opencode/memory.22.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:03] "GET /micro-os/linux/state-opencode/memory.24.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:03] "GET /micro-os/linux/state-opencode/memory.23.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:03] "GET /micro-os/linux/state-opencode/memory.25.bin?2026-12-23T23%3A50%3A56.154Z HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:03] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:03] "GET /log?6.1%20linux%20booting%20 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:04] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:04] "GET /log?6.6%20tty1%20%2B82 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:04] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:04] "GET /log?7.1%20linux%20booting%201%20s HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:05] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:05] "GET /log?8.1%20linux%20booting%202%20s HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:06] "GET /micro-os/linux/disk/0ca6bf734849428d.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:06] "GET /micro-os/linux/disk/7347867b763afdc7.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /log?9.1%20linux%20booting%203%20s HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/53dd4c1ac8f277c6.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/9eecb45352d3decb.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/ad6d8b2bfa3233a3.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/4174e44a2bc23f31.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/3ffe314c20d87333.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/1204a80313a7e693.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/ec945f3fb6d294fa.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/dae77344dbe2592f.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/60b817f215916f60.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /micro-os/linux/disk/1844c6e26444f8b9.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:32:07] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:07] "GET /log?9.9%20linux%20ready%20%7C9.9%20resize%20tty1%2037x49%7C10.2%20tty1%20%2B5251 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:32:08] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:32:08] "GET /log?10.6%20tty0%20%2B26 HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:33:07] "GET /micro-os/linux/disk/28a7c18897919e43.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:08] "GET /micro-os/linux/disk/c50487c79d81ea6a.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:08] "GET /micro-os/linux/disk/0e91552f9b3108d5.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:08] "GET /micro-os/linux/disk/5fc49dfb6eb343fb.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:08] "GET /micro-os/linux/disk/969f01f6a3862380.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:29] "GET /micro-os/linux/disk/21b06d5054e005c9.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:29] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:33:29] "GET /log?91.6%20touchstart%20FLUTTER-VIEW%7C91.6%20pointerup%20FLUTTER-VIEW%7C91.7%20send%20tty1%20%22%5Cu001b%5B%3C0%3B25%3B24M%22%7C91.7%20send%20tty1%20%22%5Cu001b%5B%3C0%3B25%3B24m%22%7C91.7%20touchend%20FLUTTER-VIEW%7C91.7%20click%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/56c11bfc243ec516.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/6e445e44b94e4de6.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/a0856b77e079b2b6.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/efcdd65b3de9712f.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/85a150466c0476d8.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/508e88564ac53303.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:30] "GET /micro-os/linux/disk/6b69ef1c0b40a49c.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/2d8b6fa8c99beba9.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/2337094d96b0244b.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/5ef6d7565a01f58c.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/127a979e8570ff67.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/eb571fc34c3f6a73.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/e7793d6a33947253.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/0178f4cbbe0820cd.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/d68c0cbc900ebb9c.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/5ca0f1517edfd087.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/8d628a85fe22d9ff.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/6312bf00631afbea.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/b97976b19fd9a54c.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/a2a8dabfabf049b8.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/68d51f2e7f10a276.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/1d1879f3bdcf3bb8.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/e1aee0723d60a875.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/c64555fb6f00bb66.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:31] "GET /micro-os/linux/disk/d6926e91e4529c1a.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/624665c2d3f58c27.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/93f2ec2b1016e18a.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/2ab9998682bdbf10.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /log?94.7%20touchstart%20FLUTTER-VIEW%7C94.7%20pointerup%20FLUTTER-VIEW%7C94.7%20send%20tty1%20%22%5Cu001b%5B%3C0%3B25%3B24M%22%7C94.7%20send%20tty1%20%22%5Cu001b%5B%3C0%3B25%3B24m%22%7C94.7%20touchend%20FLUTTER-VIEW%7C94.8%20click%20FLUTTER-VIEW HTTP/1.1" 404 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/838aa5579058a048.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/0f790056683c5b92.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/5e0f2a2853ca7997.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/e5359657e5c1d022.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/956c844a446e1fc5.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:32] "GET /micro-os/linux/disk/2ad2c5c9ba0b6829.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:33] "GET /micro-os/linux/disk/fe4b5c5b01901c9a.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:33] "GET /micro-os/linux/disk/ef326879928e0869.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:33] "GET /micro-os/linux/disk/b36793b6c40f4a12.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:34] "GET /micro-os/linux/disk/f3e978e4ed211bab.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:34] "GET /micro-os/linux/disk/44c0c5e23a2ec029.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:34] "GET /micro-os/linux/disk/98bb65ada3f6b448.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:34] "GET /micro-os/linux/disk/dcf077a2a8fc02c0.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:45] "GET /micro-os/linux/disk/c0a0166ab3fe9905.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:45] "GET /micro-os/linux/disk/0ddf5655b38519a7.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:46] "GET /micro-os/linux/disk/576f6d24c807879e.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:46] "GET /micro-os/linux/disk/6c16c5bc41ad6f13.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:46] "GET /micro-os/linux/disk/6fc459a95d3a0e3e.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:33:55] "GET /micro-os/linux/disk/abab09b1209661cc.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:53] "GET /micro-os/linux/disk/1aa44e39d3be7600.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/f33a97d2e3526415.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/c582994b227035c0.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/dbe48ef5c91b651e.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/d9cafe66f78106a2.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/ecbeae49ae04ecea.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/4f3033938eabf569.gz HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 00:36:54] "GET /micro-os/linux/disk/4cd03e8b826306ed.gz HTTP/1.1" 200 -
