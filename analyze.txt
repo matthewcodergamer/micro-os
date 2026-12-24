@@ -1,0 +1,10 @@
+Analyzing micro-os...                                           
+
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/ui/desktop_screen.dart:386:31 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check. Guard a 'State.context' use with a 'mounted' check on the State, and other BuildContext use with a 'mounted' check on the BuildContext • lib/ui/spotlight.dart:316:30 • use_build_context_synchronously
+   info • The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • test/note_markup_test.dart:2:8 • unnecessary_import
+   info • The import of 'package:flutter/rendering.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • test_screens/screens_test.dart:7:8 • unnecessary_import
+warning • The member 'debugShow' can only be used within 'package:micro_os/services/misty_show.dart' or a test • test_screens/screens_test.dart:146:13 • invalid_use_of_visible_for_testing_member
+warning • The member 'debugShow' can only be used within 'package:micro_os/services/misty_show.dart' or a test • test_screens/screens_test.dart:157:13 • invalid_use_of_visible_for_testing_member
+
+6 issues found. (ran in 11.1s)

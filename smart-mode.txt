@@ -1,0 +1,77 @@
+wrote 44 tasks to /home/runner/work/micro-os/micro-os/tool/evals/tasks
+ok   algo-merge-intervals
+ok   bug-in-another-file
+ok   debug-async-save
+ok   debug-cache-stampede
+ok   debug-from-stacktrace
+ok   debug-pagination
+ok   debug-shared-tags
+ok   feature-cli-json
+ok   feature-undo-stack
+ok   hard-async
+ok   hard-bug-report
+ok   hard-cache
+ok   hard-cron
+ok   hard-glob
+ok   hard-jobs
+ok   hard-json-patch
+ok   hard-log-query
+ok   hard-md-table
+ok   hard-merge
+ok   hard-migrate
+ok   hard-patch
+ok   hard-recurring
+ok   hard-risk
+ok   hard-semver
+ok   hard-sheet
+ok   hard-shop-bugs
+ok   hard-split
+ok   hard-template
+ok   hard-tlv
+ok   instructions-release
+ok   keep-comment-links
+ok   keep-email-check
+ok   keep-guest-orders
+ok   keep-note-search
+ok   multi-ask-inventory
+ok   parse-csv-quotes
+ok   parse-duration
+ok   perf-dedupe
+ok   refactor-discounts
+ok   refactor-split-module
+ok   regression-guard
+ok   security-path-traversal
+ok   spec-slugify
+ok   ui-pricing-card
+44/44 tasks valid
+suite.json is up to date
+ok   plugin routes a slow, broken app to performance + debugging
+ok   plugin routes attached reference images to misty-reference-match
+ok   plugin routes reading text from a picture to misty-ocr
+ok   plugin suggests nothing for small talk and caps suggestions at five
+ok   one weak word does not drag a skill in
+ok   skills bring the skills they depend on; reviewers only when a review is asked for
+ok   a complex request gets the work protocol and misty-think, with a self-review instead of a subagent
+ok   after edits on a multi-ask request the agent is asked to prove each ask, once
+ok   OpenCode 2.x: thinking level follows the request through model.resolve
+ok   OpenCode 1.x: thinking level follows the request, never over the user's own
+ok   something built to a list of rules is tested rule by rule, also when the rules speak of failures
+ok   what was changed decides the check when the words do not: old code is compared, new code is tested by its rules
+ok   the test gate: broken files and tests that were not run, or failed, go back; twice at most
+ok   with Bun at hand it checks TypeScript and JSX too, without starting a program
+ok   the browser edition gets rules and skills that name nothing it lacks
+ok   a reply lost to thinking makes the model write first and think less, for that request only
+ok   OpenCode 1.x: default.server() gives the same routing and the self-check
+ok   plugin puts project notes and the open task into each request
+ok   misty MCP server lists its five tools
+ok   remember then recall finds the saved bug cause
+ok   task tool keeps a plan on disk
+ok   map finds where a function is defined
+ok   misty-eval run scores tasks with the hidden checks in both modes
+ok   plain mode hides Smart Mode; smart mode loads it; prompts arrive intact
+ok   a later run that breaks a passing task is reported as a regression
+ok   a run the provider refuses is not a wrong answer: it stops and can be resumed
+ok   hidden checks are not readable as plain text in the shipped suite
+ok   misty-eval new scaffolds a task that list shows
+ok   export writes passing sessions as JSONL
+all passed
