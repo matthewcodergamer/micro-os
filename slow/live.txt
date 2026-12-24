@@ -1,0 +1,3 @@
+canvaskit/canvaskit.wasm 200 2941631 bytes sent
+main.dart.js 200 1131889 bytes sent
+assets/assets/fonts/Inter-Variable.ttf 200 461262 bytes sent

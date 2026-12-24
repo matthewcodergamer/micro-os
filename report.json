@@ -1,0 +1,417 @@
+{
+  "url": "http://localhost:8080/micro-os/",
+  "runs": [
+    {
+      "name": "iphone11",
+      "viewport": {
+        "width": 414,
+        "height": 715
+      },
+      "firstFrame": true,
+      "firstFrameMs": 756,
+      "saved": true,
+      "survived": true,
+      "apps": [
+        {
+          "app": "files",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-06-app-files.png"
+        },
+        {
+          "app": "notes",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-07-app-notes.png"
+        },
+        {
+          "app": "calculator",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-08-app-calculator.png"
+        },
+        {
+          "app": "weather",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-09-app-weather.png"
+        },
+        {
+          "app": "settings",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-10-app-settings.png"
+        },
+        {
+          "app": "browser",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-11-app-browser.png"
+        },
+        {
+          "app": "terminal",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-12-app-terminal.png"
+        },
+        {
+          "app": "opencode",
+          "ok": true,
+          "problems": [],
+          "shot": "iphone11-13-app-opencode.png"
+        }
+      ],
+      "webkitRssMbAtStart": 571,
+      "webkitRssMbAfter": 1759,
+      "soak": {
+        "rounds": [
+          989,
+          968,
+          976,
+          998
+        ],
+        "problems": [],
+        "startMb": 939,
+        "growthAfterFirstRoundMb": 9,
+        "ok": true
+      },
+      "linux": {
+        "ok": true,
+        "dockClicks": 1,
+        "firstStartSeconds": 2.6,
+        "status": "ready",
+        "resumed": true,
+        "soakStartSeconds": 3.2,
+        "rssBeforeMb": 888,
+        "footprintBeforeMb": 708,
+        "startSeconds": 2.7,
+        "rssRunningMb": 965,
+        "footprintRunningMb": 785,
+        "commandSeconds": 3.8,
+        "internet": true
+      },
+      "agent": {
+        "ok": true,
+        "rssBeforeMb": 899,
+        "footprintBeforeMb": 719,
+        "footprintPeakMb": 1354,
+        "seconds": 8.7,
+        "kind": "opencode",
+        "resumed": true,
+        "rssMb": 1308,
+        "footprintMb": 1128,
+        "cpuAtFirst": "opencode --standalone 4%, /usr/bin/opencode serve 2%",
+        "cpuLater": "opencode --standalone 4%, /usr/bin/opencode serve 2%, opencode --standalone 22%, /usr/bin/opencode serve 0%",
+        "rssIdleMb": 1386,
+        "footprintIdleMb": 1206,
+        "answered": false,
+        "answerSeconds": 480,
+        "rssAnsweredMb": 1487,
+        "footprintAnsweredMb": 1306,
+        "tail": "âââââââââââââââââââââââââââââ\u001b[0m\u001b[33;48H\u001b[38;5;15m\u001b[48;5;0m  \u001b[34;1H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;3H\u001b[38;5;236m\u001b[48;5;0mâ¦/Projects\u001b[0m\u001b[34;13H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;15H\u001b[38;5;242m\u001b[48;5;0mshift+tab\u001b[0m\u001b[34;24H\u001b[38;5;15m\u001b[48;5;0m \u001b[0m\u001b[34;25H\u001b[38;5;236m\u001b[48;5;0magents\u001b[0m\u001b[34;31H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;33H\u001b[38;5;242m\u001b[48;5;0mctrl+p\u001b[0m\u001b[34;39H\u001b[38;5;15m\u001b[48;5;0m \u001b[0m\u001b[34;40H\u001b[38;5;236m\u001b[48;5;0mcommands\u001b[0m\u001b[34;48H\u001b[38;5;15m\u001b[48;5;0m  \u001b[35;1H\u001b[38;5;15m\u001b[48;5;0m                                                 \u001b[0m\u001b[?2026l"
+      },
+      "errors": [],
+      "steps": [
+        {
+          "step": "first frame",
+          "ok": true,
+          "ms": 756,
+          "shot": "iphone11-01-start.png"
+        },
+        {
+          "step": "unlock with a swipe",
+          "ok": true,
+          "shot": "iphone11-02-unlock with a swipe.png"
+        },
+        {
+          "step": "open Terminal and run commands in real Linux",
+          "ok": true,
+          "shot": "iphone11-03-open Terminal and run commands in real Linux.png"
+        },
+        {
+          "step": "Linux files are saved in IndexedDB",
+          "ok": true,
+          "shot": "iphone11-04-Linux files are saved in IndexedDB.png"
+        },
+        {
+          "step": "files survive a reload",
+          "ok": true,
+          "shot": "iphone11-05-files survive a reload.png"
+        },
+        {
+          "step": "open files",
+          "ok": true,
+          "shot": "iphone11-06-app-files.png"
+        },
+        {
+          "step": "open notes",
+          "ok": true,
+          "shot": "iphone11-07-app-notes.png"
+        },
+        {
+          "step": "open calculator",
+          "ok": true,
+          "shot": "iphone11-08-app-calculator.png"
+        },
+        {
+          "step": "open weather",
+          "ok": true,
+          "shot": "iphone11-09-app-weather.png"
+        },
+        {
+          "step": "open settings",
+          "ok": true,
+          "shot": "iphone11-10-app-settings.png"
+        },
+        {
+          "step": "open browser",
+          "ok": true,
+          "shot": "iphone11-11-app-browser.png"
+        },
+        {
+          "step": "open terminal",
+          "ok": true,
+          "shot": "iphone11-12-app-terminal.png"
+        },
+        {
+          "step": "open opencode",
+          "ok": true,
+          "shot": "iphone11-13-app-opencode.png"
+        },
+        {
+          "step": "Linux runs during the soak",
+          "ok": true,
+          "shot": "iphone11-14-Linux runs during the soak.png"
+        },
+        {
+          "step": "soak: 4 rounds through every app",
+          "ok": true
+        },
+        {
+          "step": "Linux opens again with its tools and files",
+          "ok": true,
+          "shot": "iphone11-17-Linux opens again with its tools and files.png"
+        },
+        {
+          "step": "OpenCode opens in the browser's Linux",
+          "ok": true,
+          "rssBeforeMb": 899,
+          "footprintBeforeMb": 719,
+          "footprintPeakMb": 1354,
+          "seconds": 8.7,
+          "kind": "opencode",
+          "resumed": true,
+          "rssMb": 1308,
+          "footprintMb": 1128,
+          "cpuAtFirst": "opencode --standalone 4%, /usr/bin/opencode serve 2%",
+          "cpuLater": "opencode --standalone 4%, /usr/bin/opencode serve 2%, opencode --standalone 22%, /usr/bin/opencode serve 0%",
+          "rssIdleMb": 1386,
+          "footprintIdleMb": 1206,
+          "answered": false,
+          "answerSeconds": 480,
+          "rssAnsweredMb": 1487,
+          "footprintAnsweredMb": 1306,
+          "tail": "âââââââââââââââââââââââââââââ\u001b[0m\u001b[33;48H\u001b[38;5;15m\u001b[48;5;0m  \u001b[34;1H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;3H\u001b[38;5;236m\u001b[48;5;0mâ¦/Projects\u001b[0m\u001b[34;13H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;15H\u001b[38;5;242m\u001b[48;5;0mshift+tab\u001b[0m\u001b[34;24H\u001b[38;5;15m\u001b[48;5;0m \u001b[0m\u001b[34;25H\u001b[38;5;236m\u001b[48;5;0magents\u001b[0m\u001b[34;31H\u001b[38;5;15m\u001b[48;5;0m  \u001b[0m\u001b[34;33H\u001b[38;5;242m\u001b[48;5;0mctrl+p\u001b[0m\u001b[34;39H\u001b[38;5;15m\u001b[48;5;0m \u001b[0m\u001b[34;40H\u001b[38;5;236m\u001b[48;5;0mcommands\u001b[0m\u001b[34;48H\u001b[38;5;15m\u001b[48;5;0m  \u001b[35;1H\u001b[38;5;15m\u001b[48;5;0m                                                 \u001b[0m\u001b[?2026l"
+        }
+      ]
+    },
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "firstFrame": true,
+      "firstFrameMs": 794,
+      "saved": true,
+      "survived": true,
+      "apps": [
+        {
+          "app": "files",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-06-app-files.png"
+        },
+        {
+          "app": "notes",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-07-app-notes.png"
+        },
+        {
+          "app": "calculator",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-08-app-calculator.png"
+        },
+        {
+          "app": "weather",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-09-app-weather.png"
+        },
+        {
+          "app": "settings",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-10-app-settings.png"
+        },
+        {
+          "app": "browser",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-11-app-browser.png"
+        },
+        {
+          "app": "terminal",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-12-app-terminal.png"
+        },
+        {
+          "app": "opencode",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-13-app-opencode.png"
+        },
+        {
+          "app": "claude",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-14-app-claude.png"
+        },
+        {
+          "app": "desktop",
+          "ok": true,
+          "problems": [],
+          "shot": "desktop-15-app-desktop.png"
+        }
+      ],
+      "webkitRssMbAtStart": 614,
+      "webkitRssMbAfter": 857,
+      "soak": {
+        "rounds": [
+          1157,
+          1193,
+          1147,
+          1187
+        ],
+        "problems": [],
+        "startMb": 1079,
+        "growthAfterFirstRoundMb": 30,
+        "ok": true
+      },
+      "linux": {
+        "ok": true,
+        "dockClicks": 1,
+        "firstStartSeconds": 2.8,
+        "status": "ready",
+        "resumed": true,
+        "soakStartSeconds": 3,
+        "rssBeforeMb": 1168,
+        "footprintBeforeMb": 986,
+        "startSeconds": 2.4,
+        "rssRunningMb": 1004,
+        "footprintRunningMb": 823,
+        "commandSeconds": 2,
+        "internet": true
+      },
+      "agent": {
+        "ok": false
+      },
+      "errors": [],
+      "steps": [
+        {
+          "step": "first frame",
+          "ok": true,
+          "ms": 794,
+          "shot": "desktop-01-start.png"
+        },
+        {
+          "step": "unlock with a swipe",
+          "ok": true,
+          "shot": "desktop-02-unlock with a swipe.png"
+        },
+        {
+          "step": "open Terminal and run commands in real Linux",
+          "ok": true,
+          "shot": "desktop-03-open Terminal and run commands in real Linux.png"
+        },
+        {
+          "step": "Linux files are saved in IndexedDB",
+          "ok": true,
+          "shot": "desktop-04-Linux files are saved in IndexedDB.png"
+        },
+        {
+          "step": "files survive a reload",
+          "ok": true,
+          "shot": "desktop-05-files survive a reload.png"
+        },
+        {
+          "step": "open files",
+          "ok": true,
+          "shot": "desktop-06-app-files.png"
+        },
+        {
+          "step": "open notes",
+          "ok": true,
+          "shot": "desktop-07-app-notes.png"
+        },
+        {
+          "step": "open calculator",
+          "ok": true,
+          "shot": "desktop-08-app-calculator.png"
+        },
+        {
+          "step": "open weather",
+          "ok": true,
+          "shot": "desktop-09-app-weather.png"
+        },
+        {
+          "step": "open settings",
+          "ok": true,
+          "shot": "desktop-10-app-settings.png"
+        },
+        {
+          "step": "open browser",
+          "ok": true,
+          "shot": "desktop-11-app-browser.png"
+        },
+        {
+          "step": "open terminal",
+          "ok": true,
+          "shot": "desktop-12-app-terminal.png"
+        },
+        {
+          "step": "open opencode",
+          "ok": true,
+          "shot": "desktop-13-app-opencode.png"
+        },
+        {
+          "step": "open claude",
+          "ok": true,
+          "shot": "desktop-14-app-claude.png"
+        },
+        {
+          "step": "open desktop",
+          "ok": true,
+          "shot": "desktop-15-app-desktop.png"
+        },
+        {
+          "step": "Linux runs during the soak",
+          "ok": true,
+          "shot": "desktop-16-Linux runs during the soak.png"
+        },
+        {
+          "step": "soak: 4 rounds through every app",
+          "ok": true
+        },
+        {
+          "step": "Linux opens again with its tools and files",
+          "ok": true,
+          "shot": "desktop-19-Linux opens again with its tools and files.png"
+        }
+      ]
+    }
+  ]
+}

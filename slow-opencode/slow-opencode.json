@@ -1,0 +1,9 @@
+{
+  "mbps": 20,
+  "downloadedMb": 137.8,
+  "memoryThereSeconds": 56,
+  "readySeconds": 62.7,
+  "drawnSeconds": 62.4,
+  "piecesOfDiskBeforeDrawing": 18,
+  "longestSilenceSeconds": 2.1
+}

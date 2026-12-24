@@ -1,0 +1,32 @@
+{
+  "20 Mbps": {
+    "firstPictureSeconds": 3.6,
+    "megabytes": 6,
+    "askedTwice": [],
+    "notes": [
+      "0.0s Still loading. On a slow connection the first visit takes a little while; later visits start from the cache."
+    ]
+  },
+  "5 Mbps": {
+    "firstPictureSeconds": 8.8,
+    "megabytes": 5.2,
+    "askedTwice": [],
+    "notes": [
+      "0.0s Still loading. On a slow connection the first visit takes a little while; later visits start from the cache."
+    ]
+  },
+  "2 Mbps": {
+    "firstPictureSeconds": 20.7,
+    "megabytes": 5.1,
+    "askedTwice": [],
+    "notes": [
+      "0.0s Still loading. On a slow connection the first visit takes a little while; later visits start from the cache."
+    ]
+  },
+  "connection cut": {
+    "seconds": 40.1,
+    "text": "Still loading. On a slow connection the first visit takes a little while; later visits start from the cache.",
+    "bar": "",
+    "retry": false
+  }
+}
