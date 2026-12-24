@@ -148,17 +148,21 @@ async function run(name, context, { phone }) {
   const rssAtStart = webkitRssMb()
   steps.push({ step: "first frame", ok: drawn, ms: firstFrameMs, shot: await shot("start") })
 
-  await step("unlock with a swipe", async () => {
+  const unlock = async () => {
     if (phone) {
       await touchSwipe(page, size.width / 2, size.height * 0.94, size.width / 2, size.height * 0.25)
     } else {
       await page.mouse.move(size.width / 2, size.height * 0.95)
       await page.mouse.down()
-      for (let i = 1; i <= 14; i++) await page.mouse.move(size.width / 2, size.height * (0.95 - i * 0.05))
+      for (let i = 1; i <= 14; i++) {
+        await page.mouse.move(size.width / 2, size.height * (0.95 - i * 0.05))
+        await page.waitForTimeout(16)
+      }
       await page.mouse.up()
     }
     await page.waitForTimeout(1800)
-  })
+  }
+  await step("unlock with a swipe", unlock)
   // The Terminal opens the tab's real x86-64 Linux: resumed from the saved
   // machine, or booted from its disk when this build has none.
   const linux = { ok: null }
@@ -182,7 +186,8 @@ async function run(name, context, { phone }) {
     // Terminal starts Linux as soon as it opens.
     linux.dockClicks = 0
     for (let opened = false; !opened && linux.dockClicks < 4;) {
-      linux.dockClicks++
+      // On a busy machine the swipe can come before the lock screen listens.
+      if (++linux.dockClicks > 2) await unlock()
       if (phone) {
         // The phone Dock has no labels: Files, Browser, Terminal, Claude.
         await touchTap(page, size.width * 0.61, size.height * 0.925)

@@ -3,6 +3,9 @@
 # up in Finder. Claude Code is installed on first use. Both are Bun programs:
 # Bun's top JIT tiers emit x86 code the emulator must translate again, and
 # one real answer took 4m37s without them, 6m04s with.
+# Smart Mode: web search without a key, room for long answers, and checks
+# that keep in mind how slow this computer is.
+export OPENCODE_ENABLE_EXA=1 OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX=131072 MISTY_SLOW_COMPUTER=1
 export BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 USE_BUILTIN_RIPGREP=0
 if ! command -v "$1" >/dev/null; then
   echo "Installing $1..."

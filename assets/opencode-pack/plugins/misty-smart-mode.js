@@ -44,7 +44,7 @@ const COMPACTION_NOTE = [
   "5. Open problems: the exact error text, what was tried, what was ruled out.",
   "6. The next concrete step.",
   "Before the summary replaces the conversation, save anything a future session",
-  "needs with misty_remember, and keep misty_task up to date for long work.",
+  "needs in the project notes.",
 ].join("\n")
 
 // ------------------------------------------------------------------ memory
@@ -87,7 +87,9 @@ function memoryBlock(root) {
   if (parts.length === 0) return ""
   return [
     "## Misty memory from earlier sessions",
-    "Use it, but verify anything that may have changed. Search older sessions with misty_recall; save new durable facts with misty_remember.",
+    mind()
+      ? "Use it, but verify anything that may have changed. Search older sessions with misty_recall; save new durable facts with misty_remember."
+      : "Use it, but verify anything that may have changed. Older sessions are in .misty/history (rg WORD .misty/history); save a new durable fact as a line in .misty/notes.md.",
     ...parts,
   ].join("\n\n")
 }
@@ -221,6 +223,17 @@ const REVIEWERS = {
 const PAST = /\b(last time|yesterday|earlier|before|previous(ly)?|we (did|discussed|decided|tried)|you (said|did|made|told)|like (we|you) did|again|remember)\b/
 const ACTION = /\b(add|make|fix|build|create|change|remove|delete|replace|implement|update|move|rename|support|show|hide|test|get rid of|redesign|improve|refactor|port|write|set up|configure|deploy|merge|publish)\b/
 
+/**
+ * Whether the misty_* tools are there. The browser edition runs in an emulated
+ * computer without room for their server; the same files are used by hand.
+ */
+const mind = () => existsSync(join(CONFIG_DIR, "mcp", "misty-mind.mjs"))
+
+/** That computer is about fifty times slower than a real one. */
+const SLOW = process.env.MISTY_SLOW_COMPUTER === "1"
+const SLOW_NOTE =
+  "This computer is emulated and starting a program takes seconds: put all checks into one script, use at most 200 random inputs, and run it as few times as you can."
+
 const skillExists = new Map()
 function installed(skill) {
   if (!skillExists.has(skill)) skillExists.set(skill, existsSync(join(CONFIG_DIR, "skills", skill, "SKILL.md")))
@@ -321,9 +334,9 @@ function effortOptions(variants, effort) {
   return null
 }
 
-const COMPLEX_PROTOCOL = [
+const complexProtocol = () => [
   "## This is a complex request: work like this",
-  "1. Write every ask (and implied ask) down before editing: as todos, or with misty_task when there is no todo tool. Read only the code they touch.",
+  `1. Write every ask (and implied ask) down before editing: as todos, or ${mind() ? "with misty_task" : "in .misty/task.md"} when there is no todo tool. Read only the code they touch.`,
   "2. One ask at a time: change it, run the cheapest real check, read the output, then mark it done.",
   "3. A check that fails twice the same way: change approach instead of retrying.",
   "4. Finish with a self-review: re-read the request and `git diff`, fix what is off. No reviewer subagent unless the user asked for one.",
@@ -343,9 +356,11 @@ function routeNote(text, imageCount) {
     lines.push("When the work is done, review it with these subagents (task tool):")
     for (const [agent, why] of c.reviewers) lines.push(`- ${agent}: ${why}`)
   }
-  if (c.complex) lines.push(COMPLEX_PROTOCOL)
+  if (c.complex) lines.push(complexProtocol())
   if (c.imageCount > 0) lines.push(`The user attached ${c.imageCount} image${c.imageCount > 1 ? "s" : ""}: look at every one closely before deciding anything.`)
-  if (c.past) lines.push("The user refers to earlier work: search it with misty_recall before answering from guesswork.")
+  if (c.past) lines.push(mind()
+    ? "The user refers to earlier work: search it with misty_recall before answering from guesswork."
+    : "The user refers to earlier work: search .misty/history with rg before answering from guesswork.")
   return lines.join("\n")
 }
 
@@ -430,7 +445,8 @@ const wantsSelfCheck = (request) =>
 /** The self-check for what was asked and what was really changed. */
 function selfCheckFor(request, root) {
   const existing = request.repair || changedExisting(request.files, root)
-  return selfCheckPrompt(request.asks, request.complex, request.spec || !existing, existing)
+  const text = selfCheckPrompt(request.asks, request.complex, request.spec || !existing, existing)
+  return SLOW ? `${text}\n${SLOW_NOTE}` : text
 }
 
 // --------------------------------------------------------------- test gate
@@ -457,6 +473,27 @@ function testCommand(root) {
   return null
 }
 
+/**
+ * Why Bun, which OpenCode runs on, cannot read [code]: a message, "" when it
+ * can, null when there is no Bun to ask. It takes a millisecond where starting
+ * Node takes seconds on a phone, and it knows JSX and TypeScript.
+ */
+function bunError(code, kind) {
+  const Transpiler = globalThis.Bun?.Transpiler
+  if (!Transpiler) return null
+  let first = ""
+  for (const loader of { js: ["js", "jsx"], ts: ["ts", "tsx"] }[kind] ?? [kind]) {
+    try {
+      new Transpiler({ loader }).transformSync(code)
+      return ""
+    } catch (error) {
+      const problem = error?.errors?.[0] ?? error
+      first ||= `${String(problem?.message ?? problem).replace(/^BuildMessage: /, "")}${problem?.position?.line ? ` (line ${problem.position.line})` : ""}`
+    }
+  }
+  return first
+}
+
 /** The first edited file that no longer parses: "FILE: error", or null. */
 function brokenFile(files, root) {
   for (const name of files) {
@@ -468,9 +505,14 @@ function brokenFile(files, root) {
         if (!/tsconfig|jsconfig|\.vscode|devcontainer/.test(file)) JSON.parse(readFileSync(file, "utf8"))
         continue
       }
-      if (/\.[cm]?js$/.test(file)) {
+      const script = /\.[cm]?([jt])s$|\.([jt]sx)$/.exec(file)
+      if (script) {
         const code = readFileSync(file, "utf8")
-        if (/<\/|\/>|@flow/.test(code)) continue // JSX and Flow are not for node
+        if (/@flow/.test(code)) continue
+        const error = bunError(code, script[1] ? `${script[1]}s` : script[2])
+        if (error) return `${name}: ${error}`
+        if (error === "") continue
+        if (!/\.[cm]?js$/.test(file) || /<\/|\/>/.test(code)) continue // not for node
         // A .js file may be either kind, and node --check lets a broken
         // module pass as "maybe the other kind": it has to parse as one.
         const kinds = /\.mjs$/.test(file) ? ["module"] : /\.cjs$/.test(file) ? ["commonjs"] : ["module", "commonjs"]

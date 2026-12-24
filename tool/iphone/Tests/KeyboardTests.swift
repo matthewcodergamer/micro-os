@@ -20,11 +20,18 @@ final class KeyboardTests: XCTestCase {
     }
 
     private func open(_ app: String, wait seconds: TimeInterval) {
-        safari.terminate()
-        safari.launch()
-        // seed.html skips the first-run questions, then goes to Misty.
-        XCUIDevice.shared.system.open(URL(string: "http://localhost:8080/seed.html?open=\(app)")!)
-        _ = safari.wait(for: .runningForeground, timeout: 30)
+        // On a busy Mac Safari sometimes comes up black, without its toolbar.
+        for attempt in 1...3 {
+            safari.terminate()
+            Thread.sleep(forTimeInterval: 2)
+            safari.launch()
+            _ = safari.wait(for: .runningForeground, timeout: 30)
+            Thread.sleep(forTimeInterval: 3)
+            // seed.html skips the first-run questions, then goes to Misty.
+            XCUIDevice.shared.system.open(URL(string: "http://localhost:8080/seed.html?open=\(app)")!)
+            if safari.webViews.firstMatch.waitForExistence(timeout: 30) { break }
+            note("\(app): Safari did not open the page, attempt \(attempt)")
+        }
         Thread.sleep(forTimeInterval: seconds)
     }
 

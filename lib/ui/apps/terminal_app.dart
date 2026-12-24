@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -435,6 +436,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
   void _onTerminalPointerDown(PointerDownEvent event) {
     _activePointers.add(event.pointer);
     _selectionMenuTimer?.cancel();
+    _tapStart = _activePointers.length == 1 && event.kind == PointerDeviceKind.touch ? event : null;
     if (_activePointers.length != 1) return;
 
     final position = event.position;
@@ -446,8 +448,22 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     });
   }
 
+  /// The finger that came down last, while it may still become a tap.
+  PointerDownEvent? _tapStart;
+
   void _onTerminalPointerUp(PointerEvent event) {
     _activePointers.remove(event.pointer);
+    final start = _tapStart;
+    _tapStart = null;
+    // With a message field, a tap on the agent's screen opens the keyboard for
+    // it. The Terminal itself does not tell: the agent takes the taps.
+    if (widget.composer != null &&
+        event is PointerUpEvent &&
+        start?.pointer == event.pointer &&
+        (event.position - start!.position).distance < 12 &&
+        event.timeStamp - start.timeStamp < const Duration(milliseconds: 500)) {
+      _composerFocus.requestFocus();
+    }
     _selectionMenuTimer?.cancel();
     // Copy on select, like many Linux terminals: finishing a selection
     // (drag, or long-press then drag on a phone) puts it on the clipboard.
@@ -683,9 +699,26 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     await Future<void>.delayed(const Duration(milliseconds: 600));
   }
 
-  void _sendMessage(String message) {
+  /// Completes when the agent shows what it was sent. In the browser that can
+  /// take seconds, in which nothing on its screen changes.
+  Future<void> _agentReacts() {
+    final port = <int>[0, 1].indexWhere((terminal) => LinuxVm.program(terminal).isNotEmpty);
+    if (port < 0) return Future<void>.value();
+    final done = Completer<void>();
+    var printed = 0;
+    // The typed text alone is a few hundred characters; the conversation
+    // that opens is thousands.
+    final off = LinuxVm.onData(port, (text) {
+      printed += text.length;
+      if (printed > 1500 && !done.isCompleted) done.complete();
+    });
+    return done.future.timeout(const Duration(seconds: 90), onTimeout: () {}).whenComplete(off);
+  }
+
+  Future<void> _sendMessage(String message) async {
     final terminal = _activeTab?.terminal;
     if (terminal == null) return;
+    final reacts = message.isEmpty ? null : _agentReacts();
     if (message.contains('\n')) {
       terminal.paste(message);
     } else if (message.isNotEmpty) {
@@ -693,6 +726,7 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
     }
     // A paste arrives as one event; Return must not overtake it.
     Timer(Duration(milliseconds: message.isEmpty ? 0 : 120), () => terminal.keyInput(TerminalKey.enter));
+    await reacts;
   }
 
   void _sendText(String text) {
@@ -900,9 +934,9 @@ class _TerminalTabsAppState extends State<TerminalTabsApp> {
                               // Only the first tab autofocuses. Every hidden
                               // tab must not compete for the phone keyboard.
                               autofocus: i == 0 && widget.composer == null,
-                              // With a message field, a tap goes there.
+                              // With a message field, that is what is typed
+                              // into (_onTerminalPointerUp).
                               hardwareKeyboardOnly: widget.composer != null,
-                              onTapUp: widget.composer == null ? null : (_, _) => _composerFocus.requestFocus(),
                             ),
                             ),
                             ),

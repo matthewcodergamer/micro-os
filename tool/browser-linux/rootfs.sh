@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the software disk of Misty's browser Linux: Alpine x86_64 with its
 # tools and OpenCode, as one uncompressed squashfs. Runs inside a throwaway
-# Alpine container (see make_disk.sh); needs /src (this folder), /boot-files
-# (the ISO's modloop-virt) and /out.
+# Alpine container (see make_disk.sh); needs /src (this folder), /smart (what
+# smart_mode.py wrote), /boot-files (the ISO's modloop-virt) and /out.
 #
 # The page streams this disk in pieces and mounts it read-only under a RAM
 # layer, so only what is in use takes memory. It is uncompressed because the
@@ -44,6 +44,7 @@ mkdir -p /rootfs/usr/local/sbin
 gcc -static -Os -s -o /rootfs/usr/local/sbin/misty-reseed /src/reseed.c
 
 cp -r /src/rootfs/. /rootfs/
+cp -r /smart/. /rootfs/ # OpenCode's Smart Mode (smart_mode.py)
 chmod 755 /rootfs/usr/local/bin/* /rootfs/usr/local/sbin/*
 cp /rootfs/root/.profile /rootfs/root/.bashrc
 : > /rootfs/etc/motd

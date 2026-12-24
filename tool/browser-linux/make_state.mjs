@@ -125,6 +125,58 @@ async function hangUp() {
     await sleep(1000)
   }
 }
+/**
+ * One whole conversation, with a tool or two. Without it the first message on
+ * a phone needs another 150 pieces of the disk and half a minute of work that
+ * the second one does not. Then it is deleted, with what it made. When the
+ * model does not answer (its free limit), most of that has still happened.
+ */
+async function answerOnce(port, size, key) {
+  const since = (from) => out[port].slice(from).replace(/\x1b\[[\d;?<>= ]*[A-Za-z]/g, " ")
+  const until = async (re, from, most) => {
+    for (const end = Date.now() + most; Date.now() < end; await sleep(250)) if (re.test(since(from))) return true
+    return false
+  }
+  await size(40, 49)
+  await sleep(4000)
+  let from = out[port].length
+  const begun = Date.now()
+  key("Write hi into hello.txt, read it back and say done.")
+  await sleep(6000)
+  key("\r")
+  // The line under a finished answer: "Build · DeepSeek V4.1 Flash · 12s".
+  const ended = await until(/·\s+(\d+m\s*)?\d+(\.\d+)?\s*m?s\b|free.{0,20}limit|usage limit/i, from, 300e3)
+  console.log(`[${secs()}s] the first message ${ended ? "was answered" : "had no answer"} after ${Math.round((Date.now() - begun) / 1000)} s`)
+  await sleep(15000) // Smart Mode may still ask it to check its work
+  await until(/·\s+(\d+m\s*)?\d+(\.\d+)?\s*m?s\b/i, out[port].length, 60e3)
+  console.log(JSON.stringify(since(from).replace(/\s+/g, " ").slice(-700)))
+  for (let i = 0; i < 2; i++) { key("\x1b"); await sleep(1500) } // stops it, if it still runs
+  await sleep(3000)
+  from = out[port].length
+  key("\x18n") // a new conversation
+  await until(/Ask anything/, from, 60e3)
+  await sleep(3000)
+  for (let left = 4; left > 0; left--) {
+    from = out[port].length
+    key("\x18l") // the list of them
+    if (!(await until(/Search sessions|No sessions/, from, 60e3))) continue
+    await sleep(3000)
+    if (/No sessions/.test(since(from))) break
+    key("\x04")
+    await until(/again to confirm/, from, 30e3)
+    key("\x04")
+    const gone = await until(/No sessions/, from, 30e3)
+    key("\x1b")
+    await sleep(3000)
+    if (gone) break
+  }
+  const gone = /No sessions/.test(since(from))
+  key("\x1b")
+  await sleep(2000)
+  await sh("rm -rf /root/Misty/Projects/hello.txt /root/Misty/Projects/.misty; ls -la /root/Misty/Projects")
+  console.log(`[${secs()}s] the conversation ${gone ? "is deleted" : "MAY STILL BE THERE"}`)
+}
+
 await hangUp()
 console.log(await sh("sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1; free -m; ps -o pid,rss,args | grep -v '\\['; cat /sys/block/zram0/mm_stat"))
 if (AGENT) {
@@ -149,6 +201,7 @@ if (AGENT) {
   for (let i = 0; i < 5; i++) { key("\x7f"); await sleep(700) }
   // What the page asks of every machine that wakes up.
   if (WISP) await sh(config.online(config.randomSeed()), 120e3)
+  if (WISP) await answerOnce(port, size, key)
   await size(31, 77)
   await settle(12000, 180e3)
   await sh("cat /tmp/ra > /sys/block/sda/queue/read_ahead_kb; rm /tmp/ra")

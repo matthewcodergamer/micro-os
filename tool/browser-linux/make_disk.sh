@@ -11,4 +11,5 @@ curl -fsSL --retry 4 --retry-all-errors -o "$work/$iso" "$url/$iso"
 echo "$(curl -fsSL --retry 4 --retry-all-errors "$url/$iso.sha256" | cut -d' ' -f1)  $work/$iso" | sha256sum -c -
 (cd "$work" && 7z x -y "$iso" boot/vmlinuz-virt boot/initramfs-virt boot/modloop-virt >/dev/null)
 cp "$work/boot/vmlinuz-virt" "$work/boot/initramfs-virt" "$out/"
-docker run --rm -v "$here:/src:ro" -v "$work/boot:/boot-files:ro" -v "$out:/out" alpine:3.19 sh /src/rootfs.sh
+python3 "$here/smart_mode.py" "$work/smart"
+docker run --rm -v "$here:/src:ro" -v "$work/boot:/boot-files:ro" -v "$work/smart:/smart:ro" -v "$out:/out" alpine:3.19 sh /src/rootfs.sh

@@ -27,7 +27,8 @@ class AgentComposer extends StatefulWidget {
   final FocusNode focusNode;
 
   /// Types the text and presses Return; an empty text is Return alone.
-  final ValueChanged<String> onSend;
+  /// Completes when the agent shows that it got it.
+  final Future<void> Function(String message) onSend;
 
   /// The field was tapped or its text changed.
   final VoidCallback? onWriting;
@@ -46,6 +47,10 @@ class AgentComposer extends StatefulWidget {
 class _AgentComposerState extends State<AgentComposer> {
   final TextEditingController _text = TextEditingController();
   bool _waiting = false;
+
+  /// Messages the agent has not shown yet.
+  int _sending = 0;
+  DateTime _sentAt = DateTime(0);
 
   @override
   void initState() {
@@ -77,7 +82,32 @@ class _AgentComposerState extends State<AgentComposer> {
     }
     final message = AgentComposer.plain(_text.text);
     _text.clear();
-    widget.onSend(message);
+    _sentAt = DateTime.now();
+    if (message.isEmpty) return unawaited(widget.onSend(message));
+    setState(() => _sending++);
+    try {
+      await widget.onSend(message);
+    } finally {
+      if (mounted) setState(() => _sending--);
+    }
+  }
+
+  /// Return sends. The field takes several lines, or a pasted text would lose
+  /// its line breaks, so the browser also puts a line break into it.
+  TextEditingValue _withoutReturn(TextEditingValue before, TextEditingValue after) {
+    final at = after.selection.baseOffset;
+    final typed = at > 0 &&
+        after.text.length == before.text.length + 1 &&
+        after.text[at - 1] == '\n' &&
+        after.text.replaceRange(at - 1, at, '') == before.text;
+    if (!typed) return after;
+    // Some keyboards only put in the line break and do not say "send".
+    if (before.text.isNotEmpty && DateTime.now().difference(_sentAt).inMilliseconds > 400) {
+      scheduleMicrotask(() {
+        if (mounted) _send();
+      });
+    }
+    return before;
   }
 
   @override
@@ -103,8 +133,9 @@ class _AgentComposerState extends State<AgentComposer> {
                   textCapitalization: TextCapitalization.sentences,
                   // Return sends, as the blue key of the keyboard says; a
                   // pasted text keeps its lines.
-                  keyboardType: TextInputType.text,
+                  keyboardType: TextInputType.multiline,
                   textInputAction: TextInputAction.send,
+                  inputFormatters: [TextInputFormatter.withFunction(_withoutReturn)],
                   onChanged: (_) => widget.onWriting?.call(),
                   onSubmitted: (_) => _send(),
                   // Without this the keyboard would go after every message.
@@ -112,7 +143,7 @@ class _AgentComposerState extends State<AgentComposer> {
                   cursorColor: const Color(0xFF0A84FF),
                   style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.3),
                   decoration: InputDecoration(
-                    hintText: 'Message ${widget.agent}',
+                    hintText: _sending > 0 ? 'Sent. ${widget.agent} is reading it…' : 'Message ${widget.agent}',
                     hintStyle: const TextStyle(color: Color(0x80EBEBF5), fontSize: 17),
                     isDense: true,
                     filled: false,
@@ -137,7 +168,7 @@ class _AgentComposerState extends State<AgentComposer> {
                       height: 32,
                       alignment: Alignment.center,
                       decoration: const BoxDecoration(color: Color(0xFF0A84FF), shape: BoxShape.circle),
-                      child: _waiting
+                      child: _waiting || _sending > 0
                           ? const SizedBox.square(
                               dimension: 15,
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),

@@ -263,6 +263,53 @@ await test("the test gate: broken files and tests that were not run, or failed, 
   }
 })
 
+await test("with Bun at hand it checks TypeScript and JSX too, without starting a program", async () => {
+  const file = path.join(project, "view.tsx")
+  fs.writeFileSync(file, "const a = <b>")
+  const seen = []
+  globalThis.Bun = { Transpiler: class {
+    constructor({ loader }) { this.loader = loader }
+    transformSync(code) { seen.push(this.loader); if (code.includes("<b>")) throw { errors: [{ message: "Unexpected end of file", position: { line: 1 } }] } }
+  } }
+  try {
+    synthetic.length = 0
+    await noteFor("b1", "rename it in view.tsx"); await edit("b1", file); await idle("b1")
+    assert.match(synthetic[0].text, /does not parse any more:\n.*view\.tsx: Unexpected end of file \(line 1\)/)
+    assert.deepEqual(seen, ["tsx"])
+  } finally {
+    delete globalThis.Bun
+    fs.rmSync(file)
+  }
+})
+
+await test("the browser edition gets rules and skills that name nothing it lacks", async () => {
+  const out = path.join(project, "browser-pack")
+  const made = spawnSync("python3", [path.join(PACK, "../../tool/browser-linux/smart_mode.py"), out], { encoding: "utf8" })
+  assert.equal(made.status, 0, made.stderr)
+  const config = path.join(out, "root/.config/opencode")
+  assert.match(fs.readFileSync(path.join(config, "AGENTS.md"), "utf8"), /emulated Alpine Linux[\s\S]*### Prove each step[\s\S]*\.misty\/notes\.md/)
+  // The plugin there: no misty_* tools to point at, and a reminder how slow it is.
+  const script = `
+    const plugin = (await import(${JSON.stringify(path.join(config, "plugins/misty-smart-mode.js"))})).default
+    const hooks = {}, said = []
+    await plugin.setup({ location: { directory: ${JSON.stringify(project)} }, session: { hook: async (n, f) => { hooks[n] = f }, synthetic: async (m) => said.push(m.text) },
+      tool: { hook: async (n, f) => { hooks[n] = f } }, event: { subscribe: async function* () {} }, model: { list: async () => [] } })
+    await hooks.prompt({ sessionID: "s", prompt: { text: "Like last time: fix the crash in a.py, then add a test, then update the docs, then rename calc to total, and also make it faster." } })
+    const event = { sessionID: "s", system: [], messages: [] }
+    await hooks.context(event)
+    await hooks["execute.after"]({ sessionID: "s", tool: "edit", input: { filePath: "none.py" }, status: "completed", result: {} })
+    await hooks["experimental.idle"]({ sessionID: "s" })
+    console.log(JSON.stringify({ system: event.system.map((x) => x.text).join("\\n"), said: said.join("\\n") }))`
+  const ran = spawnSync("node", ["--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, HOME: path.join(out, "root"), MISTY_SLOW_COMPUTER: "1" } })
+  assert.equal(ran.status, 0, ran.stderr)
+  const { system, said } = JSON.parse(ran.stdout)
+  assert.match(system, /misty-debugging/)
+  assert.match(system, /search \.misty\/history with rg/)
+  assert.doesNotMatch(system + said, /misty_\w/)
+  assert.match(said, /This computer is emulated/)
+  fs.rmSync(out, { recursive: true })
+})
+
 await test("a reply lost to thinking makes the model write first and think less, for that request only", async () => {
   const model = { providerID: "p", id: "thinker" }
   const level = async (variant) => {
